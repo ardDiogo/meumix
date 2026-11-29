@@ -36,7 +36,8 @@ function sinceDate(now: Date, period: RankingPeriod) {
 
 /* -------------------------------- Ranking -------------------------------- */
 
-export async function getRanking({ period = "30d", query = "" }: { period?: RankingPeriod; query?: string } = {}) {
+/** Tudo o que o ranking usa, numa leva só (para montar mais de um período sem buscar de novo). */
+export async function loadRankingData() {
   const ds = getDataSource();
   const [players, elos, mixes, history] = await Promise.all([
     ds.listPlayers(),
@@ -44,6 +45,20 @@ export async function getRanking({ period = "30d", query = "" }: { period?: Rank
     ds.listMixes({ status: "finished" }),
     ds.getEloHistory(),
   ]);
+  return { players, elos, mixes, history };
+}
+export type RankingData = Awaited<ReturnType<typeof loadRankingData>>;
+
+export async function getRanking({ period = "30d", query = "" }: { period?: RankingPeriod; query?: string } = {}) {
+  return rankingFrom(await loadRankingData(), { period, query });
+}
+
+/** Monta o ranking de um período a partir dos dados já carregados. */
+export function rankingFrom(
+  { players, elos, mixes, history }: RankingData,
+  { period = "30d", query = "" }: { period?: RankingPeriod; query?: string } = {},
+) {
+  const ds = getDataSource();
   const since = sinceDate(ds.now(), period);
   const inPeriod = (iso: string) => !since || new Date(iso) >= since;
   const periodMixes = mixes.filter((m) => inPeriod(m.scheduledAt));

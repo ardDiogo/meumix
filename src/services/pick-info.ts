@@ -4,8 +4,7 @@ import { formSeries, mapRecords } from "@/lib/player-form";
 import { playerResult } from "@/lib/stats";
 import type { PickInfo } from "@/lib/pick-types";
 import { byPriority, playerBadges } from "./badges";
-import { getDataSource } from "@/services";
-import { getRanking } from "./queries";
+import { loadRankingData, rankingFrom } from "./queries";
 
 /**
  * Carrega tudo de uma vez para os jogadores do PICK: ranking geral (mesma
@@ -14,12 +13,11 @@ import { getRanking } from "./queries";
  */
 export async function getPickInfo(userIds: string[]): Promise<Record<string, PickInfo>> {
   if (!userIds.length) return {};
-  const [ranking, monthly, badges] = await Promise.all([
-    getRanking({ period: "all" }),
-    getRanking({ period: "30d" }),
-    playerBadges(userIds),
-  ]);
-  const mixes = await getDataSource().listMixes({ status: "finished" });
+  // Uma leva só: os dois rankings e os mixes saem dos mesmos dados (antes eram 3 buscas do histórico).
+  const [data, badges] = await Promise.all([loadRankingData(), playerBadges(userIds)]);
+  const ranking = rankingFrom(data, { period: "all" });
+  const monthly = rankingFrom(data, { period: "30d" });
+  const { mixes } = data;
 
   const out: Record<string, PickInfo> = {};
   for (const id of userIds) {

@@ -1,9 +1,10 @@
 "use client";
 
 import { Check, Crown, Loader2, RotateCcw, Swords, Trophy } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { pickPlayer, resetDraft, submitPpt, type DraftResult } from "@/app/(app)/draft/actions";
+import { localActionEnd, localActionStart } from "@/lib/local-action";
 import { cn } from "@/lib/utils";
 import type { DraftView, PptChoice } from "@/services/mix-events";
 import type { DraftReviewView } from "@/services/draft-review";
@@ -31,9 +32,14 @@ function useRun() {
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<DraftResult>) =>
     start(async () => {
-      const r = await fn();
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
+      localActionStart();
+      try {
+        const r = await fn();
+        if (r.ok) toast.success(r.message);
+        else toast.error(r.message);
+      } finally {
+        localActionEnd();
+      }
     });
   return [pending, run] as const;
 }
@@ -294,7 +300,7 @@ function CaptainCard({
 function PickStage({
   scheduleId,
   date,
-  draft,
+  draft: serverDraft,
   name,
   avatar,
   classified,
@@ -314,7 +320,12 @@ function PickStage({
 }) {
   const [pending, run] = useRun();
   const [picking, setPicking] = useState<string | null>(null);
+  // O escolhido já entra no seu time na hora; se o servidor recusar, volta sozinho.
+  const [draft, addPick] = useOptimistic(serverDraft, (d: DraftView, id: string) =>
+    mySide === "a" ? { ...d, teamA: [...d.teamA, id] } : mySide === "b" ? { ...d, teamB: [...d.teamB, id] } : d,
+  );
   const taken = new Set([...draft.teamA, ...draft.teamB]);
+  const serverTaken = new Set([...serverDraft.teamA, ...serverDraft.teamB]);
   const available = classified.filter((id) => !taken.has(id));
   const myTurn = draft.status === "draft" && !mapsPending && mySide !== null && draft.currentTurn === mySide;
   const turnCaptain = draft.currentTurn === "a" ? draft.captainA : draft.captainB;
@@ -367,11 +378,14 @@ function PickStage({
               </div>
               <ol className="space-y-1">
                 {team.map((id, i) => (
-                  <li key={id} className="flex items-center gap-2 text-sm">
+                  <li key={id} className={cn("flex items-center gap-2 text-sm", !serverTaken.has(id) && "opacity-60")}>
                     <span className="w-5 text-right font-display text-xs text-subtle tabular">{i + 1}º</span>
                     <Avatar name={name(id)} src={avatar(id)} size="xs" />
                     <span className="min-w-0 truncate">{name(id)}</span>
                     {id === captain && <Crown className="size-3.5 shrink-0 text-brand" aria-label="Capitão" />}
+                    {!serverTaken.has(id) && (
+                      <Loader2 className="size-3.5 shrink-0 animate-spin text-muted" aria-label="Confirmando" />
+                    )}
                     <TeamBadges badges={info[id]?.badges ?? []} />
                   </li>
                 ))}
@@ -401,7 +415,10 @@ function PickStage({
                   disabled={pending}
                   onPick={() => {
                     setPicking(id);
-                    run(() => pickPlayer(scheduleId, date, id));
+                    run(() => {
+                      addPick(id);
+                      return pickPlayer(scheduleId, date, id);
+                    });
                   }}
                 />
               </li>

@@ -2,6 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
+import { isLocalActionEcho } from "@/lib/local-action";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const TABLES = [
@@ -28,6 +29,8 @@ export function LiveRefresh({ scheduleId }: { scheduleId: string }) {
     // Aba escondida: não refaz a página no servidor; atualiza uma vez ao voltar.
     let missed = false;
     const refresh = () => {
+      // Eco da própria ação (ex.: o seu pick): a resposta dela já atualizou a página.
+      if (isLocalActionEcho()) return;
       if (document.visibilityState !== "visible") {
         missed = true;
         return;
