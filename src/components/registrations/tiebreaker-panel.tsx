@@ -35,11 +35,13 @@ export function TiebreakerPanel({
   // Round "concluído" sem empate (votação de mapas encerrada pelo admin) não aparece como desempate.
   const done = tiebreaker.rounds.filter((r) => r.status !== "voting" && r.candidates.length > r.slots);
   const [closing, startClosing] = useTransition();
+  // Mesma lógica das etapas do mix: definido = verde; em votação ou desempate = laranja.
+  const defined = !tiebreaker.waiting && !tiebreaker.pending;
 
   return (
     <Card>
       <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">
-        <MapIcon className="size-4 text-brand" aria-hidden />
+        <MapIcon className={cn("size-4", defined ? "text-win" : "text-brand")} aria-hidden />
         <h2 className="font-display text-sm font-semibold tracking-wide uppercase">Mapas do mix</h2>
         {tiebreaker.waiting ? (
           <Badge variant="brand">Aguardando votos</Badge>
@@ -54,11 +56,17 @@ export function TiebreakerPanel({
           {tiebreaker.finalMaps.map((m, i) => (
             <span
               key={m.id}
-              className="inline-flex flex-col gap-1 rounded-md border border-brand/40 bg-brand/10 px-3 py-1.5 text-sm font-semibold"
+              className={cn(
+                "inline-flex flex-col gap-1 rounded-md border px-3 py-1.5 text-sm font-semibold",
+                defined ? "border-win/40 bg-win/8" : "border-brand/40 bg-brand/10",
+              )}
             >
               <span className="inline-flex items-center gap-1.5">
                 <span
-                  className="rounded-sm bg-brand px-1.5 py-0.5 font-display text-[10px] leading-none font-bold text-black"
+                  className={cn(
+                    "rounded-sm px-1.5 py-0.5 font-display text-[10px] leading-none font-bold text-black",
+                    defined ? "bg-win" : "bg-brand",
+                  )}
                   title={`Mapa ${i + 1} da série`}
                 >
                   {i + 1}
@@ -130,14 +138,14 @@ export function TiebreakerPanel({
                   key={m.id}
                   className={cn(
                     "flex flex-col gap-1 rounded-md border px-3 py-1.5 text-sm",
-                    m.locked ? "border-brand/40 bg-brand/10" : "border-border bg-surface-2",
+                    m.locked ? "border-win/40 bg-win/8" : "border-border bg-surface-2",
                   )}
                 >
                   <span className="flex items-center justify-between gap-2">
                     <span className="flex items-center gap-1.5 font-semibold">
                       <MapEmblem id={m.id as MapId} size={18} />
                       {m.name}
-                      {m.locked && <span className="text-[10px] font-bold text-brand uppercase">garantido</span>}
+                      {m.locked && <span className="text-[10px] font-bold text-win uppercase">garantido</span>}
                     </span>
                     <span className="text-xs text-muted tabular">
                       {m.votes} {m.votes === 1 ? "voto" : "votos"}
