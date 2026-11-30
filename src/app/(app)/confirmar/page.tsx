@@ -10,6 +10,7 @@ import { getPermissions } from "@/services/auth";
 import { confirmLinkUser } from "@/services/confirm-links";
 import { getNextMix } from "@/services/mix-events";
 import { activeLeagueIdsOf } from "@/services/league";
+import { withLinkedViewerReads } from "@/services/read-client";
 
 export const metadata: Metadata = {
   title: "Confirmar presença",
@@ -66,7 +67,12 @@ export default async function ConfirmarPage({ searchParams }: PageProps<"/confir
 
   // O próximo mix entre as ligas da pessoa (o link funciona sem login).
   const leagueIds = (await activeLeagueIdsOf(viewer.id)) ?? undefined;
-  const result = await getNextMix(viewer.id, new Date(), { leagueIds }).catch(() => null);
+  // Sem login (link pessoal validado no servidor): o banco não mostra a liga a um visitante
+  // (P-07), então a leitura vai pelo servidor, limitada às ligas deste jogador.
+  const load = () => getNextMix(viewer.id, new Date(), { leagueIds });
+  const result = await (
+    linked && !session ? (leagueIds ? withLinkedViewerReads(load) : Promise.resolve(null)) : load()
+  ).catch(() => null);
   if (!result || result.status !== "ok") {
     return (
       <Card className="mx-auto max-w-lg">
@@ -92,7 +98,8 @@ export default async function ConfirmarPage({ searchParams }: PageProps<"/confir
 
   return (
     <div className="mx-auto max-w-lg">
-      <LiveRefresh scheduleId={schedule.id} />
+      {/* Sem login o tempo real do banco não chega (P-07): atualiza de tempos em tempos. */}
+      <LiveRefresh scheduleId={schedule.id} pollMs={linked && !session ? 20_000 : undefined} />
       <Card>
         <div className="space-y-4 p-5 text-center">
           <div>

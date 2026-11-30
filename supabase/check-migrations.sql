@@ -71,7 +71,8 @@ c(migracao, ok) as (values
   ('0062_badges_cleanup', exists (select 1 from public.badges where icon = 'img:clutchmaster')
      or not exists (select 1 from public.badges where auto_rule = 'gc_clutch_master')),
   ('0063_pts_clutch_swing', exists (select 1 from col where t = 'player_match_records' and c = 'swing_rounds')),
-  ('0064_rate_limits', exists (select 1 from fn where f = 'rate_limit_hit'))
+  ('0064_rate_limits', exists (select 1 from fn where f = 'rate_limit_hit')),
+  ('0065_league_isolation', exists (select 1 from fn where f = 'can_read_league'))
 )
 select migracao, case when ok then 'ok' else 'FALTA RODAR' end as situacao
 from c

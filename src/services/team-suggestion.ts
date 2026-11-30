@@ -3,6 +3,7 @@ import { eloInLeague, getCurrentLeague, leagueOfSchedule } from "./league";
 import { ACCEPT_RATIO, suggestTeams, winProbability, type BalancePlayer } from "@/lib/team-balance";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readClient } from "./read-client";
 
 export interface SuggestionView {
   teamA: string[];
@@ -70,7 +71,7 @@ export async function loadBalancePlayers(
 
 /** Chance do time A com os dados atuais dos jogadores. */
 export async function teamWinProbability(teamA: string[], teamB: string[], scheduleId: string | null = null) {
-  const client = await createSupabaseServerClient();
+  const client = await readClient();
   if (!client || !teamA.length || !teamB.length) return null;
   const players = await loadBalancePlayers(client, [...teamA, ...teamB], scheduleId);
   const by = new Map(players.map((p) => [p.id, p]));
@@ -141,7 +142,7 @@ export async function loadSuggestion(
   viewerId: string | null,
   classified: string[],
 ): Promise<SuggestionView | null> {
-  const client = await createSupabaseServerClient();
+  const client = await readClient();
   if (!client) return null;
   const match = { schedule_id: scheduleId, event_date: date };
   const [{ data: s, error }, { data: votes }] = await Promise.all([

@@ -4,7 +4,7 @@ import { viewerDiscipline } from "@/services/strikes";
 import { queueOrder } from "@/lib/strikes";
 import { currentOccurrence, describeRecurrence, type Occurrence } from "@/lib/mix-schedule";
 import { isAuthConfigured } from "@/lib/supabase/config";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { readClient } from "./read-client";
 import { allClassifiedVoted, captainsDecided, tally } from "@/lib/mix-rules";
 import { loadReview, type DraftReviewView } from "./draft-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -210,7 +210,7 @@ const SCHEDULE_COLUMNS =
  * (ex.: link pessoal sem login: as ligas do jogador).
  */
 export async function listSchedules(leagueIds?: string[]): Promise<Schedule[] | null> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return null;
   const league = leagueIds ? null : await getCurrentLeague();
   let query = supabase
@@ -227,7 +227,7 @@ export async function listSchedules(leagueIds?: string[]): Promise<Schedule[] | 
 }
 
 async function displayNames(ids: string[]) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase || !ids.length) return new Map<string, string>();
   const { data } = await supabase.from("profiles").select("id, display_name").in("id", ids);
   return new Map((data ?? []).map((p) => [p.id as string, p.display_name as string]));
@@ -239,7 +239,7 @@ export async function listRegistrations(
   maxPlayers: number,
   viewerId: string | null = null,
 ): Promise<{ registrations: Registration[]; departures: Departure[]; votes: VoteSummary }> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   const empty = {
     maps: [],
     mapTally: [],
@@ -342,7 +342,7 @@ export async function listRegistrations(
 
 /** Datas de mix deletadas pelo admin ("agenda|data"). Falha aberta: sem a migração 0027, nada é pulado. */
 async function cancelledOccurrences(): Promise<Set<string>> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return new Set();
   const { data, error } = await supabase.from("mix_skips").select("schedule_id, event_date");
   if (error) return new Set();
@@ -427,7 +427,7 @@ export async function getNextMix(
       ? await loadDraft(next.schedule.id, next.occurrence.date)
       : firstDraft;
   const ids = [...new Set([...registrations.map((r) => r.userId), ...(viewerId ? [viewerId] : [])])];
-  const reviewClient = await createSupabaseServerClient();
+  const reviewClient = await readClient();
   const [penalties, tiebreaker, finalizedMatchId, suggestion, draftProbA, review, discipline] = await Promise.all([
     activePenalties(ids),
     loadTiebreaker(
@@ -484,7 +484,7 @@ export async function getNextMix(
 }
 
 export async function loadDraft(scheduleId: string, date: string): Promise<DraftView | null> {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return null;
   const { data } = await supabase
     .from("mix_draft_state")
@@ -525,7 +525,7 @@ export async function loadTiebreaker(
 ): Promise<TiebreakerView> {
   const names = new Map(votes.maps.map((m) => [m.id, m.name]));
   const empty: TiebreakerView = { enabled, rounds: [], finalMaps: [], pending: false, waiting: null, tally: [] };
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   // Mapas se definem antes do PICK: o quadro aparece com a lista fechada (ou com os times prontos).
   const full = mapVoters ? mapVoters.total >= (mapVoters.max ?? mapVoters.total) : draft?.status === "completed";
   if (!supabase || !full) return empty;
@@ -637,7 +637,7 @@ export async function loadTiebreaker(
 }
 
 async function loadFinalizedMatch(scheduleId: string, date: string) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return null;
   const { data } = await supabase
     .from("mix_matches")
@@ -649,7 +649,7 @@ async function loadFinalizedMatch(scheduleId: string, date: string) {
 
 /** Ocorrências com inscritos ainda não finalizadas, da liga do topo (mais recentes primeiro). */
 export async function listPendingFinalization(limit = 6) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return [];
   const league = await getCurrentLeague();
   const [{ data: regs }, { data: matches }, { data: schedules }] = await Promise.all([
@@ -688,7 +688,7 @@ export async function listPendingFinalization(limit = 6) {
 
 /** Dados de uma ocorrência específica (para a finalização). */
 export async function getOccurrenceForFinalization(scheduleId: string, date: string) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return null;
   const { data } = await supabase.from("mix_schedules").select(SCHEDULE_COLUMNS).eq("id", scheduleId).maybeSingle();
   if (!data) return null;
@@ -728,7 +728,7 @@ export async function listUpcomingOccurrences(now = new Date()): Promise<Upcomin
     .filter((x): x is { schedule: Schedule; occurrence: Occurrence } => x.occurrence !== null);
   if (!list.length) return [];
 
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   const { data: regs } = await supabase!
     .from("mix_registrations")
     .select("schedule_id, event_date")
@@ -758,7 +758,7 @@ export async function listUpcomingOccurrences(now = new Date()): Promise<Upcomin
 
 /** Jogadores cadastrados fora da lista (para o super admin incluir). */
 export async function playersOutsideList(registered: string[]) {
-  const supabase = await createSupabaseServerClient();
+  const supabase = await readClient();
   if (!supabase) return [];
   const { data } = await supabase.from("profiles").select("id, display_name").order("display_name");
   const out = new Set(registered);

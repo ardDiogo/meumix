@@ -19,8 +19,15 @@ const TABLES = [
  * Atualiza o painel sozinho quando inscrições ou votos mudam (seção 11).
  * Usa `router.refresh()`: busca os dados de novo sem recarregar a página.
  */
-export function LiveRefresh({ scheduleId }: { scheduleId: string }) {
+export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs?: number }) {
   const router = useRouter();
+
+  // Quem não recebe o tempo real (link pessoal sem login): atualiza a cada `pollMs`, só com a aba visível.
+  useEffect(() => {
+    if (!pollMs) return;
+    const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), pollMs);
+    return () => clearInterval(t);
+  }, [router, pollMs]);
 
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();

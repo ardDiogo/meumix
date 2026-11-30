@@ -14,6 +14,8 @@ import { seriesScore, seriesWinner } from "@/lib/stats";
 import { getMatchReport, playerAverages } from "@/services/match-report";
 import { NO_AVG, overall, toneColor } from "@/lib/performance";
 import { getDataSource } from "@/services";
+import { getSession } from "@/services/auth";
+import { leagueOfMatch, listLeagues, visibleLeagues } from "@/services/league";
 
 /**
  * Card único do resultado do mix (PNG, 1080×1920) para compartilhar no
@@ -213,6 +215,16 @@ const card = {
 export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/card">) {
   const { id } = await ctx.params;
   const ds = getDataSource();
+  // Só quem pode ver o mix (logado e da liga dele, ou admin; P-07). A imagem é gerada no
+  // navegador de quem compartilha e vai como arquivo: o link não precisa abrir sem login.
+  if (ds.kind === "supabase") {
+    const denied = () =>
+      new Response("Resultado não encontrado.", { status: 404, headers: { "cache-control": "no-store" } });
+    if (!(await getSession())) return denied();
+    const league = await leagueOfMatch(id);
+    if ((await listLeagues()) && (!league || !(await visibleLeagues()).some((l) => l.id === league.id)))
+      return denied();
+  }
   const [mix, report, gcMaps] = await Promise.all([ds.getMix(id), getMatchReport(id), getGcMaps(id)]);
   if (!mix || mix.status !== "finished" || !report?.rows.length) {
     return new Response("Resultado não encontrado.", { status: 404 });
@@ -976,8 +988,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
       width: WIDTH,
       height,
       fonts: fonts.length ? fonts : undefined,
-      // Gerar a imagem é pesado: a CDN guarda por 1h (e serve a antiga enquanto refaz).
-      headers: { "cache-control": "public, max-age=300, s-maxage=3600, stale-while-revalidate=86400" },
+      // Privado: a CDN não guarda (cada pedido passa pela checagem de acesso acima).
+      headers: { "cache-control": "private, max-age=300", vary: "Cookie" },
     },
   );
 }

@@ -1,18 +1,22 @@
 import { mapName } from "@/lib/maps";
 import { playerSlug } from "@/lib/player-slug";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getSession } from "@/services/auth";
+import { listLeagues, visibleLeagues } from "@/services/league";
 import type { MapId } from "@/types/domain";
 
 /**
- * API pública (somente leitura) do histórico de mixes finalizados.
+ * Histórico (somente leitura) dos mixes finalizados, para quem está logado: só as ligas
+ * que a pessoa pode ver (P-07). Visitante sem login recebe 401.
  * GET /api/historico?jogador=<nick|id>&de=AAAA-MM-DD&ate=AAAA-MM-DD&limite=20
  * Não expõe e-mails nem dados privados.
  */
 
+// Resposta de cada usuário: nada de cache compartilhado nem acesso de outros sites.
 const CORS = {
-  "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, OPTIONS",
-  "cache-control": "public, max-age=60, s-maxage=60",
+  "cache-control": "private, no-store",
+  vary: "Cookie",
 };
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -34,6 +38,10 @@ export async function GET(request: Request) {
 
   const supabase = await createSupabaseServerClient();
   if (!supabase) return Response.json({ erro: "Banco não configurado." }, { status: 503, headers: CORS });
+  if (!(await getSession())) return Response.json({ erro: "Entre na sua conta." }, { status: 401, headers: CORS });
+  // Ligas que a pessoa pode ver (o banco também filtra, com a migração 0065).
+  const leagueIds = (await listLeagues()) ? (await visibleLeagues()).map((l) => l.id) : null;
+  if (leagueIds && !leagueIds.length) return Response.json({ total: 0, mixes: [] }, { headers: CORS });
 
   const { data: profiles } = await supabase.from("profiles").select("id, display_name");
   const nickOf = new Map((profiles ?? []).map((p) => [p.id as string, p.display_name as string]));
@@ -57,6 +65,7 @@ export async function GET(request: Request) {
   if (de) query = query.gte("event_date", de);
   if (ate) query = query.lte("event_date", ate);
   if (matchIds) query = query.in("id", matchIds);
+  if (leagueIds) query = query.in("league_id", leagueIds);
   const { data: matches, error } = await query;
   if (error) return Response.json({ erro: "Falha ao consultar." }, { status: 500, headers: CORS });
   if (!matches?.length) return Response.json({ total: 0, mixes: [] }, { headers: CORS });

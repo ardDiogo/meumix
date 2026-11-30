@@ -32,5 +32,9 @@ jobs:
         run: npm run test:limites
       - name: Crônica na liga do mix
         run: npm run test:cronica-liga
+      - name: Acesso por liga (card, histórico, /confirmar)
+        run: npm run test:p07
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
+      - name: Isolamento das ligas e rollback da 0065
+        run: npm run test:ligas-banco
