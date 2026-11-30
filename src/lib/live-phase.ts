@@ -1,14 +1,18 @@
+import type { RefreshTiming } from "./refresh-throttle";
+
 /**
  * Fase do mix para o tempo real (LiveRefresh): na fase crítica a página atualiza
  * rápido (até ~1 s); na tranquila, agrupa mais para gastar menos servidor.
  */
 export type LivePhase = "critical" | "calm";
 
-export const LIVE_TIMING: Record<LivePhase, { debounceMs: number; minIntervalMs: number }> = {
-  // Inscrições, votação, desempate, PPT e PICK: primeira recarga em 200 ms, no máximo 1 por segundo.
-  critical: { debounceMs: 200, minIntervalMs: 1000 },
-  // Antes de abrir, times definidos esperando o mix, finalizado: 800 ms e no máximo 1 a cada 3 s.
-  calm: { debounceMs: 800, minIntervalMs: 3000 },
+export const LIVE_TIMING: Record<LivePhase, RefreshTiming> = {
+  // Inscrições, votação, desempate, PPT e PICK: um aviso isolado (uma escolha no PICK) chega
+  // em até ~1 s (300 ms + até 700 ms espalhados); uma rajada (a abertura) espera os avisos
+  // pararem, até 2 s, e vira uma recarga só; no mínimo 2 s entre recargas.
+  critical: { quietMs: 300, maxWaitMs: 2000, minIntervalMs: 2000, jitterMs: 700 },
+  // Antes de abrir, times definidos esperando o mix, finalizado.
+  calm: { quietMs: 800, maxWaitMs: 3000, minIntervalMs: 3000, jitterMs: 1500 },
 };
 
 /** Quanto antes da abertura a página já entra na fase crítica (sem esperar uma recarga). */

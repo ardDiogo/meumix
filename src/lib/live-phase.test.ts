@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { effectivePhase, LIVE_TIMING, livePhase } from "./live-phase";
 import { createRefreshThrottle } from "./refresh-throttle";
+import { fakeClock } from "./refresh-sim";
 
 const base = { window: "not_open" as const, draftStatus: null, tiebreakVoting: false, finalized: false };
 
@@ -29,34 +30,15 @@ test("a página já entra na fase crítica 1 min antes da abertura, sem esperar 
   assert.equal(effectivePhase("critical", null), "critical");
 });
 
-function sim(phase: "critical" | "calm") {
-  let t = 0;
-  const timers: { at: number; fn: () => void }[] = [];
+function sim(phase: "critical" | "calm", rnd = () => 1) {
+  const clock = fakeClock();
   const runs: number[] = [];
-  const th = createRefreshThrottle(() => runs.push(t), {
-    ...LIVE_TIMING[phase],
-    now: () => t,
-    setTimer: (fn, ms) => (timers.push({ at: t + ms, fn }), timers.length),
-    clearTimer: () => undefined,
-  });
-  const advance = (ms: number) => {
-    const end = t + ms;
-    for (;;) {
-      timers.sort((a, b) => a.at - b.at);
-      const n = timers[0];
-      if (!n || n.at > end) break;
-      timers.shift();
-      t = n.at;
-      n.fn();
-    }
-    t = end;
-  };
-  return { th, runs, advance, now: () => t };
+  const th = createRefreshThrottle(() => runs.push(clock.now()), LIVE_TIMING[phase], { ...clock, random: rnd });
+  return { th, runs, advance: clock.advance, now: clock.now, clock };
 }
 
-test("PICK (crítica): cada escolha do outro capitão dispara a busca em até 1 s", () => {
-  const { th, runs, advance, now } = sim("critical");
-  // 8 escolhas, com 4–6 s entre elas (o tempo de um capitão escolher).
+test("PICK (crítica): cada escolha do outro capitão chega em até 1 s, mesmo com o maior atraso sorteado", () => {
+  const { th, runs, advance, now } = sim("critical", () => 1);
   for (const gap of [5000, 4000, 6000, 4500, 5000, 4000, 5500, 4200]) {
     advance(gap);
     const at = now();
@@ -67,57 +49,32 @@ test("PICK (crítica): cada escolha do outro capitão dispara a busca em até 1 
   }
 });
 
-test("abertura (crítica): 20 inscrições em 2 s viram poucas recargas, a última depois da última inscrição", () => {
+test("abertura (crítica): 20 inscrições em 2 s viram 1 recarga, a última depois da última inscrição", () => {
   const { th, runs, advance } = sim("critical");
-  const avisos: number[] = [];
   for (let i = 0; i < 20; i++) {
-    avisos.push(i * 100);
     th.request();
     advance(100);
   }
-  advance(5000);
-  assert.ok(runs.length <= 4, `recargas: ${runs.length}`);
-  for (const a of avisos) assert.ok(runs.some((r) => r >= a));
-  for (let k = 1; k < runs.length; k++) assert.ok(runs[k]! - runs[k - 1]! >= 1000);
+  advance(10_000);
+  assert.equal(runs.length, 1, `recargas: ${runs.length}`);
+  assert.ok(runs[0]! >= 1900, "depois da última inscrição");
 });
 
-test("tranquila: continua no máximo 1 a cada 3 s", () => {
+test("tranquila: no mínimo 3 s entre recargas", () => {
   const { th, runs, advance } = sim("calm");
   for (let i = 0; i < 100; i++) {
     th.request();
     advance(200);
   }
-  advance(5000);
+  advance(10_000);
   for (let k = 1; k < runs.length; k++) assert.ok(runs[k]! - runs[k - 1]! >= 3000);
 });
 
-test("mudar a fase no meio vale para a próxima recarga", () => {
-  let t = 0;
-  const timers: { at: number; fn: () => void }[] = [];
-  const runs: number[] = [];
-  const th = createRefreshThrottle(() => runs.push(t), {
-    ...LIVE_TIMING.calm,
-    now: () => t,
-    setTimer: (fn, ms) => (timers.push({ at: t + ms, fn }), 1),
-    clearTimer: () => undefined,
-  });
-  const advance = (ms: number) => {
-    const end = t + ms;
-    for (;;) {
-      timers.sort((a, b) => a.at - b.at);
-      const n = timers[0];
-      if (!n || n.at > end) break;
-      timers.shift();
-      t = n.at;
-      n.fn();
-    }
-    t = end;
-  };
-  th.request();
-  advance(800); // calma: 800
-  th.configure(LIVE_TIMING.critical); // o PICK começou
-  advance(200);
-  th.request(); // em 1000: crítica → a partir de 800 + 1000 = 1800
+test("mudar a fase no meio vale para a rajada em espera", () => {
+  const { th, runs, advance } = sim("calm", () => 0);
+  th.request(); // calma: sairia em 800
+  advance(100);
+  th.configure(LIVE_TIMING.critical); // o PICK começou: 0 + 300
   advance(1000);
-  assert.deepEqual(runs, [800, 1800]);
+  assert.deepEqual(runs, [300]);
 });

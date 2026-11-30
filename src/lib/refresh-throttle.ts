@@ -1,48 +1,78 @@
 /**
- * Junta avisos do tempo real em recargas da página: o primeiro aviso agenda uma
- * recarga (depois de `debounceMs`); os que chegam enquanto ela espera já entram nela
- * (a recarga lê o estado de agora); e nunca há duas recargas a menos de `minIntervalMs`.
- * Um aviso que chega depois de uma recarga sempre agenda outra: nada se perde.
+ * Junta avisos do tempo real em recargas da página, pensado para muita gente conectada
+ * ao mesmo tempo (todo mundo recebe o mesmo aviso no mesmo instante):
+ *
+ * - Rajada: espera os avisos pararem por `quietMs`, mas nunca mais que `maxWaitMs`
+ *   desde o primeiro aviso da rajada (20 inscrições em 2 s viram 1–2 recargas).
+ * - Espalha: cada navegador soma um atraso aleatório de até `jitterMs` (sorteado por
+ *   rajada), para as recargas de todos não baterem no servidor no mesmo instante.
+ * - Nunca duas recargas a menos de `minIntervalMs`.
+ * - Nada se perde: a recarga lê o estado do momento, e um aviso que chega depois
+ *   que ela saiu abre uma nova rajada (outra recarga depois dele).
  */
+export interface RefreshTiming {
+  quietMs: number;
+  maxWaitMs: number;
+  minIntervalMs: number;
+  jitterMs: number;
+}
+
 export function createRefreshThrottle(
   run: () => void,
+  timing: RefreshTiming,
   {
-    minIntervalMs = 3000,
-    debounceMs = 800,
     now = () => Date.now(),
+    random = () => Math.random(),
     setTimer = (fn: () => void, ms: number) => setTimeout(fn, ms) as unknown,
     clearTimer = (t: unknown) => clearTimeout(t as ReturnType<typeof setTimeout>),
   }: {
-    minIntervalMs?: number;
-    debounceMs?: number;
     now?: () => number;
+    random?: () => number;
     setTimer?: (fn: () => void, ms: number) => unknown;
     clearTimer?: (t: unknown) => void;
   } = {},
 ) {
+  let t: RefreshTiming = { ...timing };
   let timer: unknown = null;
-  let last = -Infinity;
+  let last = -Infinity; // última recarga
+  let first: number | null = null; // primeiro aviso da rajada em espera
+  let lastEvent = 0;
+  let jitter = 0;
+
+  const fire = () => {
+    timer = null;
+    first = null;
+    last = now();
+    run();
+  };
+  const schedule = () => {
+    if (first === null) return;
+    const due = Math.max(last + t.minIntervalMs, Math.min(lastEvent + t.quietMs, first + t.maxWaitMs)) + jitter;
+    if (timer !== null) clearTimer(timer);
+    timer = setTimer(fire, Math.max(0, due - now()));
+  };
+
   return {
-    /** Troca os tempos (ex.: a fase do mix mudou). Vale para a próxima recarga agendada. */
-    configure(next: { minIntervalMs?: number; debounceMs?: number }) {
-      if (next.minIntervalMs != null) minIntervalMs = next.minIntervalMs;
-      if (next.debounceMs != null) debounceMs = next.debounceMs;
+    /** Troca os tempos (ex.: a fase do mix mudou); a rajada em espera é reagendada. */
+    configure(next: RefreshTiming) {
+      t = { ...next };
+      schedule();
     },
-    /** Pede uma recarga (agrupada com as que já estão para sair). */
+    /** Um aviso chegou: entra na rajada em espera (ou abre uma nova). */
     request() {
-      if (timer !== null) return;
-      const wait = Math.max(debounceMs, last + minIntervalMs - now());
-      timer = setTimer(() => {
-        timer = null;
-        last = now();
-        run();
-      }, wait);
+      const at = now();
+      if (first === null) {
+        first = at;
+        jitter = Math.round(random() * t.jitterMs);
+      }
+      lastEvent = at;
+      schedule();
     },
-    /** Há uma recarga agendada. */
     pending: () => timer !== null,
     cancel() {
       if (timer !== null) clearTimer(timer);
       timer = null;
+      first = null;
     },
   };
 }
