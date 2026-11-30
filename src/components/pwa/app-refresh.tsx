@@ -3,10 +3,15 @@
 import { RotateCw } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { isRefreshUrgent } from "@/lib/refresh-urgency";
 import { cn } from "@/lib/utils";
 
-/** Fora do app por mais que isso: ao voltar, os dados são atualizados. */
-const STALE_MS = 30_000;
+/** Fora do app por mais que isso: ao voltar, confere se saiu uma versão nova do site. */
+const VERSION_CHECK_MS = 30_000;
+/** Fora do app por mais que isso: ao voltar, os dados são atualizados (a página é refeita no servidor). */
+const STALE_MS = 5 * 60_000;
+/** Na janela da abertura das inscrições, volta a valer o tempo curto. */
+const STALE_URGENT_MS = 30_000;
 /** Quanto puxar para baixo (px) para atualizar no app instalado. */
 const PULL_PX = 80;
 
@@ -45,8 +50,8 @@ export function RefreshButton({ className }: { className?: string }) {
 
 /**
  * Mantém o site e o app em dia (uma vez, no layout raiz):
- * - voltou ao app depois de um tempo: busca os dados de novo; se saiu uma
- *   versão nova do site, recarrega de vez;
+ * - voltou ao app depois de 30 s: se saiu uma versão nova do site, recarrega de vez;
+ * - voltou depois de 5 min (30 s perto da abertura das inscrições): busca os dados de novo;
  * - no app instalado, puxar a página para baixo (no topo) atualiza.
  */
 export function AppRefresh() {
@@ -64,10 +69,12 @@ export function AppRefresh() {
       }
       const away = hiddenAt.current ? Date.now() - hiddenAt.current : 0;
       hiddenAt.current = null;
-      if (away < STALE_MS) return;
+      if (away < VERSION_CHECK_MS) return;
+      // Versão nova do site (deploy): recarrega de vez, mesmo depois de pouco tempo fora.
       const v = await fetchVersion();
-      if (v && version.current && v !== version.current) reload();
-      else router.refresh();
+      if (v && version.current && v !== version.current) return reload();
+      // Os dados só são refeitos depois de 5 min fora (30 s perto da abertura das inscrições).
+      if (away >= (isRefreshUrgent() ? STALE_URGENT_MS : STALE_MS)) router.refresh();
     };
     document.addEventListener("visibilitychange", onVisibility);
     return () => document.removeEventListener("visibilitychange", onVisibility);

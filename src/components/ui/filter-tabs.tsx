@@ -25,6 +25,7 @@ export function FilterTabs({
         const active = o.value === current;
         return (
           <Link
+            prefetch={false}
             key={o.value}
             href={o.href}
             scroll={false}

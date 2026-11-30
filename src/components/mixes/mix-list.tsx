@@ -100,6 +100,7 @@ export function MixList({
             )}
             <li className="group/row flex items-center">
               <Link
+                prefetch={false}
                 href={mixHref(mix)}
                 className={cn(
                   "group grid min-w-0 flex-1 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-surface-2",

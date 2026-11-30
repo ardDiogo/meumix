@@ -128,6 +128,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
             return (
               <li key={player.id}>
                 <Link
+                  prefetch={false}
                   href={playerHref(player)}
                   className={cn(
                     "group flex h-full flex-col gap-2 rounded-lg border bg-surface p-3 transition-colors hover:border-border-strong hover:bg-surface-2",
@@ -215,7 +216,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
                 : `Nenhum jogador no nível ${levelFilter}.`
             }
             action={
-              <Link href="/jogadores" className="text-sm font-medium text-brand hover:underline">
+              <Link prefetch={false} href="/jogadores" className="text-sm font-medium text-brand hover:underline">
                 Limpar filtros
               </Link>
             }

@@ -30,6 +30,7 @@ export function LeagueTabs({
     >
       {items.map((t) => (
         <Link
+          prefetch={false}
           key={t.slug}
           href={href(t.slug)}
           scroll={false}

@@ -14,6 +14,7 @@ export function TopNav({ className }: { className?: string }) {
         const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
+            prefetch={false}
             key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}

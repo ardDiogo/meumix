@@ -31,6 +31,7 @@ export function RecentMatches({ timeline }: { timeline: TimelineMix[] }) {
               className={cn("flex flex-col", mi > 0 && "border-l border-dashed border-border-strong")}
             >
               <Link
+                prefetch={false}
                 href={mixHref({ id: mix.mixId, scheduledAt: mix.date })}
                 className="group flex flex-col rounded-md transition-colors hover:bg-surface-2"
                 title={mix.label}

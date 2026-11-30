@@ -472,7 +472,7 @@ export async function NextMixPanel() {
               {canManageMixes && full && !draft && <StartDraftButton scheduleId={schedule.id} date={occurrence.date} />}
               {canManageMixes && draft?.status === "completed" && !result.mix.finalizedMatchId && (
                 <Button variant="outline" size="sm" asChild>
-                  <Link href={`/admin/finalizar?agenda=${schedule.id}&data=${occurrence.date}`}>
+                  <Link prefetch={false} href={`/admin/finalizar?agenda=${schedule.id}&data=${occurrence.date}`}>
                     <Flag /> Finalizar mix
                   </Link>
                 </Button>
@@ -497,7 +497,7 @@ export async function NextMixPanel() {
                   )}
                   {registrations.length > 0 && <ResetButton scheduleId={schedule.id} date={occurrence.date} />}
                   <Button variant="ghost" size="sm" asChild>
-                    <Link href="/admin">
+                    <Link prefetch={false} href="/admin">
                       <Plus /> Novo mix
                     </Link>
                   </Button>
@@ -510,7 +510,11 @@ export async function NextMixPanel() {
               <span className="flex items-center gap-2 font-medium text-win">
                 <Check className="size-4" /> Mix finalizado — ELO e ranking atualizados.
               </span>
-              <Link href={`/mixes/${result.mix.finalizedMatchId}`} className="font-medium text-fg hover:text-brand">
+              <Link
+                prefetch={false}
+                href={`/mixes/${result.mix.finalizedMatchId}`}
+                className="font-medium text-fg hover:text-brand"
+              >
                 Ver resultado →
               </Link>
             </div>

@@ -29,6 +29,7 @@ export function Topbar({
         <TopNav className="hidden xl:flex" />
         <div className="ml-auto flex items-center gap-2">
           <Link
+            prefetch={false}
             href="/jogadores"
             className="flex size-9 items-center justify-center rounded-md text-muted hover:bg-surface-2 hover:text-fg"
             aria-label="Buscar jogadores"

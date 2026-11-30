@@ -66,7 +66,7 @@ export default async function MixesPage({ searchParams }: PageProps<"/mixes">) {
             <DemoBadge kind={kind} />
             {canManageMixes && (
               <Button variant="primary" asChild>
-                <Link href="/admin">
+                <Link prefetch={false} href="/admin">
                   <Plus /> Novo mix
                 </Link>
               </Button>
@@ -93,7 +93,9 @@ export default async function MixesPage({ searchParams }: PageProps<"/mixes">) {
             action={
               scheduled.length > 0 ? (
                 <Button variant="primary" size="sm" asChild>
-                  <Link href="/dashboard">Inscrever-se →</Link>
+                  <Link prefetch={false} href="/dashboard">
+                    Inscrever-se →
+                  </Link>
                 </Button>
               ) : undefined
             }

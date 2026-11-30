@@ -126,7 +126,7 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
   return (
     <>
       <Button variant="ghost" size="sm" className="mb-3 -ml-2" asChild>
-        <Link href="/mixes">
+        <Link prefetch={false} href="/mixes">
           <ArrowLeft /> Mixes
         </Link>
       </Button>

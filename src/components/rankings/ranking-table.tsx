@@ -179,7 +179,7 @@ export function RankingTable({ rows, viewerId }: { rows: RankingRow[]; viewerId?
                 </div>
               </TD>
               <TD className={cn("sticky left-14 z-10 md:static md:bg-transparent", stickyBg)}>
-                <Link href={playerHref(r.player)} className="group flex items-center gap-2.5">
+                <Link prefetch={false} href={playerHref(r.player)} className="group flex items-center gap-2.5">
                   <Avatar name={r.player.nickname} src={r.player.avatarUrl} size="sm" />
                   <span className="max-w-28 truncate font-medium whitespace-nowrap group-hover:text-brand md:max-w-none">
                     {r.player.nickname}

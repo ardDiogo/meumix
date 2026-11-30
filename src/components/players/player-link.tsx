@@ -17,6 +17,7 @@ export function PlayerLink({
 }) {
   return (
     <Link
+      prefetch={false}
       href={playerHref(player)}
       className={cn("group inline-flex min-w-0 items-center gap-2 rounded-sm", className)}
     >

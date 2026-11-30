@@ -28,14 +28,14 @@ export function NotifyButton() {
   if (state === "on")
     return (
       <Button variant="outline" size="sm" asChild>
-        <Link href="/conta?aba=avisos" title="Você recebe o aviso quando a lista abrir">
+        <Link prefetch={false} href="/conta?aba=avisos" title="Você recebe o aviso quando a lista abrir">
           <BellRing className="text-win" /> Aviso ligado
         </Link>
       </Button>
     );
   return (
     <Button variant="primary" size="sm" asChild>
-      <Link href="/conta?aba=avisos">
+      <Link prefetch={false} href="/conta?aba=avisos">
         <Bell /> Me avise quando abrir
       </Link>
     </Button>

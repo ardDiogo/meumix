@@ -28,6 +28,7 @@ export function UpcomingList({ items, now }: { items: UpcomingOccurrence[]; now:
         return (
           <li key={`${o.scheduleId}-${o.date}`}>
             <Link
+              prefetch={false}
               href="/dashboard"
               className="group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-1 px-4 py-3 transition-colors hover:bg-surface-2 sm:grid-cols-[9rem_1fr_auto_auto]"
             >

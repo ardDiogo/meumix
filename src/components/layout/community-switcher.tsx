@@ -38,6 +38,7 @@ export function LeagueSwitcher({
   if (current.none) {
     return (
       <Link
+        prefetch={false}
         href="/liga/entrar"
         className={cn(
           "flex items-center gap-2 rounded-md border border-dashed border-border-strong text-sm font-medium text-muted transition-colors hover:text-fg",

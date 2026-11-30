@@ -184,6 +184,7 @@ export function ClipCard({ clip, featured = false }: { clip: ClipView; featured?
         </div>
         {clip.player && (
           <Link
+            prefetch={false}
             href={clip.player.href}
             className={cn("mt-1 font-semibold text-brand hover:underline", featured && "text-lg")}
           >
@@ -217,7 +218,7 @@ export function ClipCard({ clip, featured = false }: { clip: ClipView; featured?
           </div>
         )}
         {clip.mix && (
-          <Link href={clip.mix.href} className="text-sm text-muted hover:text-fg">
+          <Link prefetch={false} href={clip.mix.href} className="text-sm text-muted hover:text-fg">
             {clip.mix.name}
           </Link>
         )}

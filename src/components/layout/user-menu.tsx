@@ -27,7 +27,7 @@ export function UserMenu({ user, showAdmin }: { user: MenuUser | null; showAdmin
   if (!user) {
     return (
       <Button variant="primary" size="sm" asChild>
-        <Link href="/entrar">
+        <Link prefetch={false} href="/entrar">
           <LogIn /> Entrar
         </Link>
       </Button>
@@ -53,13 +53,13 @@ export function UserMenu({ user, showAdmin }: { user: MenuUser | null; showAdmin
         <DropdownMenuSeparator />
         {showAdmin && (
           <DropdownMenuItem asChild>
-            <Link href="/admin">
+            <Link prefetch={false} href="/admin">
               <ShieldCheck /> Administração
             </Link>
           </DropdownMenuItem>
         )}
         <DropdownMenuItem asChild>
-          <Link href="/conta">
+          <Link prefetch={false} href="/conta">
             <UserRound /> Minha conta
           </Link>
         </DropdownMenuItem>

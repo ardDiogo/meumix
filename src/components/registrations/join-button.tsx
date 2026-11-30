@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { joinMix, leaveMix } from "@/app/(app)/inscricoes/actions";
 import { useServerClock, useTick } from "@/hooks/use-server-clock";
 import { isLateLeave, STRIKES_TO_SUSPEND, SUSPENSION_MIXES } from "@/lib/strikes";
+import { clearRefreshUrgent, markRefreshUrgent } from "@/lib/refresh-urgency";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
 import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../ui/dialog";
@@ -223,6 +224,24 @@ export function JoinButton({
     // A fila é processada pelo intervalo de 250 ms acima.
     writeQueue({ scheduleId, date, device: detectDevice(), attempt: 0, nextAt: 0 });
   }, [autoJoin, synced, loggedIn, registered, started, releaseAt, now, scheduleId, date]);
+
+  /* ----- Janela da abertura: voltar para a aba atualiza logo (AppRefresh) ----- */
+  useEffect(() => {
+    if (!loggedIn || registered || started) return;
+    // De 15 min antes até 10 min depois da abertura (as vagas acabam em segundos).
+    const from = opensAt - 15 * 60_000;
+    const until = opensAt + 10 * 60_000;
+    const mark = () => {
+      const t = now();
+      if (t >= from && t < until) markRefreshUrgent(Date.now() + (until - t));
+    };
+    mark();
+    const id = setInterval(mark, 30_000);
+    return () => {
+      clearInterval(id);
+      clearRefreshUrgent();
+    };
+  }, [loggedIn, registered, started, opensAt, now]);
 
   /* ----- Preparação para a abertura: renova a sessão e "acorda" o servidor ----- */
   const lastPing = useRef(0);

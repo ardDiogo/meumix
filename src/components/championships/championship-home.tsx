@@ -39,6 +39,7 @@ function ChampionshipCard({ item, loggedIn }: { item: HomeChampionship; loggedIn
     <article className="overflow-hidden rounded-lg border border-brand/30 bg-surface">
       <div className="flex flex-col sm:flex-row">
         <Link
+          prefetch={false}
           href={href}
           className="relative h-28 shrink-0 overflow-hidden bg-gradient-to-br from-brand/30 via-surface-2 to-surface sm:h-auto sm:w-56"
         >
@@ -63,7 +64,11 @@ function ChampionshipCard({ item, loggedIn }: { item: HomeChampionship; loggedIn
             <div className="text-[11px] font-semibold tracking-wider text-brand uppercase">
               Campeonato{c.edition ? ` · ${c.edition}` : ""}
             </div>
-            <Link href={href} className="font-display text-xl leading-tight font-bold hover:text-brand">
+            <Link
+              prefetch={false}
+              href={href}
+              className="font-display text-xl leading-tight font-bold hover:text-brand"
+            >
               {c.name}
             </Link>
             {c.description && <p className="mt-1 line-clamp-2 text-sm text-muted">{c.description}</p>}
@@ -110,7 +115,7 @@ function ChampionshipCard({ item, loggedIn }: { item: HomeChampionship; loggedIn
             {!loggedIn ? (
               open && (
                 <Button variant="primary" asChild>
-                  <Link href={`/entrar?next=${encodeURIComponent("/dashboard")}`}>
+                  <Link prefetch={false} href={`/entrar?next=${encodeURIComponent("/dashboard")}`}>
                     <LogIn /> Entrar para se inscrever
                   </Link>
                 </Button>
@@ -130,14 +135,14 @@ function ChampionshipCard({ item, loggedIn }: { item: HomeChampionship; loggedIn
             ) : (
               open && (
                 <Button variant="primary" asChild>
-                  <Link href={`${href}/equipes`}>
+                  <Link prefetch={false} href={`${href}/equipes`}>
                     <LogIn /> Inscrever-se com o código do time
                   </Link>
                 </Button>
               )
             )}
             <Button variant="secondary" asChild>
-              <Link href={href}>
+              <Link prefetch={false} href={href}>
                 Ver campeonato <ChevronRight />
               </Link>
             </Button>

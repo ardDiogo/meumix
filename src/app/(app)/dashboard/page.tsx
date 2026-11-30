@@ -82,7 +82,9 @@ export default async function DashboardPage() {
                 description="Inscreva-se no próximo mix e acompanhe seu desempenho."
                 actions={
                   <Button variant="secondary" asChild>
-                    <Link href="/rankings">Ver ranking</Link>
+                    <Link prefetch={false} href="/rankings">
+                      Ver ranking
+                    </Link>
                   </Button>
                 }
               />
@@ -104,7 +106,9 @@ export default async function DashboardPage() {
             action={
               !session && (
                 <Button variant="primary" asChild>
-                  <Link href="/entrar">Entrar</Link>
+                  <Link prefetch={false} href="/entrar">
+                    Entrar
+                  </Link>
                 </Button>
               )
             }
@@ -170,13 +174,15 @@ export default async function DashboardPage() {
                 <>
                   {canManageMixes && (
                     <Button variant="primary" asChild>
-                      <Link href="/admin">
+                      <Link prefetch={false} href="/admin">
                         <Plus /> Novo mix
                       </Link>
                     </Button>
                   )}
                   <Button variant="secondary" asChild>
-                    <Link href="/rankings">Ver ranking</Link>
+                    <Link prefetch={false} href="/rankings">
+                      Ver ranking
+                    </Link>
                   </Button>
                   <DemoBadge kind={kind} />
                 </>
@@ -314,7 +320,9 @@ export default async function DashboardPage() {
             title="Últimos mixes"
             action={
               <Button variant="ghost" size="sm" asChild>
-                <Link href="/mixes">Ver todos</Link>
+                <Link prefetch={false} href="/mixes">
+                  Ver todos
+                </Link>
               </Button>
             }
           />
@@ -396,7 +404,7 @@ function HighlightItem({
   return (
     <li>
       {href ? (
-        <Link href={href} className="block transition-colors hover:bg-surface-2">
+        <Link prefetch={false} href={href} className="block transition-colors hover:bg-surface-2">
           {content}
         </Link>
       ) : (

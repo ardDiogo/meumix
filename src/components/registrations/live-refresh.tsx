@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect } from "react";
 import { isLocalActionEcho } from "@/lib/local-action";
+import { createRefreshThrottle } from "@/lib/refresh-throttle";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const TABLES = [
@@ -32,7 +33,9 @@ export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    // No máximo uma recarga a cada 3 s, juntando os avisos (no dia do mix chegam dezenas:
+    // inscrições, cada voto, cada pick). A ação do próprio jogador já volta com a página nova.
+    const throttle = createRefreshThrottle(() => router.refresh());
     // Aba escondida: não refaz a página no servidor; atualiza uma vez ao voltar.
     let missed = false;
     const refresh = () => {
@@ -42,13 +45,12 @@ export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs
         missed = true;
         return;
       }
-      clearTimeout(timer);
-      timer = setTimeout(() => router.refresh(), 800);
+      throttle.request();
     };
     const onVisible = () => {
       if (document.visibilityState === "visible" && missed) {
         missed = false;
-        router.refresh();
+        throttle.request();
       }
     };
     document.addEventListener("visibilitychange", onVisible);
@@ -85,7 +87,7 @@ export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs
     channel.subscribe();
 
     return () => {
-      clearTimeout(timer);
+      throttle.cancel();
       document.removeEventListener("visibilitychange", onVisible);
       void supabase.removeChannel(channel);
     };

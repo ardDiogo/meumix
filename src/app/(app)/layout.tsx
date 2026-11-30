@@ -56,7 +56,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
                 Você ainda não está em nenhuma liga. Peça o <strong>link de convite</strong> ao admin do seu mix para
                 ver os mixes, o ranking e se inscrever.
               </span>
-              <Link href="/liga/entrar" className="font-semibold text-brand hover:text-brand-hover">
+              <Link prefetch={false} href="/liga/entrar" className="font-semibold text-brand hover:text-brand-hover">
                 Tenho um código →
               </Link>
             </div>
@@ -67,13 +67,13 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         <footer className="border-t border-border">
           <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 text-xs text-subtle lg:px-6">
             <span>MeuMix</span>
-            <Link href="/privacidade" className="hover:text-fg">
+            <Link prefetch={false} href="/privacidade" className="hover:text-fg">
               Privacidade
             </Link>
-            <Link href="/termos" className="hover:text-fg">
+            <Link prefetch={false} href="/termos" className="hover:text-fg">
               Termos
             </Link>
-            <Link href="/cookies" className="hover:text-fg">
+            <Link prefetch={false} href="/cookies" className="hover:text-fg">
               Cookies
             </Link>
             <a href={`mailto:${LEGAL.contactEmail}`} className="hover:text-fg">

@@ -567,6 +567,7 @@ export function MatchStatsTable({
                       <Avatar name={r.name} src={r.avatarUrl} size="sm" />
                       {r.userId ? (
                         <Link
+                          prefetch={false}
                           href={r.profileNick ? `/jogadores/${playerSlug(r.profileNick)}` : `/jogadores/${r.userId}`}
                           className="max-w-44 truncate hover:text-brand"
                           title={r.name}

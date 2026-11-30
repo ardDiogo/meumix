@@ -15,6 +15,7 @@ function NavLink({ item, onNavigate }: { item: NavItem; onNavigate?: () => void 
   const Icon = item.icon;
   return (
     <Link
+      prefetch={false}
       href={item.href}
       onClick={onNavigate}
       aria-current={active ? "page" : undefined}
