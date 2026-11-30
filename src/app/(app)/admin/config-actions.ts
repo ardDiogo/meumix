@@ -149,40 +149,6 @@ export async function saveLevels(levels: LevelDef[]): Promise<ConfigResult> {
   return { ok: true, message: "Níveis salvos. O nível de todos os jogadores foi recalculado." };
 }
 
-/* ----------------------------- Música de fundo ---------------------------- */
-
-export async function saveMusic(enabled: boolean, url: string): Promise<ConfigResult> {
-  const auth = await requireAdmin();
-  if ("error" in auth) return { ok: false, message: auth.error! };
-  const clean = url.trim();
-  if (clean) {
-    let parsed: URL;
-    try {
-      parsed = new URL(clean);
-    } catch {
-      return { ok: false, message: "Link inválido." };
-    }
-    if (parsed.protocol !== "https:") return { ok: false, message: "Use um link https." };
-    if (/youtube\.com|youtu\.be|spotify\.com/i.test(parsed.hostname)) {
-      return { ok: false, message: "YouTube e Spotify não tocam direto no site. Use o link de um arquivo .mp3." };
-    }
-  }
-  if (enabled && !clean) return { ok: false, message: "Informe o link da música para ativar." };
-
-  const now = new Date().toISOString();
-  const setting = await auth.admin
-    .from("app_settings")
-    .upsert({ key: "music_url", value: clean || null, updated_by: auth.session.id, updated_at: now });
-  if (setting.error) return { ok: false, message: dbMessage(setting.error) };
-  const feature = await auth.admin
-    .from("feature_settings")
-    .upsert({ feature_key: "background_music", enabled, updated_by: auth.session.id, updated_at: now });
-  if (feature.error) return { ok: false, message: dbMessage(feature.error) };
-  await audit({ action: "admin.music", outcome: "success", actorId: auth.session.id, detail: { enabled } });
-  refreshAll();
-  return { ok: true, message: enabled ? "Música de fundo ativada." : "Música de fundo desativada." };
-}
-
 /* ------------------------------ Cancelar mix ------------------------------ */
 
 /** "Deletar mix": apaga inscrições, votos, draft e desempate da data e tira o mix da agenda nesse dia. */

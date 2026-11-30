@@ -10,7 +10,6 @@ import {
   KeyRound,
   Plug,
   Map as MapIcon,
-  Music,
   ScrollText,
   LockKeyhole,
   LogIn,
@@ -39,7 +38,6 @@ import { FinalizeSection } from "@/components/admin/finalize-section";
 import { GcExample } from "@/components/admin/gc-example";
 import { LevelsEditor } from "@/components/admin/levels-editor";
 import { MapsManager } from "@/components/admin/maps-manager";
-import { MusicSettings } from "@/components/admin/music-settings";
 import { CsrepApiPanel } from "@/components/admin/csrep-api-panel";
 import { csrepApiConfigured } from "@/lib/integrations/csrep-api";
 import { ScheduleList } from "@/components/admin/schedule-list";
@@ -66,7 +64,6 @@ import { getFeatures } from "@/services/features";
 import { activePenalties, penaltyHistory } from "@/services/penalties";
 import { getLevels } from "@/services/levels";
 import { listAllMaps } from "@/services/maps";
-import { getAppSetting } from "@/services/settings";
 import { getPermissions } from "@/services/auth";
 import { getNextMix, listPendingFinalization, listSchedules } from "@/services/mix-events";
 import { nextOccurrence } from "@/lib/mix-schedule";
@@ -523,9 +520,8 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
     (k) => k !== "punicoes" || canManageAdmins,
   );
   const section: SettingsSection = sections.includes(secao as SettingsSection) ? (secao as SettingsSection) : "mix";
-  const [features, musicUrl, maps, levels, elos] = await Promise.all([
+  const [features, maps, levels, elos] = await Promise.all([
     getFeatures(),
-    section === "mix" ? getAppSetting("music_url") : Promise.resolve(null),
     section === "mapas" ? listAllMaps() : Promise.resolve([]),
     section === "niveis" ? getLevels() : Promise.resolve([]),
     section === "niveis" ? getDataSource().getElos() : Promise.resolve(new Map<string, number>()),
@@ -556,14 +552,6 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
               action={<Scope />}
             />
             <FeatureToggles values={features} />
-          </Card>
-          <Card>
-            <CardHeader
-              title={title(Music, "Música de fundo")}
-              description="Toca automaticamente uma música ao abrir o site. Alguns navegadores exigem um clique inicial antes de liberar o áudio."
-              action={<Scope />}
-            />
-            <MusicSettings enabled={features.background_music} url={musicUrl} />
           </Card>
           {canManageAdmins && (
             <Card>

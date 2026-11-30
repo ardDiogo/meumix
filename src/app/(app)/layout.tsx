@@ -7,9 +7,6 @@ import { getCurrentLeague, visibleLeagues } from "@/services/league";
 import { profileAvatars } from "@/services/avatars";
 import { getLevels } from "@/services/levels";
 import { LevelsProvider } from "@/components/players/levels-context";
-import { BackgroundMusic, MusicSettingsWatcher } from "@/components/layout/background-music";
-import { getFeatures } from "@/services/features";
-import { getAppSetting } from "@/services/settings";
 import { LEGAL } from "@/lib/legal";
 import { InstallBanner, InstallLink } from "@/components/pwa/pwa";
 import { VoteGate } from "@/components/registrations/vote-gate";
@@ -17,13 +14,11 @@ import { pendingVote } from "@/services/vote-gate";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ds = getDataSource();
-  const [league, leagues, { session, canManageMixes }, levels, features, musicUrl] = await Promise.all([
+  const [league, leagues, { session, canManageMixes }, levels] = await Promise.all([
     ds.kind === "supabase" ? getCurrentLeague() : null,
     ds.kind === "supabase" ? visibleLeagues() : [],
     getPermissions(),
     getLevels(),
-    getFeatures(),
-    getAppSetting("music_url"),
   ]);
   const [avatars, pending] = await Promise.all([
     session ? profileAvatars([session.id]) : null,
@@ -84,8 +79,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
         </footer>
       </div>
       <InstallBanner />
-      <MusicSettingsWatcher snapshot={JSON.stringify({ features, musicUrl })} />
-      {features.background_music && musicUrl && <BackgroundMusic url={musicUrl} />}
     </LevelsProvider>
   );
 }

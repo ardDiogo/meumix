@@ -72,7 +72,7 @@ pendência P-06.
 ## 1.5 Superfícies públicas sem login
 
 - Páginas: dashboard, mixes, jogadores, rankings, estatísticas, clipes, `/confirmar`.
-- `GET /api/flags`, `GET /api/time`. (`GET /api/historico` exige login desde a P-07 e só traz as ligas da pessoa.)
+- `GET /api/time`. (`GET /api/historico` exige login desde a P-07 e só traz as ligas da pessoa.)
 - `GET /c/<token>` (grava o cookie do link pessoal).
 - API do Supabase com a chave pública: só `SELECT` nas tabelas com política pública. Dados de liga
   (mixes, placares, ELO, membros, insígnias, clipes, inscrições, votos, PICK) só para membros ativos
