@@ -20,7 +20,12 @@ export function Logo({
   className?: string;
 }) {
   return (
-    <Link href={href} className={cn("inline-flex items-center rounded-md", className)} aria-label="MeuMix — início">
+    <Link
+      prefetch={false}
+      href={href}
+      className={cn("inline-flex items-center rounded-md", className)}
+      aria-label="MeuMix — início"
+    >
       <Image src={logo} alt="MeuMix" height={height} width={Math.round((logo.width / logo.height) * height)} priority />
     </Link>
   );
