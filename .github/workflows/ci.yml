@@ -1,0 +1,34 @@
+# Verificações a cada push e pull request (o deploy continua pela Vercel).
+name: CI
+
+on:
+  push:
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Tipos
+        run: npx next typegen && npx tsc --noEmit
+      - name: Lint e formatação
+        run: npx eslint . && npx prettier --check src supabase
+      - name: Testes das regras (PTS, ELO, insígnias, bolão, campeonatos…)
+        run: npx tsx --test src/lib/*.test.ts
+      - name: Cache por requisição
+        run: npm run test:cache
+      - name: Limite de requisições
+        run: npm run test:limites
+      - name: Migrações e RLS (Postgres descartável)
+        run: npm run test:rls

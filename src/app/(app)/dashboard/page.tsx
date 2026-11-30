@@ -9,6 +9,7 @@ import { DemoBadge } from "@/components/demo-notice";
 import { MixList } from "@/components/mixes/mix-list";
 import { LevelBadge } from "@/components/players/level-badge";
 import { NextMixPanel } from "@/components/registrations/next-mix-panel";
+import { preloadNextMix } from "@/services/mix-events";
 import { ChampionshipHome } from "@/components/championships/championship-home";
 import { dashboardChampionships } from "@/services/championship-home";
 import { HeroBanner } from "@/components/dashboard/hero-banner";
@@ -57,7 +58,11 @@ export default async function DashboardPage() {
       leagueIdsWithMixToday().catch(() => new Set<string>()),
       // O seu último mix no topo (no lugar do banner); em dia de mix, abaixo do "Participar do mix".
       // Em paralelo com o resto (antes esperava as outras buscas terminarem).
-      getPermissions().then(({ session }) => getLastMixSummary(session?.id ?? null)),
+      getPermissions().then(({ session }) => {
+        // O painel do próximo mix começa a buscar já (antes esperava a página inteira).
+        preloadNextMix(session?.id ?? null);
+        return getLastMixSummary(session?.id ?? null);
+      }),
     ]);
   const isMixDay = !!league && !league.none && mixToday.has(league.id);
   // Só para quem jogou o último mix; os outros veem o banner de sempre.

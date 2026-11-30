@@ -56,7 +56,13 @@ export function LiveRefresh({ scheduleId }: { scheduleId: string }) {
           refresh,
         );
       }
-      channel.on("postgres_changes", { event: "DELETE", schema: "public", table }, refresh);
+      // A exclusão só traz a chave primária. Onde ela inclui o schedule_id (votos, PICK,
+      // sugestão), a de outro mix é ignorada; sem ele (ex.: inscrições), atualiza sempre.
+      channel.on("postgres_changes", { event: "DELETE", schema: "public", table }, (payload: { old?: unknown }) => {
+        const other = (payload.old as { schedule_id?: string } | undefined)?.schedule_id;
+        if (other && other !== scheduleId) return;
+        refresh();
+      });
     }
     // Tabelas sem schedule_id (ou sem filtro útil): qualquer mudança atualiza.
     for (const table of [

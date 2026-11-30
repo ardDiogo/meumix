@@ -16,7 +16,7 @@ import { CAPTAINS, CAPTAIN_VOTES_PER_PLAYER, MAPS_IN_ROTATION } from "@/lib/mix-
 import { registrationWindow } from "@/lib/mix-schedule";
 import { cn } from "@/lib/utils";
 import { getPermissions } from "@/services/auth";
-import { getNextMix, playersOutsideList } from "@/services/mix-events";
+import { getNextMixForRequest, playersOutsideList } from "@/services/mix-events";
 import { getPickInfo } from "@/services/pick-info";
 import { loadBolao } from "@/services/bolao";
 import { BolaoPanel } from "../bolao/bolao-panel";
@@ -122,9 +122,9 @@ function inviteMessage(opts: {
 /** Próximo mix com inscrições reais. Só usuários cadastrados podem participar. */
 export async function NextMixPanel() {
   const { session, canManageMixes } = await getPermissions();
-  let result: Awaited<ReturnType<typeof getNextMix>>;
+  let result: Awaited<ReturnType<typeof getNextMixForRequest>>;
   try {
-    result = await getNextMix(session?.id ?? null);
+    result = await getNextMixForRequest(session?.id ?? null);
   } catch (e) {
     console.error("[NextMixPanel]", e);
     return (

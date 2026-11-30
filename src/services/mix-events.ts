@@ -1,4 +1,5 @@
 import "server-only";
+import { cache } from "react";
 import { viewerDiscipline } from "@/services/strikes";
 import { queueOrder } from "@/lib/strikes";
 import { currentOccurrence, describeRecurrence, type Occurrence } from "@/lib/mix-schedule";
@@ -768,4 +769,15 @@ export async function playersOutsideList(registered: string[]) {
     name: p.display_name as string,
     avatarUrl: avatars.get(p.id as string)?.avatarUrl ?? null,
   }));
+}
+
+/**
+ * O mesmo `getNextMix(viewerId)`, uma vez por requisição: o dashboard dispara a busca
+ * no início (em paralelo com o resto da página) e o painel do mix reaproveita o resultado.
+ */
+export const getNextMixForRequest = cache((viewerId: string | null) => getNextMix(viewerId));
+
+/** Começa a buscar o próximo mix sem esperar (o erro, se houver, aparece no painel). */
+export function preloadNextMix(viewerId: string | null) {
+  getNextMixForRequest(viewerId).catch(() => {});
 }
