@@ -23,6 +23,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "admin.match_date": "Alterou a data do mix",
   "admin.chronicle": "Gerou ou editou a crônica do mix",
   "admin.analysis": "Gerou a análise da partida pela IA",
+  "security.rate_limited": "Bloqueado por muitas tentativas",
   "league.rename": "Renomeou uma liga",
   "draft.review": "Respondeu à troca no time",
   "league.create": "Criou uma liga",
@@ -165,6 +166,9 @@ export const DETAIL_KEYS: Record<string, string> = {
   winner: "vencedor",
   kind: "tipo",
   points: "pontos",
+  action: "ação",
+  limit: "limite",
+  window_seconds: "janela (segundos)",
 };
 
 export const AUDIT_CATEGORIES = {
@@ -176,6 +180,7 @@ export const AUDIT_CATEGORIES = {
   push: "Avisos",
   player: "IA / CSRep",
   clip: "Clipes",
+  security: "Segurança",
 } as const;
 
 export const auditLabel = (action: string) => AUDIT_LABELS[action] ?? action;
@@ -187,6 +192,7 @@ const OUTCOMES: Record<string, string> = {
   closed: "Inscrições fechadas",
   already_registered: "Já inscrito",
   penalty: "Em punição",
+  denied: "Bloqueado",
 };
 export const outcomeLabel = (outcome: string) => OUTCOMES[outcome] ?? outcome;
 

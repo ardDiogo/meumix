@@ -70,7 +70,8 @@ c(migracao, ok) as (values
      else query_to_xml('select 1 from public.maps where id = ''de_cobblestone''', false, false, '')::text like '%<row>%' end),
   ('0062_badges_cleanup', exists (select 1 from public.badges where icon = 'img:clutchmaster')
      or not exists (select 1 from public.badges where auto_rule = 'gc_clutch_master')),
-  ('0063_pts_clutch_swing', exists (select 1 from col where t = 'player_match_records' and c = 'swing_rounds'))
+  ('0063_pts_clutch_swing', exists (select 1 from col where t = 'player_match_records' and c = 'swing_rounds')),
+  ('0064_rate_limits', exists (select 1 from fn where f = 'rate_limit_hit'))
 )
 select migracao, case when ok then 'ok' else 'FALTA RODAR' end as situacao
 from c

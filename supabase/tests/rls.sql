@@ -222,4 +222,59 @@ begin
   raise notice 'ok  P-02 retenção: IP > 6 meses removido, evento > 24 meses apagado';
 end $$;
 rollback;
+-- P-03: limite de requisições (0064)
+begin;
+create function pg_temp.expect_denied_fn(label text, statement text, as_role text)
+returns void language plpgsql as $$
+begin
+  execute format('set local role %I', as_role);
+  begin
+    execute statement;
+    reset role;
+    raise exception 'FALHOU %: executou sem permissão', label;
+  exception when insufficient_privilege then
+    reset role;
+  end;
+  raise notice 'ok  %', label;
+end $$;
+insert into public.rate_limits (key, window_start, hits) values ('teste:3600:u', now(), 1);
+select pg_temp.expect_denied('P-03 visitante lê rate_limits', 'select * from public.rate_limits', 'anon');
+select pg_temp.expect_denied('P-03 jogador lê rate_limits', 'select * from public.rate_limits', 'authenticated', '00000000-0000-4000-8000-000000000001');
+select pg_temp.expect_denied('P-03 jogador zera o próprio contador', $q$delete from public.rate_limits$q$, 'authenticated', '00000000-0000-4000-8000-000000000001');
+select pg_temp.expect_denied_fn('P-03 visitante chama rate_limit_hit', $q$select public.rate_limit_hit('x', 1, 60)$q$, 'anon');
+select pg_temp.expect_denied_fn('P-03 jogador chama rate_limit_hit', $q$select public.rate_limit_hit('x', 1, 60)$q$, 'authenticated');
+select pg_temp.expect_denied_fn('P-03 jogador chama purge_rate_limits', $q$select public.purge_rate_limits()$q$, 'authenticated');
+do $$
+declare r boolean[] := '{}';
+begin
+  for i in 1..4 loop
+    r := r || public.rate_limit_hit('p03:3600:u1', 3, 3600);
+  end loop;
+  if r <> array[true, true, true, false] then
+    raise exception 'FALHOU P-03: limite 3 deu %', r;
+  end if;
+  -- Outra chave (outro usuário ou outra ação) não é afetada.
+  if not public.rate_limit_hit('p03:3600:u2', 3, 3600) then
+    raise exception 'FALHOU P-03: o limite de um usuário bloqueou outro';
+  end if;
+  -- Janela anterior não conta na atual.
+  update public.rate_limits set window_start = window_start - interval '1 hour' where key = 'p03:3600:u1';
+  if not public.rate_limit_hit('p03:3600:u1', 3, 3600) then
+    raise exception 'FALHOU P-03: a janela nova não liberou';
+  end if;
+  raise notice 'ok  P-03 limite: bloqueia na tentativa N+1, isola usuários, libera na janela seguinte';
+end $$;
+insert into public.rate_limits (key, window_start, hits) values ('velho:3600:u', now() - interval '3 days', 9);
+do $$
+begin
+  perform public.purge_rate_limits();
+  if exists (select 1 from public.rate_limits where key = 'velho:3600:u') then
+    raise exception 'FALHOU P-03: contador com mais de 2 dias não foi apagado';
+  end if;
+  if not exists (select 1 from public.rate_limits where key = 'p03:3600:u2') then
+    raise exception 'FALHOU P-03: contador recente foi apagado';
+  end if;
+  raise notice 'ok  P-03 limpeza: apaga janelas com mais de 2 dias';
+end $$;
+rollback;
 \echo 'Todos os testes de RLS passaram.'

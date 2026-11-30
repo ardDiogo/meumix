@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BASE64, visionConfigured, visionJson } from "@/services/ai-vision";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
+import { checkRateLimit } from "@/services/rate-limit";
 
 export type CsrepResult = { ok: boolean; message: string };
 
@@ -136,6 +137,9 @@ export async function analyzeCsrepPrint(
   if (!visionConfigured()) return { ok: false, message: "Leitura por IA não configurada (GEMINI_API_KEY)." };
   if (!ALLOWED_IMAGE_TYPES.has(image.mimeType)) return { ok: false, message: "Envie uma imagem PNG, JPG ou WEBP." };
   if (!image.data || image.data.length > MAX_IMAGE_BASE64) return { ok: false, message: "Imagem muito grande." };
+  // Tentativas (inclusive as que falham) de quem clicou: 5 por hora e 20 por dia.
+  const limited = await checkRateLimit("csrep_ai", session.id);
+  if (limited) return { ok: false, message: limited };
 
   // Limite diário por jogador (cada análise consome a cota da IA).
   const since = new Date(Date.now() - 86_400_000).toISOString();

@@ -5,6 +5,7 @@ import { nickSimilarity, sanitizeMap, type OcrMap } from "@/lib/gc-ocr";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BASE64, visionConfigured, visionJson } from "@/services/ai-vision";
+import { checkRateLimit } from "@/services/rate-limit";
 
 /**
  * Leitura de um print do placar da Gamers Club por IA
@@ -225,6 +226,8 @@ export async function analyzeGcPrint(image: { mimeType: string; data: string }):
   if (!image.data || image.data.length > MAX_IMAGE_BASE64) {
     return { ok: false, message: "Imagem muito grande (máx. 3 MB)." };
   }
+  const limited = await checkRateLimit("gc_ocr", session!.id);
+  if (limited) return { ok: false, message: limited };
 
   const read = (prompt: string) =>
     visionJson({

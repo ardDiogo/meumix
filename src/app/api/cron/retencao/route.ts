@@ -22,5 +22,7 @@ export async function GET(request: Request) {
     .from("push_log")
     .delete()
     .lt("created_at", new Date(Date.now() - 30 * 86_400_000).toISOString());
-  return Response.json({ ok: true, ...(data as Record<string, number>) });
+  // Contadores do limite de requisições (0064): janelas com mais de 2 dias. Sem a migração: ignora.
+  const { data: rateLimits } = await admin.rpc("purge_rate_limits");
+  return Response.json({ ok: true, ...(data as Record<string, number>), rate_limits: rateLimits ?? null });
 }

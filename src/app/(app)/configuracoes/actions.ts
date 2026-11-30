@@ -9,6 +9,7 @@ import { getSession } from "@/services/auth";
 import { confirmLinkUrl, getOrCreateConfirmToken } from "@/services/confirm-links";
 import { resolveTwitchLogin } from "@/services/twitch";
 import type { ConfirmLinkResult } from "../admin/user-actions";
+import { checkRateLimit } from "@/services/rate-limit";
 
 export type SteamResult =
   { ok: true; message: string; avatarUrl: string | null; steamUrl: string | null } | { ok: false; message: string };
@@ -40,6 +41,8 @@ function refresh() {
 export async function linkSteamProfile(input: string, targetUserId?: string): Promise<SteamResult> {
   const auth = await authorize(targetUserId);
   if ("error" in auth) return { ok: false, message: auth.error! };
+  const limited = await checkRateLimit("profile_link", auth.session.id);
+  if (limited) return { ok: false, message: limited };
 
   const parsed = parseSteamInput(input);
   if (!parsed) {
@@ -125,6 +128,8 @@ export type TwitchResult = { ok: true; message: string; login: string | null } |
 export async function setTwitchChannel(input: string, targetUserId?: string): Promise<TwitchResult> {
   const auth = await authorize(targetUserId);
   if ("error" in auth) return { ok: false, message: auth.error! };
+  const limited = await checkRateLimit("profile_link", auth.session.id);
+  if (limited) return { ok: false, message: limited };
   const result = await resolveTwitchLogin(input);
   if (!result.ok) return result;
   const { login } = result;

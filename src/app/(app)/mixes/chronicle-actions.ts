@@ -9,6 +9,7 @@ import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { generateChronicle } from "@/services/chronicle";
 import { generateAnalysis } from "@/services/match-analysis";
+import { checkRateLimit } from "@/services/rate-limit";
 
 export type ChronicleResult = { ok: boolean; message: string };
 
@@ -24,6 +25,8 @@ export async function regenerateChronicle(matchId: string): Promise<ChronicleRes
   if (!canManageMixes(session) || !(await canManageLeagueOf({ matchId })))
     return { ok: false, message: "Apenas administradores da liga." };
   if (!validId(matchId)) return { ok: false, message: "Mix inválido." };
+  const limitedChronicle = await checkRateLimit("mix_ai", session!.id);
+  if (limitedChronicle) return { ok: false, message: limitedChronicle };
   const r = await generateChronicle(matchId, session!.id);
   if (!r.ok) return { ok: false, message: r.message };
   await audit({
@@ -92,6 +95,8 @@ export async function regenerateAnalysis(matchId: string): Promise<ChronicleResu
   if (!canManageMixes(session) || !(await canManageLeagueOf({ matchId })))
     return { ok: false, message: "Apenas administradores da liga." };
   if (!validId(matchId)) return { ok: false, message: "Mix inválido." };
+  const limitedAnalysis = await checkRateLimit("mix_ai", session!.id);
+  if (limitedAnalysis) return { ok: false, message: limitedAnalysis };
   const r = await generateAnalysis(matchId, session!.id);
   if (!r.ok) return { ok: false, message: r.message };
   await audit({ action: "admin.analysis", outcome: "success", actorId: session!.id, detail: { matchId } });

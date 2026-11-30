@@ -17,6 +17,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { mixBroadcastWindow, parseTwitchClip } from "@/lib/twitch";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
+import { checkRateLimit } from "@/services/rate-limit";
 
 export type ClipResult = { ok: boolean; message: string };
 
@@ -44,6 +45,8 @@ export interface ClipInput {
 export async function addClip(input: ClipInput): Promise<ClipResult> {
   const session = await getSession();
   if (!session) return { ok: false, message: "Entre na sua conta para enviar clipes." };
+  const limited = await checkRateLimit("clip_add", session.id);
+  if (limited) return { ok: false, message: limited };
   const admin = createSupabaseAdminClient();
   if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
 
@@ -112,6 +115,8 @@ async function clipThumbnail(provider: "twitch" | "allstar", id: string) {
 export async function fillClips(): Promise<ClipResult> {
   const session = await getSession();
   if (!canManageMixes(session)) return { ok: false, message: "Apenas administradores." };
+  const limited = await checkRateLimit("clip_import", session!.id);
+  if (limited) return { ok: false, message: limited };
   const admin = createSupabaseAdminClient();
   if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
   const { data, error } = await admin
@@ -201,6 +206,8 @@ export async function importAllstarClips(matchId: string, links: string[]): Prom
   const session = await getSession();
   if (!canManageMixes(session) || !(await canManageLeagueOf({ matchId })))
     return { ok: false, message: "Apenas administradores da liga podem importar clipes." };
+  const limited = await checkRateLimit("clip_import", session!.id);
+  if (limited) return { ok: false, message: limited };
   const admin = createSupabaseAdminClient();
   if (!admin || !UUID.test(matchId)) return { ok: false, message: "Mix inválido." };
 
@@ -316,6 +323,8 @@ export async function importTwitchClips(matchId: string): Promise<ImportResult> 
   const session = await getSession();
   if (!canManageMixes(session) || !(await canManageLeagueOf({ matchId })))
     return { ok: false, message: "Apenas administradores da liga podem importar clipes." };
+  const limited = await checkRateLimit("clip_import", session!.id);
+  if (limited) return { ok: false, message: limited };
   const admin = createSupabaseAdminClient();
   if (!admin || !UUID.test(matchId)) return { ok: false, message: "Mix inválido." };
   if (!twitchConfigured()) {
