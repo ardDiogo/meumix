@@ -68,7 +68,14 @@ export function BadgeIcon({
     return (
       <span title={title} className={cn("inline-flex shrink-0 items-center justify-center", box, className)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={image.src} alt="" aria-hidden className="size-full object-contain drop-shadow" />
+        <img
+          src={image.src}
+          alt=""
+          aria-hidden
+          loading="lazy"
+          decoding="async"
+          className="size-full object-contain drop-shadow"
+        />
       </span>
     );
   }

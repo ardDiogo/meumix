@@ -47,7 +47,7 @@ export const metadata: Metadata = {
 const RECENT_WINDOW = 10;
 
 export default async function DashboardPage() {
-  const [{ kind, profile, highlights }, { session, canManageMixes }, championships, league, mixToday] =
+  const [{ kind, profile, highlights }, { session, canManageMixes }, championships, league, mixToday, lastMix] =
     await Promise.all([
       getDashboard(),
       getPermissions(),
@@ -55,9 +55,10 @@ export default async function DashboardPage() {
       dashboardChampionships().catch(() => []),
       getCurrentLeague(),
       leagueIdsWithMixToday().catch(() => new Set<string>()),
+      // O seu último mix no topo (no lugar do banner); em dia de mix, abaixo do "Participar do mix".
+      // Em paralelo com o resto (antes esperava as outras buscas terminarem).
+      getPermissions().then(({ session }) => getLastMixSummary(session?.id ?? null)),
     ]);
-  // O seu último mix no topo (no lugar do banner); em dia de mix, abaixo do "Participar do mix".
-  const lastMix = await getLastMixSummary(session?.id ?? null);
   const isMixDay = !!league && !league.none && mixToday.has(league.id);
   // Só para quem jogou o último mix; os outros veem o banner de sempre.
   const mine = lastMix?.me ? lastMix : null;

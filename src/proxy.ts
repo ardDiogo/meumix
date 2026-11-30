@@ -30,8 +30,9 @@ export async function proxy(request: NextRequest) {
   return response;
 }
 
+// Imagens e arquivos estáticos de public/ não passam pelo proxy (não precisam da sessão).
 export const config = {
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.webmanifest|sw.js|offline.html|pwa/|brand/).*)",
+    "/((?!_next/static|_next/image|favicon.ico|icon.png|apple-icon.png|manifest.webmanifest|sw.js|offline.html|pwa/|brand/|brands/|badges/|maps/).*)",
   ],
 };
