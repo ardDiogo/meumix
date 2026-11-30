@@ -1,5 +1,5 @@
 import "server-only";
-import { setRequestLeagueOfMatch } from "./league";
+import { leagueOfMatch, withLeague } from "./league";
 import {
   checkAiChronicle,
   chronicleFacts,
@@ -105,14 +105,15 @@ export async function chronicleInput(matchId: string): Promise<ChronicleInput | 
   if (!mix || mix.status !== "finished" || !report?.rows.length) return null;
 
   const ids = report.rows.map((r) => r.userId).filter((id): id is string => !!id);
-  // Ranking e sequências da liga do mix.
-  const league = await setRequestLeagueOfMatch(matchId);
-  const [history, ranking, bolao] = await Promise.all([
+  // Ranking e sequências da liga do mix (não a do seletor do topo de quem finalizou).
+  const league = await leagueOfMatch(matchId);
+  const ranking = () => getRanking({ period: "all" });
+  const [history, rankingRows, bolao] = await Promise.all([
     histories(admin, matchId, ids, league?.id ?? null),
-    getRanking({ period: "all" }).catch(() => null),
+    (league ? withLeague(league.slug, ranking) : ranking()).catch(() => null),
     bolaoForMatch(matchId).catch(() => null),
   ]);
-  const leader = ranking?.rows[0];
+  const leader = rankingRows?.rows[0];
   let best: { names: string[]; points: number } | null = null;
   if (bolao?.entries.length) {
     const top = Math.max(...bolao.entries.map((e) => e.score?.points ?? 0));

@@ -30,5 +30,7 @@ jobs:
         run: npm run test:cache
       - name: Limite de requisições
         run: npm run test:limites
+      - name: Crônica na liga do mix
+        run: npm run test:cronica-liga
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls

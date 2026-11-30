@@ -1,4 +1,5 @@
 import "server-only";
+import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { canManageMixes, isPlatformAdmin } from "@/lib/auth/permissions";
@@ -86,6 +87,15 @@ export function setRequestLeague(slug: string | null | undefined) {
 }
 
 /**
+ * Liga forçada só dentro de `fn` (vale também fora da renderização: ações, `after()`,
+ * rotas, onde o `setRequestLeague` não tem efeito porque o `cache` do React não guarda nada).
+ */
+const leagueRun = new AsyncLocalStorage<string>();
+export function withLeague<T>(slug: string, fn: () => Promise<T>): Promise<T> {
+  return leagueRun.run(slug, fn);
+}
+
+/**
  * Liga atual (a do seletor do topo): a escolhida hoje, senão a do dia do mix, senão a
  * última escolhida (`pickLeagueSlug`). `null` sem as migrações das ligas.
  */
@@ -134,7 +144,7 @@ export async function leagueElos(leagueId: string | null): Promise<Map<string, n
  * mixes, sem ELO) ou `null` (sem as migrações: comportamento antigo).
  */
 export async function leagueScope(): Promise<League | "all" | null> {
-  const slug = override().slug;
+  const slug = leagueRun.getStore() ?? override().slug;
   if (slug) {
     const leagues = await listLeagues();
     if (leagues && slug === "geral") return "all";
@@ -195,13 +205,18 @@ export async function eloInLeague(
 
 /** Usa nas consultas desta requisição a liga de um mix finalizado (crônica, análise). */
 export async function setRequestLeagueOfMatch(matchId: string): Promise<League | null> {
+  const league = await leagueOfMatch(matchId);
+  if (league) setRequestLeague(league.slug);
+  return league;
+}
+
+/** Liga de um mix finalizado (sem as migrações das ligas: null). */
+export async function leagueOfMatch(matchId: string): Promise<League | null> {
   const leagues = await listLeagues();
   const supabase = await createSupabaseServerClient();
   if (!leagues || !supabase) return null;
   const { data } = await supabase.from("mix_matches").select("league_id").eq("id", matchId).maybeSingle();
-  const league = leagues.find((l) => l.id === data?.league_id) ?? null;
-  if (league) setRequestLeague(league.slug);
-  return league;
+  return leagues.find((l) => l.id === data?.league_id) ?? null;
 }
 
 /**
