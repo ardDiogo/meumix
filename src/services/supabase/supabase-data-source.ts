@@ -105,8 +105,16 @@ function toMix(match: MatchRow, records: RecordRow[], names: Map<string, string>
 }
 
 type Scope = League | "all" | null;
-/** Chave do escopo para o cache por requisição (a liga pode mudar no meio da página do mix). */
-const scopeKey = (scope: Scope) => (scope === null ? "-" : scope === "all" ? "all" : scope.id);
+/**
+ * Escopo como texto, para o cache por requisição: "-" (sem as migrações das ligas:
+ * sem filtro), "all" (aba Geral do perfil) ou o id da liga. A chave carrega tudo o
+ * que a busca usa, então a função em cache não depende de nenhum estado guardado
+ * (fora da renderização o `cache` do React não memoriza e só repassa a chamada).
+ */
+type ScopeKey = string;
+const scopeKey = (scope: Scope): ScopeKey => (scope === null ? "-" : scope === "all" ? "all" : scope.id);
+/** Id da liga para filtrar, ou null (sem filtro: "-" e "all"). */
+const scopeLeagueId = (key: ScopeKey) => (key === "-" || key === "all" ? null : key);
 
 /** Nomes de todos os perfis (uma busca por requisição). */
 const profileNames = cache(async () => {
@@ -122,20 +130,15 @@ const profileNames = cache(async () => {
  */
 async function loadMixes(filter?: { id?: string; playerId?: string }) {
   // Mix aberto pelo id: aparece em qualquer liga (o escopo não entra).
-  const scope = filter?.id ? null : await leagueScope();
-  const key = filter?.id ? "-" : scopeKey(scope);
-  scopes().set(key, scope);
+  const key = filter?.id ? "-" : scopeKey(await leagueScope());
   return loadMixesCached(key, filter?.id ?? null, filter?.playerId ?? null);
 }
 
-/** Escopo de cada chave nesta requisição (o `cache` compara argumentos por identidade, então só strings). */
-const scopes = cache(() => new Map<string, Scope>());
-
-const loadMixesCached = cache((key: string, id: string | null, playerId: string | null) =>
-  loadMixesRaw({ id: id ?? undefined, playerId: playerId ?? undefined }, scopes().get(key) ?? null),
+const loadMixesCached = cache((key: ScopeKey, id: string | null, playerId: string | null) =>
+  loadMixesRaw({ id: id ?? undefined, playerId: playerId ?? undefined }, scopeLeagueId(key)),
 );
 
-async function loadMixesRaw(filter: { id?: string; playerId?: string }, scope: Scope) {
+async function loadMixesRaw(filter: { id?: string; playerId?: string }, leagueId: string | null) {
   const supabase = await client();
   let matchIds: string[] | null = null;
   if (filter.playerId) {
@@ -146,7 +149,7 @@ async function loadMixesRaw(filter: { id?: string; playerId?: string }, scope: S
   let query = supabase.from("mix_matches").select("*").order("event_date", { ascending: false });
   if (filter.id) query = query.eq("id", filter.id);
   // Só os mixes da liga atual (o mix aberto pelo endereço aparece em qualquer liga).
-  else if (scope && scope !== "all") query = query.eq("league_id", scope.id);
+  else if (leagueId) query = query.eq("league_id", leagueId);
   if (matchIds) query = query.in("id", matchIds);
   const { data: matches, error } = await query;
   if (error) throw new Error(`Falha ao carregar partidas: ${error.message}`);
@@ -208,19 +211,18 @@ async function leagueEloHistoryRaw(leagueId: string, playerId?: string): Promise
 }
 
 /** ELO dos jogadores no escopo (uma busca por requisição e liga). */
-const elosCached = cache(async (key: string): Promise<Map<string, number>> => {
+const elosCached = cache(async (key: ScopeKey): Promise<Map<string, number>> => {
   const supabase = await client();
-  const scope = scopes().get(key) ?? null;
-
-  if (scope === "all") return new Map();
-  if (scope) {
+  if (key === "all") return new Map();
+  const leagueId = scopeLeagueId(key);
+  if (leagueId) {
     // Só os membros ativos (quem saiu da liga some do ranking e da lista dela).
     const { data, error } = await supabase
       .from("league_members")
       .select("user_id, elo, active")
-      .eq("league_id", scope.id);
+      .eq("league_id", leagueId);
     const rows = error
-      ? ((await supabase.from("league_members").select("user_id, elo").eq("league_id", scope.id)).data ?? [])
+      ? ((await supabase.from("league_members").select("user_id, elo").eq("league_id", leagueId)).data ?? [])
       : (data ?? []).filter((p) => p.active !== false);
     return new Map(rows.map((p) => [p.user_id as string, p.elo as number]));
   }
@@ -286,10 +288,7 @@ export const supabaseDataSource: DataSource = {
   },
 
   async getElos() {
-    const scope = await leagueScope();
-    const key = scopeKey(scope);
-    scopes().set(key, scope);
-    return elosCached(key);
+    return elosCached(scopeKey(await leagueScope()));
   },
 
   async listMixes({ playerId, status, limit }: ListMixesOptions = {}) {

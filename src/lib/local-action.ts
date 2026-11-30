@@ -1,20 +1,21 @@
 /**
- * Ação feita nesta aba (ex.: um pick): a resposta dela já traz a página nova,
- * então o aviso do tempo real que chega junto não precisa recarregar de novo.
+ * Ação feita nesta aba (ex.: um pick). Enquanto ela está em andamento, o aviso do
+ * tempo real da própria escrita não recarrega a página: a resposta da ação já traz
+ * a página nova, montada depois da escrita. Depois que ela termina, todo aviso volta
+ * a recarregar normalmente (nada é descartado: o pick do outro capitão logo em
+ * seguida aparece na hora).
  */
 let inFlight = 0;
-let quietUntil = 0;
 
 export function localActionStart() {
   inFlight++;
 }
 
-export function localActionEnd(quietMs = 1500) {
+export function localActionEnd() {
   inFlight = Math.max(0, inFlight - 1);
-  quietUntil = Date.now() + quietMs;
 }
 
-/** Há uma ação desta aba em andamento ou acabou de terminar. */
+/** Há uma ação desta aba em andamento. */
 export function isLocalActionEcho() {
-  return inFlight > 0 || Date.now() < quietUntil;
+  return inFlight > 0;
 }
