@@ -29,7 +29,8 @@ export async function getPickInfo(userIds: string[]): Promise<Record<string, Pic
       .map((p) => p.rating)
       .filter((x): x is number => x != null);
     out[id] = {
-      elo: row?.elo ?? 0,
+      // Sem mix na liga ainda (fora do ranking): o ELO dele na liga (o inicial, pelo nível da GC).
+      elo: row?.elo ?? data.elos.get(id) ?? 0,
       position: row?.position ?? null,
       ranked: ranking.total,
       mixes: row?.stats.mixes ?? 0,
