@@ -1,6 +1,8 @@
 import "server-only";
 import { isSuperAdminEmail, type PlatformRole } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { maskEmail, maskName } from "@/lib/pii-mask";
+import { getSession } from "./auth";
 import { eloInLeague, getCurrentLeague } from "./league";
 
 export interface ManagedUser {
@@ -18,6 +20,10 @@ export interface ManagedUser {
   avatarUrl: string | null;
   steamUrl: string | null;
   twitchLogin: string | null;
+  /** E-mail e nome completo vieram mascarados (quem vê não é o super admin; P-14). */
+  piiMasked: boolean;
+  /** Tem nome completo cadastrado (mesmo mascarado). */
+  hasFullName: boolean;
   /** Avisos no celular: aparelhos ativos, tipos e o último aviso entregue (null sem a migração 0031). */
   push: PushStatus | null;
 }
@@ -107,6 +113,8 @@ export async function listManagedUsers(): Promise<ListUsersResult> {
       avatarUrl: (steamById.get(u.id)?.avatar_url as string | null | undefined) ?? null,
       steamUrl: (steamById.get(u.id)?.steam_url as string | null | undefined) ?? null,
       twitchLogin: twitchById.get(u.id) ?? null,
+      piiMasked: false,
+      hasFullName: !!profile?.full_name,
       push: subs.error ? null : (pushOf.get(u.id) ?? { devices: 0, kinds: [], voting: false, lastSentAt: null }),
     };
   });
@@ -115,5 +123,11 @@ export async function listManagedUsers(): Promise<ListUsersResult> {
       Number(b.isSuperAdmin) - Number(a.isSuperAdmin) ||
       (a.role === b.role ? a.email.localeCompare(b.email) : a.role === "admin" ? -1 : 1),
   );
-  return { status: "ok", users };
+  // P-14: só o super admin recebe e-mail e nome completo; os outros admins, mascarados
+  // (aqui no servidor: o dado completo nem chega ao navegador). Revelar: revealUserPii.
+  if ((await getSession())?.isSuperAdmin) return { status: "ok", users };
+  return {
+    status: "ok",
+    users: users.map((u) => ({ ...u, email: maskEmail(u.email), fullName: maskName(u.fullName), piiMasked: true })),
+  };
 }

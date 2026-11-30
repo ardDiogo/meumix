@@ -11,6 +11,7 @@ import { resolveTwitchLogin } from "@/services/twitch";
 import { deleteAccount } from "@/services/account";
 import { ELO_CAP, levelForElo } from "@/lib/levels";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { isMasked } from "@/lib/pii-mask";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { confirmLinkUrl, ensureConfirmTokens, getOrCreateConfirmToken } from "@/services/confirm-links";
@@ -66,8 +67,19 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
   const { admin, target, session } = auth;
 
   const nick = input.nick.trim().replace(/\s+/g, " ");
-  const fullName = input.fullName.trim().replace(/\s+/g, " ");
-  const email = input.email.trim().toLowerCase();
+  // P-14: o admin (não o super) recebe e-mail e nome mascarados; campo vazio mantém o atual.
+  const masked = !session.isSuperAdmin;
+  if (isMasked(input.email) || isMasked(input.fullName)) {
+    return { ok: false, message: "Digite o dado completo (ou deixe o campo vazio para manter o atual)." };
+  }
+  const { data: currentName } = masked
+    ? await admin.from("profiles").select("full_name").eq("id", userId).maybeSingle()
+    : { data: null };
+  const fullName =
+    masked && !input.fullName.trim()
+      ? ((currentName?.full_name as string | null) ?? "")
+      : input.fullName.trim().replace(/\s+/g, " ");
+  const email = masked && !input.email.trim() ? (target.email ?? "").toLowerCase() : input.email.trim().toLowerCase();
   const nickError = validateDisplayName(nick);
   if (nickError) return { ok: false, message: nickError };
   if (fullName.length > 80) return { ok: false, message: "Nome muito longo." };
@@ -353,4 +365,49 @@ export async function listConfirmLinks(): Promise<ConfirmLinksResult> {
         url: base + tokens.get(p.id as string)!,
       })),
   };
+}
+
+/* ------------------------- Dados pessoais (P-14) -------------------------- */
+
+export type RevealResult = { ok: true; value: string | null } | { ok: false; message: string };
+
+/**
+ * Mostra o e-mail ou o nome completo de um jogador a um admin (o super admin já vê
+ * tudo). Cada uso fica no log de auditoria: quem revelou o quê de quem.
+ */
+export async function revealUserPii(userId: string, field: "email" | "fullName"): Promise<RevealResult> {
+  if (field !== "email" && field !== "fullName") return { ok: false, message: "Campo inválido." };
+  const session = await getSession();
+  if (!isPlatformAdmin(session)) return { ok: false, message: "Apenas administradores." };
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { ok: false, message: "Gestão de usuários não configurada no servidor." };
+  const [{ data, error }, { data: profile }] = await Promise.all([
+    admin.auth.admin.getUserById(userId),
+    admin.from("profiles").select("display_name, full_name").eq("id", userId).maybeSingle(),
+  ]);
+  if (error || !data.user) return { ok: false, message: "Usuário não encontrado." };
+  const value = field === "email" ? (data.user.email ?? null) : ((profile?.full_name as string | null) ?? null);
+  await audit({
+    action: "admin.reveal_pii",
+    outcome: "success",
+    actorId: session!.id,
+    detail: {
+      userId,
+      nick: (profile?.display_name as string | undefined) ?? null,
+      field: field === "email" ? "e-mail" : "nome completo",
+    },
+  });
+  return { ok: true, value };
+}
+
+/** Busca exata por e-mail (para o admin que não vê os e-mails): devolve só o id da conta. */
+export async function findUserIdByEmail(email: string): Promise<string | null> {
+  const session = await getSession();
+  if (!isPlatformAdmin(session)) return null;
+  const e = email.trim().toLowerCase();
+  if (!EMAIL.test(e)) return null;
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  const { data } = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+  return data?.users.find((u) => (u.email ?? "").toLowerCase() === e)?.id ?? null;
 }

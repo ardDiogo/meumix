@@ -6,6 +6,7 @@ import {
   BellRing,
   ChevronDown,
   Copy,
+  Eye,
   HelpCircle,
   KeyRound,
   Link2,
@@ -18,16 +19,18 @@ import {
   Trash2,
   TrendingUp,
 } from "lucide-react";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setUserRole } from "@/app/(app)/admin/actions";
 import {
   deleteUser,
+  findUserIdByEmail,
   getConfirmLink,
   resetUserPassword,
   suggestPassword,
   updateUserData,
   updateUserElo,
+  revealUserPii,
 } from "@/app/(app)/admin/user-actions";
 import { formatDate } from "@/lib/format";
 import { ELO_CAP, initialEloFromGc, levelForElo } from "@/lib/levels";
@@ -106,9 +109,25 @@ export function UsersTable({
     semavisos: { label: "Sem avisos no celular", match: (u) => !!u.push && !u.push.devices },
     nunca: { label: "Nunca jogou (na liga)", match: (u) => !lastMix[u.id] },
   };
+  // Admin que não vê os e-mails (P-14): e-mail completo digitado na busca é procurado no servidor.
+  const masked = users.some((u) => u.piiMasked);
+  const emailQuery = masked && /^[^\s@•]+@[^\s@•]+\.[^\s@•]+$/.test(query.trim()) ? query.trim() : "";
+  const [emailMatch, setEmailMatch] = useState<{ q: string; id: string | null } | null>(null);
+  useEffect(() => {
+    if (!emailQuery) return;
+    let live = true;
+    const t = setTimeout(() => {
+      void findUserIdByEmail(emailQuery).then((id) => live && setEmailMatch({ q: emailQuery, id }));
+    }, 400);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [emailQuery]);
+  const matchedId = emailQuery && emailMatch?.q === emailQuery ? emailMatch.id : null;
   const shown = users.filter(
     (u) =>
-      (!query || norm(`${u.displayName} ${u.fullName ?? ""} ${u.email}`).includes(norm(query))) &&
+      (!query || u.id === matchedId || norm(`${u.displayName} ${u.fullName ?? ""} ${u.email}`).includes(norm(query))) &&
       (!filter || FILTERS[filter]?.match(u)),
   );
 
@@ -198,8 +217,21 @@ export function UsersTable({
                           <PushIcon push={u.push} />
                         </div>
                         <div className="truncate text-xs text-muted">
-                          {u.fullName ? `${u.fullName} · ` : ""}
-                          {u.email}
+                          {u.piiMasked ? (
+                            <>
+                              {u.hasFullName && (
+                                <>
+                                  <Revealable userId={u.id} field="fullName" masked={u.fullName ?? ""} /> ·{" "}
+                                </>
+                              )}
+                              <Revealable userId={u.id} field="email" masked={u.email} />
+                            </>
+                          ) : (
+                            <>
+                              {u.fullName ? `${u.fullName} · ` : ""}
+                              {u.email}
+                            </>
+                          )}
                           {!u.emailConfirmed && <span className="ml-1 text-loss">(não confirmado)</span>}
                         </div>
                       </div>
@@ -405,12 +437,43 @@ function useAction(onDone: () => void) {
   return [pending, run] as const;
 }
 
+/**
+ * E-mail ou nome completo mascarado (admin que não é o super; P-14), com o botão
+ * para revelar. Cada revelação fica registrada no log de auditoria.
+ */
+function Revealable({ userId, field, masked }: { userId: string; field: "email" | "fullName"; masked: string }) {
+  const [value, setValue] = useState<string | null>(null);
+  const [pending, start] = useTransition();
+  if (value !== null) return <span className="text-fg">{value || "—"}</span>;
+  return (
+    <span className="inline-flex items-center gap-1">
+      {masked}
+      <button
+        type="button"
+        disabled={pending}
+        onClick={() =>
+          start(async () => {
+            const r = await revealUserPii(userId, field);
+            if (r.ok) setValue(r.value ?? "");
+            else toast.error(r.message);
+          })
+        }
+        className="inline-flex items-center gap-0.5 rounded px-1 text-[11px] font-medium text-brand hover:bg-brand/10 disabled:opacity-50"
+        title={`Revelar ${field === "email" ? "o e-mail" : "o nome completo"} (fica registrado no log)`}
+      >
+        {pending ? <Loader2 className="size-3 animate-spin" /> : <Eye className="size-3" />} Revelar
+      </button>
+    </span>
+  );
+}
+
 function EditDialog({ user, onDone }: { user: ManagedUser; onDone: () => void }) {
   const [pending, run] = useAction(onDone);
+  // P-14: com os dados mascarados, os campos começam vazios (vazio mantém o atual).
   const [form, setForm] = useState({
     nick: user.displayName,
-    fullName: user.fullName ?? "",
-    email: user.email,
+    fullName: user.piiMasked ? "" : (user.fullName ?? ""),
+    email: user.piiMasked ? "" : user.email,
     steam: user.steamUrl ?? "",
     twitch: user.twitchLogin ? `https://www.twitch.tv/${user.twitchLogin}` : "",
   });
@@ -427,11 +490,27 @@ function EditDialog({ user, onDone }: { user: ManagedUser; onDone: () => void })
         </div>
         <div>
           <Label htmlFor="edit-name">Nome</Label>
-          <Input id="edit-name" maxLength={80} {...field("fullName")} />
+          <Input
+            id="edit-name"
+            maxLength={80}
+            placeholder={user.piiMasked ? (user.fullName ?? "Sem nome cadastrado") : undefined}
+            {...field("fullName")}
+          />
         </div>
         <div>
           <Label htmlFor="edit-email">E-mail</Label>
-          <Input id="edit-email" type="email" disabled={user.isSuperAdmin} {...field("email")} />
+          <Input
+            id="edit-email"
+            type="email"
+            disabled={user.isSuperAdmin}
+            placeholder={user.piiMasked ? user.email : undefined}
+            {...field("email")}
+          />
+          {user.piiMasked && (
+            <p className="mt-1.5 text-xs text-subtle">
+              Nome e e-mail aparecem mascarados. Deixe vazio para manter; digite para trocar.
+            </p>
+          )}
         </div>
         <div>
           <Label htmlFor="edit-steam">Link do perfil Steam</Label>
