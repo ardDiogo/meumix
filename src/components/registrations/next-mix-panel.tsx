@@ -74,27 +74,52 @@ const inscriptionTime = (iso: string) => {
 };
 
 /** As 4 etapas do dia do mix; a atual em destaque. */
-function MixSteps({ steps }: { steps: { label: string; at?: string; detail: string; done: boolean; now: boolean }[] }) {
+function MixSteps({
+  steps,
+}: {
+  steps: { label: string; at?: string; detail: string; doneDetail?: string; done: boolean; now: boolean }[];
+}) {
   return (
     <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Etapas do mix">
-      {steps.map((st, i) => (
-        <li
-          key={st.label}
-          aria-current={st.now ? "step" : undefined}
-          className={cn(
-            "rounded-lg border px-3 py-2",
-            st.now ? "border-brand/60 bg-brand/8" : "border-border bg-bg/40",
-            st.done && "opacity-60",
-          )}
-        >
-          <div className="font-display text-[11px] font-bold tracking-wide text-brand tabular">
-            {st.done ? <Check className="inline size-3" aria-label="Concluída" /> : i + 1}
-            {st.at ? ` · ${st.at}` : ""}
-          </div>
-          <div className="text-sm font-semibold">{st.label}</div>
-          <div className="text-xs text-muted">{st.detail}</div>
-        </li>
-      ))}
+      {steps.map((st, i) => {
+        // A linha que liga esta etapa à anterior fica verde quando a anterior já foi concluída.
+        const prevDone = i > 0 && steps[i - 1]!.done;
+        return (
+          <li
+            key={st.label}
+            aria-current={st.now ? "step" : undefined}
+            className={cn(
+              "relative rounded-lg border px-3 py-2",
+              st.done ? "border-win/40 bg-win/8" : st.now ? "border-brand/60 bg-brand/8" : "border-border bg-bg/40",
+            )}
+          >
+            {i > 0 && (
+              <span
+                aria-hidden
+                className={cn(
+                  "absolute top-1/2 -left-2 h-0.5 w-2 -translate-y-1/2",
+                  // No celular (2 por linha), a 3ª etapa começa outra linha: sem ligação.
+                  i === 2 && "hidden sm:block",
+                  prevDone ? "bg-win/60" : "bg-border",
+                )}
+              />
+            )}
+            <div
+              className={cn(
+                "flex items-center gap-1 font-display text-[11px] font-bold tracking-wide tabular",
+                st.done ? "text-win" : "text-brand",
+              )}
+            >
+              {st.done ? <Check className="size-3.5" aria-label="Concluída" /> : i + 1}
+              {st.at ? <span>· {st.at}</span> : null}
+            </div>
+            <div className="text-sm font-semibold">{st.label}</div>
+            <div className={cn("text-xs", st.done ? "text-win/90" : "text-muted")}>
+              {st.done ? (st.doneDetail ?? "Concluída") : st.detail}
+            </div>
+          </li>
+        );
+      })}
     </ol>
   );
 }
@@ -538,6 +563,7 @@ export async function NextMixPanel() {
             eventAt={occurrence.eventAt.getTime()}
             penaltyDelay={result.mix.myPenaltyDelay}
             classified={mine?.status === "classified"}
+            listFull={full}
             strikes={result.mix.myStrikes}
             starterDelay={result.mix.myStarterDelay}
             lateLeaveRule={result.mix.strikeRules.lateLeave}
@@ -553,18 +579,21 @@ export async function NextMixPanel() {
                     regWindow === "not_open"
                       ? `${schedule.maxPlayers} vagas por ordem de chegada`
                       : `${classified}/${schedule.maxPlayers} classificados`,
+                  doneDetail: `${schedule.maxPlayers}/${schedule.maxPlayers} classificados`,
                   done: full,
                   now: !full,
                 },
                 {
                   label: "Votação",
                   detail: `Mapas e capitães · ${votes.captainVoters}/${schedule.maxPlayers}`,
+                  doneDetail: "Mapas e capitães definidos",
                   done: !!draft,
                   now: full && !draft,
                 },
                 {
                   label: "PICK",
                   detail: "Os 2 capitães montam os times",
+                  doneDetail: "Times definidos",
                   done: draft?.status === "completed",
                   now: !!draft && draft.status !== "completed",
                 },

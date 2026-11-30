@@ -117,6 +117,7 @@ export function JoinButton({
   starterDelay = 0,
   lateLeaveRule = true,
   suspension = null,
+  listFull = false,
   autoJoin = false,
   loginNext = "/dashboard",
 }: {
@@ -138,6 +139,8 @@ export function JoinButton({
   lateLeaveRule?: boolean;
   /** Suspensão em andamento: só entra como reserva. */
   suspension?: { mixes: number; served: number } | null;
+  /** As vagas já acabaram: quem entra agora fica de reserva (só muda o texto do botão). */
+  listFull?: boolean;
   /** Inscreve sozinho ao abrir a página, se as inscrições já estiverem abertas (link de 1 toque). */
   autoJoin?: boolean;
   /** Para onde voltar depois do login. */
@@ -423,7 +426,7 @@ export function JoinButton({
           void attempt();
         }}
       >
-        <UserPlus /> {suspension ? "Entrar como reserva" : "Quero participar"}
+        <UserPlus /> {suspension || listFull ? "Entrar como reserva" : "Quero participar"}
       </Button>
       <SuspensionNote suspension={suspension} />
     </div>
