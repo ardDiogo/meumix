@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { isLocalActionEcho } from "@/lib/local-action";
 import { createRefreshThrottle } from "@/lib/refresh-throttle";
+import { effectivePhase, LIVE_TIMING, type LivePhase } from "@/lib/live-phase";
 import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 const TABLES = [
@@ -20,8 +21,25 @@ const TABLES = [
  * Atualiza o painel sozinho quando inscrições ou votos mudam (seção 11).
  * Usa `router.refresh()`: busca os dados de novo sem recarregar a página.
  */
-export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs?: number }) {
+export function LiveRefresh({
+  scheduleId,
+  pollMs,
+  phase = "calm",
+  opensAt = null,
+}: {
+  scheduleId: string;
+  pollMs?: number;
+  /** Fase do mix (calculada no servidor a cada recarga): crítica = atualização rápida. */
+  phase?: LivePhase;
+  /** Abertura das inscrições: a partir de 1 min antes, já é fase crítica (sem esperar recarga). */
+  opensAt?: number | null;
+}) {
   const router = useRouter();
+  // Lidas na hora de cada aviso (a fase muda sem recriar o canal do tempo real).
+  const timing = useRef({ phase, opensAt });
+  useEffect(() => {
+    timing.current = { phase, opensAt };
+  }, [phase, opensAt]);
 
   // Quem não recebe o tempo real (link pessoal sem login): atualiza a cada `pollMs`, só com a aba visível.
   useEffect(() => {
@@ -33,9 +51,10 @@ export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs
   useEffect(() => {
     const supabase = getSupabaseBrowserClient();
     if (!supabase) return;
-    // No máximo uma recarga a cada 3 s, juntando os avisos (no dia do mix chegam dezenas:
-    // inscrições, cada voto, cada pick). A ação do próprio jogador já volta com a página nova.
-    const throttle = createRefreshThrottle(() => router.refresh());
+    // Junta os avisos (no dia do mix chegam dezenas: inscrições, cada voto, cada pick) em poucas
+    // recargas. Fase crítica (inscrições, votação, PICK): até ~1 s; tranquila: no máximo 1 a cada 3 s.
+    // A ação do próprio jogador já volta com a página nova.
+    const throttle = createRefreshThrottle(() => router.refresh(), LIVE_TIMING.calm);
     // Aba escondida: não refaz a página no servidor; atualiza uma vez ao voltar.
     let missed = false;
     const refresh = () => {
@@ -45,11 +64,13 @@ export function LiveRefresh({ scheduleId, pollMs }: { scheduleId: string; pollMs
         missed = true;
         return;
       }
+      throttle.configure(LIVE_TIMING[effectivePhase(timing.current.phase, timing.current.opensAt)]);
       throttle.request();
     };
     const onVisible = () => {
       if (document.visibilityState === "visible" && missed) {
         missed = false;
+        throttle.configure(LIVE_TIMING[effectivePhase(timing.current.phase, timing.current.opensAt)]);
         throttle.request();
       }
     };

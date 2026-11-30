@@ -32,6 +32,7 @@ import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
 import { JoinButton } from "./join-button";
 import { LiveRefresh } from "./live-refresh";
+import { livePhase } from "@/lib/live-phase";
 import { DraftPanel } from "./draft-panel";
 import { SuggestionPanel } from "./suggestion-panel";
 import {
@@ -407,7 +408,16 @@ export async function NextMixPanel() {
 
   return (
     <section aria-label="Próximo mix" className="mb-4 space-y-4">
-      <LiveRefresh scheduleId={schedule.id} />
+      <LiveRefresh
+        scheduleId={schedule.id}
+        phase={livePhase({
+          window: regWindow,
+          draftStatus: draft?.status ?? null,
+          tiebreakVoting: result.mix.tiebreaker.rounds.some((r) => r.status === "voting"),
+          finalized: !!result.mix.finalizedMatchId,
+        })}
+        opensAt={regWindow === "not_open" ? occurrence.opensAt.getTime() : null}
+      />
       <Card>
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">

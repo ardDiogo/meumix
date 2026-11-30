@@ -23,6 +23,11 @@ export function createRefreshThrottle(
   let timer: unknown = null;
   let last = -Infinity;
   return {
+    /** Troca os tempos (ex.: a fase do mix mudou). Vale para a próxima recarga agendada. */
+    configure(next: { minIntervalMs?: number; debounceMs?: number }) {
+      if (next.minIntervalMs != null) minIntervalMs = next.minIntervalMs;
+      if (next.debounceMs != null) debounceMs = next.debounceMs;
+    },
     /** Pede uma recarga (agrupada com as que já estão para sair). */
     request() {
       if (timer !== null) return;

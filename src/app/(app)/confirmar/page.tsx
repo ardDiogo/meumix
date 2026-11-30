@@ -3,6 +3,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { JoinButton } from "@/components/registrations/join-button";
 import { LiveRefresh } from "@/components/registrations/live-refresh";
+import { livePhase } from "@/lib/live-phase";
+import { registrationWindow } from "@/lib/mix-schedule";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -99,7 +101,17 @@ export default async function ConfirmarPage({ searchParams }: PageProps<"/confir
   return (
     <div className="mx-auto max-w-lg">
       {/* Sem login o tempo real do banco não chega (P-07): atualiza de tempos em tempos. */}
-      <LiveRefresh scheduleId={schedule.id} pollMs={linked && !session ? 20_000 : undefined} />
+      <LiveRefresh
+        scheduleId={schedule.id}
+        pollMs={linked && !session ? 20_000 : undefined}
+        phase={livePhase({
+          window: registrationWindow(occurrence, new Date()),
+          draftStatus: result.mix.draft?.status ?? null,
+          tiebreakVoting: result.mix.tiebreaker.rounds.some((r) => r.status === "voting"),
+          finalized: !!result.mix.finalizedMatchId,
+        })}
+        opensAt={occurrence.opensAt.getTime()}
+      />
       <Card>
         <div className="space-y-4 p-5 text-center">
           <div>
