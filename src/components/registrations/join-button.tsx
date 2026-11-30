@@ -60,7 +60,18 @@ const BAR_WINDOW_MS = 7 * 86_400_000;
  * Contagem até a abertura das inscrições: o botão cinza com o tempo e uma linha
  * laranja fina embaixo que enche aos poucos. Nas últimas 24h ela engrossa e brilha.
  */
-function OpeningBar({ opensAt, now, children }: { opensAt: number; now: number; children: React.ReactNode }) {
+function OpeningBar({
+  opensAt,
+  now,
+  children,
+  slim = false,
+}: {
+  opensAt: number;
+  now: number;
+  children?: React.ReactNode;
+  /** Só a linha (o tempo aparece grande acima). */
+  slim?: boolean;
+}) {
   const left = opensAt - now;
   const pct = Math.min(100, Math.max(0, (1 - left / BAR_WINDOW_MS) * 100));
   const today = left <= 86_400_000;
@@ -71,9 +82,12 @@ function OpeningBar({ opensAt, now, children }: { opensAt: number; now: number; 
       aria-valuemax={100}
       aria-valuenow={Math.round(pct)}
       aria-label="Tempo até as inscrições abrirem"
-      className="relative flex h-10 w-full items-center justify-center overflow-hidden rounded-md border border-border bg-surface-2 text-sm font-medium text-muted tabular"
+      className={cn(
+        "relative flex w-full items-center justify-center overflow-hidden text-sm font-medium text-muted tabular",
+        slim ? "h-1.5 rounded-full" : "h-10 rounded-md border border-border bg-surface-2",
+      )}
     >
-      <span className="relative px-3">{children}</span>
+      {children && <span className="relative px-3">{children}</span>}
       <div className={cn("absolute inset-x-0 bottom-0 bg-surface-3", today ? "h-1.5" : "h-1")} aria-hidden>
         <div
           className={cn(
@@ -343,12 +357,20 @@ export function JoinButton({
   }
 
   if (msToOpen > EARLY_TOLERANCE_MS) {
+    // Contagem grande (o mais importante do dia antes de abrir) e a barra fina embaixo.
     const button = (
-      <OpeningBar opensAt={opensAt} now={serverNow}>
-        Inscrições abrem em {countdown(opensAt - serverNow)}
-        {penaltyDelay ? ` (+${penaltyDelay}s de punição)` : ""}
-        {starterDelay ? " para os titulares" : ""}
-      </OpeningBar>
+      <div className="space-y-3">
+        <div>
+          <div className="text-[11px] font-semibold tracking-[0.12em] text-muted uppercase">
+            Inscrições abrem em{starterDelay ? " (titulares)" : ""}
+          </div>
+          <div className="font-display text-5xl leading-none font-bold tabular sm:text-6xl" aria-live="off">
+            {countdown(opensAt - serverNow)}
+          </div>
+          {penaltyDelay ? <div className="mt-1 text-xs text-loss">+{penaltyDelay}s de punição</div> : null}
+        </div>
+        <OpeningBar opensAt={opensAt} now={serverNow} slim />
+      </div>
     );
     if (suspension || starterDelay)
       return (

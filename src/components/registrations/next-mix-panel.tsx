@@ -1,14 +1,15 @@
 import {
   AlertTriangle,
+  Map as MapGlyph,
   CalendarClock,
   Check,
   Crown,
   Flag,
   LogOut,
   Monitor,
+  Plus,
   Smartphone,
   UserX,
-  Users,
 } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
@@ -16,16 +17,19 @@ import { CAPTAINS, CAPTAIN_VOTES_PER_PLAYER, MAPS_IN_ROTATION } from "@/lib/mix-
 import { registrationWindow } from "@/lib/mix-schedule";
 import { cn } from "@/lib/utils";
 import { getPermissions } from "@/services/auth";
-import { getNextMixForRequest, playersOutsideList } from "@/services/mix-events";
+import { getCurrentLeague } from "@/services/league";
+import { getDataSource } from "@/services";
+import { LevelBadge } from "../players/level-badge";
+import { AdminActions, NotifyButton } from "./mix-day";
+import { getNextMixForRequest, playersOutsideList, type Registration } from "@/services/mix-events";
 import { getPickInfo } from "@/services/pick-info";
 import { loadBolao } from "@/services/bolao";
 import { BolaoPanel } from "../bolao/bolao-panel";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
-import { Card, CardHeader } from "../ui/card";
+import { Card } from "../ui/card";
 import { EmptyState } from "../ui/empty-state";
-import { Table, TD, TH, THead, TR } from "../ui/table";
 import { JoinButton } from "./join-button";
 import { LiveRefresh } from "./live-refresh";
 import { DraftPanel } from "./draft-panel";
@@ -59,6 +63,200 @@ const fullTime = (iso: string) =>
     second: "2-digit",
     timeZone: TZ,
   });
+
+const isSameDay = (a: Date, b: Date) => dayMonth(a) === dayMonth(b);
+/** Hora da inscrição com segundos (a data só se não for hoje). */
+const inscriptionTime = (iso: string) => {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone: TZ });
+  return isSameDay(d, new Date()) ? time : `${dayMonth(d)} ${time}`;
+};
+
+/** As 4 etapas do dia do mix; a atual em destaque. */
+function MixSteps({ steps }: { steps: { label: string; at?: string; detail: string; done: boolean; now: boolean }[] }) {
+  return (
+    <ol className="grid grid-cols-2 gap-2 sm:grid-cols-4" aria-label="Etapas do mix">
+      {steps.map((st, i) => (
+        <li
+          key={st.label}
+          aria-current={st.now ? "step" : undefined}
+          className={cn(
+            "rounded-lg border px-3 py-2",
+            st.now ? "border-brand/60 bg-brand/8" : "border-border bg-bg/40",
+            st.done && "opacity-60",
+          )}
+        >
+          <div className="font-display text-[11px] font-bold tracking-wide text-brand tabular">
+            {st.done ? <Check className="inline size-3" aria-label="Concluída" /> : i + 1}
+            {st.at ? ` · ${st.at}` : ""}
+          </div>
+          <div className="text-sm font-semibold">{st.label}</div>
+          <div className="text-xs text-muted">{st.detail}</div>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+/** Uma linha da lista: posição, nick, horário, votos, nível e ELO (admin: aparelho e remover). */
+function RegistrationRow({
+  r,
+  elo,
+  me,
+  admin,
+  noShow,
+}: {
+  r: Registration;
+  elo: number | null;
+  me: boolean;
+  admin: boolean;
+  noShow: Parameters<typeof RemoveButton>[0]["noShow"];
+}) {
+  const classified = r.status === "classified";
+  const captainVoted = r.captainVotesGiven > 0;
+  return (
+    <li
+      className={cn(
+        "grid grid-cols-[1.25rem_1.75rem_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 border-b border-border/40 px-4 py-2 last:border-b-0 sm:gap-x-3",
+        me && "bg-brand/5 shadow-[inset_3px_0_0] shadow-brand",
+      )}
+    >
+      <span className="text-right font-display text-xs font-bold text-muted tabular">{r.position}</span>
+      <Avatar name={r.displayName} src={r.avatarUrl} size="sm" />
+      <div className="min-w-0">
+        <div className="flex items-center gap-1.5">
+          <span className={cn("truncate font-medium", !classified && "text-muted")}>{r.displayName}</span>
+          {me && (
+            <span className="shrink-0 rounded border border-brand/40 px-1 text-[9px] font-bold text-brand">VOCÊ</span>
+          )}
+          {r.penalty && (
+            <span
+              className="inline-flex animate-pulse items-center text-loss"
+              title={`Punição: ${r.penalty.reason} (atraso de ${r.penalty.delaySeconds}s)`}
+            >
+              <AlertTriangle className="size-3.5" aria-label={`Punição: ${r.penalty.reason}`} />
+            </span>
+          )}
+          {r.reserveOnly && (
+            <Badge variant="loss" title="Suspenso por faltas: entra só como reserva, atrás de todos">
+              Suspenso
+            </Badge>
+          )}
+        </div>
+        <div className="flex items-center gap-1.5 text-[11px] text-subtle tabular">
+          {inscriptionTime(r.createdAt)}
+          {admin &&
+            (r.device === "mobile" ? (
+              <Smartphone className="size-3" aria-label="Celular" />
+            ) : r.device === "desktop" ? (
+              <Monitor className="size-3" aria-label="Computador" />
+            ) : null)}
+        </div>
+      </div>
+      <span className="flex items-center gap-1" aria-label="Votos">
+        {classified && (
+          <>
+            <VoteDot on={r.mapVoted} label={r.mapVoted ? "Votou nos mapas" : "Ainda não votou nos mapas"}>
+              <MapGlyph className="size-3" />
+            </VoteDot>
+            <VoteDot
+              on={captainVoted}
+              label={`Votos de capitão: ${r.captainVotesGiven}/${CAPTAIN_VOTES_PER_PLAYER}${r.captainVotesReceived ? ` · recebeu ${r.captainVotesReceived}` : ""}`}
+            >
+              <Crown className="size-3" />
+            </VoteDot>
+          </>
+        )}
+      </span>
+      <span className="flex items-center justify-end gap-1.5">
+        {elo != null && (
+          <>
+            <LevelBadge elo={elo} />
+            <span className="w-11 text-right text-sm font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
+          </>
+        )}
+        {admin && <RemoveButton registrationId={r.id} name={r.displayName} noShow={noShow} />}
+      </span>
+    </li>
+  );
+}
+
+function VoteDot({ on, label, children }: { on: boolean; label: string; children: React.ReactNode }) {
+  return (
+    <span
+      title={label}
+      aria-label={label}
+      className={cn(
+        "grid size-6 place-items-center rounded-md border",
+        on ? "border-win/40 bg-win/10 text-win" : "border-border text-subtle opacity-40 grayscale",
+      )}
+    >
+      {children}
+    </span>
+  );
+}
+
+/** Mais votados: empate destacado e quantos ainda faltam votar. */
+function VoteSummaryBlock({
+  title,
+  voted,
+  total,
+  items,
+}: {
+  title: string;
+  voted: number;
+  total: number;
+  items: { key: string; label: string; votes: number; icon: React.ReactNode }[];
+}) {
+  const counts = new Map<number, number>();
+  for (const it of items) counts.set(it.votes, (counts.get(it.votes) ?? 0) + 1);
+  const tied = items.filter((it) => it.votes > 0 && (counts.get(it.votes) ?? 0) > 1);
+  const top = items[0]?.votes ?? 0;
+  const topTie = tied.filter((it) => it.votes === top);
+  return (
+    <div>
+      <div className="mb-1 flex items-baseline justify-between gap-2">
+        <span className="text-[11px] font-semibold tracking-wider text-brand uppercase">{title}</span>
+        {total > 0 && (
+          <span className="text-[11px] text-subtle tabular">
+            {voted} de {total} votaram{voted < total ? ` · faltam ${total - voted}` : ""}
+          </span>
+        )}
+      </div>
+      {items.length ? (
+        <>
+          <div className="flex flex-wrap gap-1.5">
+            {items.map((it) => (
+              <Badge
+                key={it.key}
+                variant="brand"
+                className={cn(
+                  "gap-1",
+                  tied.includes(it) && "border-team-b/50 bg-team-b/10 text-team-b",
+                  it.votes < top && !tied.includes(it) && "border-border bg-transparent text-muted",
+                )}
+              >
+                {it.icon}
+                {it.label} · {it.votes}
+              </Badge>
+            ))}
+          </div>
+          {topTie.length > 1 && (
+            <p className="mt-1.5 text-[11px] text-team-b">
+              ⚖ Empate em {top} {top === 1 ? "voto" : "votos"} entre{" "}
+              {topTie
+                .map((t) => t.label)
+                .join(", ")
+                .replace(/, ([^,]*)$/, " e $1")}
+            </p>
+          )}
+        </>
+      ) : (
+        <span className="text-subtle">Sem votos ainda</span>
+      )}
+    </div>
+  );
+}
 
 async function siteUrl() {
   const h = await headers();
@@ -157,6 +355,12 @@ export async function NextMixPanel() {
   const nameOf = (id: string) => registrations.find((r) => r.userId === id)?.displayName ?? "Jogador";
   const now = new Date();
   const regWindow = registrationWindow(occurrence, now);
+  const isToday = dayMonth(occurrence.eventAt) === dayMonth(now);
+  // ELO de cada inscrito na liga do topo (a do mix); falha = sem o ELO na lista.
+  const elos = await getDataSource()
+    .getElos()
+    .catch(() => new Map<string, number>());
+  const league = await getCurrentLeague();
   const mine = session ? registrations.find((r) => r.userId === session.id) : undefined;
   const classifiedList = registrations.filter((r) => r.status === "classified");
   const classified = classifiedList.length;
@@ -208,10 +412,15 @@ export async function NextMixPanel() {
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2">
-                <h2 className="font-display text-xl font-bold tracking-tight">Participar do mix</h2>
+              <div className="text-[11px] font-bold tracking-[0.12em] text-brand uppercase">
+                {isToday ? "Hoje tem mix" : "Próximo mix"}
+                {league && !league.none ? ` · ${league.name}` : ""}
+              </div>
+              <div className="mt-1 flex flex-wrap items-center gap-2">
+                <h2 className="font-display text-2xl font-bold tracking-tight">
+                  {weekday(occurrence.eventAt)}, {dayMonth(occurrence.eventAt)} às {hourMin(occurrence.eventAt)}
+                </h2>
                 {regWindow === "open" && <Badge variant="win">Inscrições abertas</Badge>}
-                {regWindow === "not_open" && <Badge variant="neutral">Inscrições em breve</Badge>}
                 {regWindow === "closed" && <Badge variant="brand">Mix em andamento</Badge>}
               </div>
               <p className="mt-1 text-sm text-muted">
@@ -220,14 +429,12 @@ export async function NextMixPanel() {
                     Organizado por <span className="text-fg">{organizer}</span> ·{" "}
                   </>
                 )}
-                Mix: <span className="text-fg">{weekday(occurrence.eventAt)}</span>,{" "}
+                Inscrições: abrem{" "}
                 <span className="text-fg tabular">
-                  {dayMonth(occurrence.eventAt)} às {hourMin(occurrence.eventAt)}
+                  {isSameDay(occurrence.opensAt, occurrence.eventAt) ? "" : `${dayMonth(occurrence.opensAt)} `}às{" "}
+                  {hourMin(occurrence.opensAt)}
                 </span>{" "}
-                · Inscrições abrem:{" "}
-                <span className="text-fg tabular">
-                  {dayMonth(occurrence.opensAt)} às {hourMin(occurrence.opensAt)}
-                </span>
+                · <span className="text-fg">{schedule.maxPlayers} vagas</span> por ordem de chegada, depois reservas
               </p>
               {mine && (
                 <p className="mt-2 text-sm">
@@ -270,20 +477,32 @@ export async function NextMixPanel() {
                   </Link>
                 </Button>
               )}
-              {addable && <AddPlayerButton scheduleId={schedule.id} date={occurrence.date} players={addable} />}
-              {session?.isSuperAdmin && full && !result.mix.finalizedMatchId && (
-                <SetCaptainsButton
-                  scheduleId={schedule.id}
-                  date={occurrence.date}
-                  players={classifiedList.map((r) => ({ id: r.userId, name: r.displayName, avatarUrl: r.avatarUrl }))}
-                  current={draft ? [draft.captainA, draft.captainB] : []}
-                  hasDraft={!!draft}
-                />
-              )}
-              {canManageMixes && registrations.length > 0 && (
-                <ResetButton scheduleId={schedule.id} date={occurrence.date} />
-              )}
+              {regWindow === "not_open" && session && <NotifyButton />}
               <ShareMixButton message={message} />
+              {canManageMixes && (
+                <AdminActions>
+                  {addable && <AddPlayerButton scheduleId={schedule.id} date={occurrence.date} players={addable} />}
+                  {session?.isSuperAdmin && full && !result.mix.finalizedMatchId && (
+                    <SetCaptainsButton
+                      scheduleId={schedule.id}
+                      date={occurrence.date}
+                      players={classifiedList.map((r) => ({
+                        id: r.userId,
+                        name: r.displayName,
+                        avatarUrl: r.avatarUrl,
+                      }))}
+                      current={draft ? [draft.captainA, draft.captainB] : []}
+                      hasDraft={!!draft}
+                    />
+                  )}
+                  {registrations.length > 0 && <ResetButton scheduleId={schedule.id} date={occurrence.date} />}
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href="/admin">
+                      <Plus /> Novo mix
+                    </Link>
+                  </Button>
+                </AdminActions>
+              )}
             </div>
           </div>
           {result.mix.finalizedMatchId && (
@@ -310,6 +529,41 @@ export async function NextMixPanel() {
             lateLeaveRule={result.mix.strikeRules.lateLeave}
             suspension={result.mix.mySuspension}
           />
+          {!result.mix.finalizedMatchId && (
+            <MixSteps
+              steps={[
+                {
+                  label: "Inscrições",
+                  at: hourMin(occurrence.opensAt),
+                  detail:
+                    regWindow === "not_open"
+                      ? `${schedule.maxPlayers} vagas por ordem de chegada`
+                      : `${classified}/${schedule.maxPlayers} classificados`,
+                  done: full,
+                  now: !full,
+                },
+                {
+                  label: "Votação",
+                  detail: `Mapas e capitães · ${votes.captainVoters}/${schedule.maxPlayers}`,
+                  done: !!draft,
+                  now: full && !draft,
+                },
+                {
+                  label: "PICK",
+                  detail: "Os 2 capitães montam os times",
+                  done: draft?.status === "completed",
+                  now: !!draft && draft.status !== "completed",
+                },
+                {
+                  label: "Mix",
+                  at: hourMin(occurrence.eventAt),
+                  detail: "Bolão fecha na hora",
+                  done: false,
+                  now: draft?.status === "completed",
+                },
+              ]}
+            />
+          )}
         </div>
       </Card>
 
@@ -371,212 +625,121 @@ export async function NextMixPanel() {
         />
       )}
 
-      <Card>
-        <CardHeader
-          title={`Jogadores inscritos (${classified}/${schedule.maxPlayers} classificados)`}
-          description="Lista ordenada por horário de inscrição. Após as vagas, os inscritos entram como reservas; suspensos por faltas ficam por último."
-        />
-        {registrations.length || departures.length ? (
-          <Table>
-            <THead>
-              <TR>
-                <TH className="w-12 text-center">#</TH>
-                <TH className="min-w-40">Nick</TH>
-                <TH>Status</TH>
-                <TH className="text-center">Device</TH>
-                <TH>Mapas</TH>
-                <TH>Horário</TH>
-                <TH title="Votos de capitão dados / recebidos">Votação</TH>
-                {canManageMixes && <TH className="text-right">Ações</TH>}
-              </TR>
-            </THead>
-            <tbody>
-              {registrations.map((r) => (
-                <TR key={r.id} className={cn(r.userId === session?.id && "bg-brand/5")}>
-                  <TD className="text-center font-display font-bold text-muted">{r.position}</TD>
-                  <TD>
-                    <div className="flex items-center gap-2">
-                      <Avatar name={r.displayName} src={r.avatarUrl} size="xs" />
-                      <span className="font-medium">{r.displayName}</span>
-                      {r.penalty && (
-                        <span
-                          className="inline-flex animate-pulse items-center text-loss"
-                          title={`Punição: ${r.penalty.reason} (atraso de ${r.penalty.delaySeconds}s)`}
-                        >
-                          <AlertTriangle className="size-3.5" aria-label={`Punição: ${r.penalty.reason}`} />
-                        </span>
-                      )}
-                    </div>
-                  </TD>
-                  <TD>
-                    {r.status === "classified" ? (
-                      <Badge variant="win">Classificado</Badge>
-                    ) : (
-                      <Badge variant="neutral">Reserva</Badge>
-                    )}
-                    {r.reserveOnly && (
-                      <Badge
-                        variant="loss"
-                        className="ml-1"
-                        title="Suspenso por faltas: entra só como reserva, atrás de todos"
-                      >
-                        Suspenso
-                      </Badge>
-                    )}
-                  </TD>
-                  <TD className="text-center text-muted">
-                    {r.device === "mobile" ? (
-                      <Smartphone className="mx-auto size-4" aria-label="Celular" />
-                    ) : r.device === "desktop" ? (
-                      <Monitor className="mx-auto size-4" aria-label="Computador" />
-                    ) : (
-                      "—"
-                    )}
-                  </TD>
-                  <TD className="text-xs">
-                    {r.status !== "classified" ? (
-                      <span className="text-subtle">—</span>
-                    ) : r.mapVoted ? (
-                      <span className="inline-flex items-center gap-1 text-win">
-                        <Check className="size-3.5" /> Votou
-                      </span>
-                    ) : (
-                      <span className="text-muted">Não votou</span>
-                    )}
-                  </TD>
-                  <TD className="text-muted">{fullTime(r.createdAt)}</TD>
-                  <TD>
-                    {r.status === "classified" ? (
-                      <div className="flex items-center gap-3">
-                        <span className="rounded-sm bg-surface-2 px-1.5 py-0.5 text-xs font-semibold">
-                          {r.captainVotesGiven}/{CAPTAIN_VOTES_PER_PLAYER}
-                        </span>
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1 text-xs",
-                            r.captainVotesReceived ? "text-brand" : "text-subtle",
-                          )}
-                          title="Votos para capitão recebidos"
-                        >
-                          <Crown className="size-3.5" /> ({r.captainVotesReceived})
-                        </span>
-                      </div>
-                    ) : (
-                      <span className="text-subtle">—</span>
-                    )}
-                  </TD>
-                  {canManageMixes && (
-                    <TD className="text-right">
-                      <RemoveButton registrationId={r.id} name={r.displayName} noShow={result.mix.strikeRules.noShow} />
-                    </TD>
-                  )}
-                </TR>
-              ))}
-              {departures.length > 0 && (
-                <TR className="hover:bg-transparent">
-                  <TD
-                    colSpan={canManageMixes ? 8 : 7}
-                    className="bg-surface-2/40 py-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase"
-                  >
-                    Saíram da lista ({departures.length})
-                  </TD>
-                </TR>
-              )}
-              {departures.map((d, i) => (
-                <TR key={`${d.userId}-${d.leftAt}-${i}`} className="opacity-60 hover:opacity-100">
-                  <TD className="text-center text-muted">
-                    {d.removedBy ? (
-                      <UserX className="mx-auto size-4 text-loss" aria-label="Removido" />
-                    ) : (
-                      <LogOut className="mx-auto size-4" aria-label="Saiu" />
-                    )}
-                  </TD>
-                  <TD>
-                    <div className="flex items-center gap-2">
-                      <Avatar name={d.displayName} src={d.avatarUrl} size="xs" />
-                      <span className="font-medium line-through decoration-muted/60">{d.displayName}</span>
-                    </div>
-                  </TD>
-                  <TD>
-                    {d.removedBy ? (
-                      <Badge variant="loss" className="whitespace-nowrap">
-                        Removido por <span className="normal-case">{d.removedBy}</span>
-                      </Badge>
-                    ) : (
-                      <Badge variant="neutral">Saiu</Badge>
-                    )}
-                  </TD>
-                  <TD className="text-center text-subtle">—</TD>
-                  <TD className="text-subtle">—</TD>
-                  <TD className="text-xs whitespace-nowrap text-muted">
-                    {d.registeredAt && <div>Inscreveu: {fullTime(d.registeredAt)}</div>}
-                    <div className={d.removedBy ? "text-loss" : "text-fg"}>
-                      {d.removedBy ? "Removido" : "Saiu"}: {fullTime(d.leftAt)}
-                    </div>
-                  </TD>
-                  <TD className="text-subtle">—</TD>
-                  {canManageMixes && <TD />}
-                </TR>
-              ))}
-            </tbody>
-          </Table>
-        ) : (
-          <EmptyState
-            icon={Users}
-            title="Nenhum inscrito ainda"
-            description="Seja o primeiro a garantir sua vaga."
-            className="py-8"
-          />
-        )}
-
-        {(topMaps.length > 0 || topCaptains.length > 0) && (
-          <div className="grid gap-3 border-t border-border px-4 py-3 text-sm sm:grid-cols-2">
-            <div>
-              <div className="mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
-                Mapas mais votados
-              </div>
-              {topMaps.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {topMaps.map((m) => (
-                    <Badge key={m.id} variant="brand" className="gap-1">
-                      <MapIcon id={m.id as MapId} size={16} />
-                      {m.name} · {m.votes}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-subtle">Sem votos ainda</span>
-              )}
-            </div>
-            <div>
-              <div className="mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
-                Capitães mais votados
-              </div>
-              {topCaptains.length ? (
-                <div className="flex flex-wrap gap-1.5">
-                  {topCaptains.map((c) => (
-                    <Badge key={c.userId} variant="brand">
-                      <Crown /> {c.displayName} · {c.votes}
-                    </Badge>
-                  ))}
-                </div>
-              ) : (
-                <span className="text-subtle">Sem votos ainda</span>
-              )}
-            </div>
+      {/* Antes de alguém se inscrever, a lista vazia não aparece (o card do mix já mostra a abertura). */}
+      {(registrations.length > 0 || departures.length > 0) && (
+        <Card>
+          <div className="border-b border-border px-4 py-3">
+            <h3 className="flex flex-wrap items-center gap-2 font-display text-sm font-semibold tracking-wide uppercase">
+              Jogadores inscritos
+              <Badge variant={full ? "win" : "neutral"}>
+                {classified}/{schedule.maxPlayers} classificados
+              </Badge>
+            </h3>
+            <p className="mt-0.5 text-xs text-muted">
+              Por ordem de inscrição · depois de {schedule.maxPlayers}, entram como reservas
+              {registrations.some((r) => r.reserveOnly) ? "; suspensos por faltas ficam por último" : ""}
+            </p>
+            <p className="mt-1.5 flex gap-3 text-[11px] text-subtle">
+              <span className="inline-flex items-center gap-1">
+                <MapGlyph className="size-3" /> votou nos mapas
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <Crown className="size-3" /> votou nos capitães
+              </span>
+            </p>
           </div>
-        )}
+          <ol>
+            {registrations
+              .filter((r) => r.status === "classified")
+              .map((r) => (
+                <RegistrationRow
+                  key={r.id}
+                  r={r}
+                  elo={elos.get(r.userId) ?? null}
+                  me={r.userId === session?.id}
+                  admin={canManageMixes}
+                  noShow={result.mix.strikeRules.noShow}
+                />
+              ))}
+          </ol>
+          {registrations.some((r) => r.status === "reserve") && (
+            <>
+              <div className="border-y border-border bg-surface-2/50 px-4 py-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
+                Reservas ({registrations.filter((r) => r.status === "reserve").length}) · entram na ordem se alguém sair
+              </div>
+              <ol>
+                {registrations
+                  .filter((r) => r.status === "reserve")
+                  .map((r) => (
+                    <RegistrationRow
+                      key={r.id}
+                      r={r}
+                      elo={elos.get(r.userId) ?? null}
+                      me={r.userId === session?.id}
+                      admin={canManageMixes}
+                      noShow={result.mix.strikeRules.noShow}
+                    />
+                  ))}
+              </ol>
+            </>
+          )}
+          {departures.length > 0 && (
+            <>
+              <div className="border-y border-border bg-surface-2/50 px-4 py-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
+                Saíram da lista ({departures.length})
+              </div>
+              <ol>
+                {departures.map((d, i) => (
+                  <li
+                    key={`${d.userId}-${d.leftAt}-${i}`}
+                    className="flex items-center gap-3 border-b border-border/40 px-4 py-2 opacity-60 last:border-b-0 hover:opacity-100"
+                  >
+                    {d.removedBy ? (
+                      <UserX className="size-4 shrink-0 text-loss" aria-label="Removido" />
+                    ) : (
+                      <LogOut className="size-4 shrink-0 text-muted" aria-label="Saiu" />
+                    )}
+                    <Avatar name={d.displayName} src={d.avatarUrl} size="xs" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate font-medium line-through decoration-muted/60">{d.displayName}</div>
+                      <div className="text-[11px] text-muted tabular">
+                        {d.removedBy ? `Removido por ${d.removedBy}` : "Saiu"} · {fullTime(d.leftAt)}
+                      </div>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </>
+          )}
 
-        <div className="border-t border-border px-4 py-3 text-center text-sm text-muted">
-          Necessário <span className="font-semibold text-fg">{schedule.maxPlayers} jogadores classificados</span> (
-          {classified}/{schedule.maxPlayers}) e{" "}
-          <span className="font-semibold text-fg">
-            todos os classificados votando nos capitães ({votes.captainVoters}/{schedule.maxPlayers})
-          </span>{" "}
-          para iniciar a seleção de equipes (começa antes se os 2 capitães já estiverem garantidos). Reservas não
-          contam.
-        </div>
-      </Card>
+          {(topMaps.length > 0 || topCaptains.length > 0) && (
+            <div className="grid gap-3 border-t border-border px-4 py-3 text-sm sm:grid-cols-2">
+              <VoteSummaryBlock
+                title="Mapas mais votados"
+                voted={registrations.filter((r) => r.status === "classified" && r.mapVoted).length}
+                total={classified}
+                items={topMaps.map((m) => ({
+                  key: m.id,
+                  label: m.name,
+                  votes: m.votes,
+                  icon: <MapIcon id={m.id as MapId} size={16} />,
+                }))}
+              />
+              <VoteSummaryBlock
+                title="Capitães mais votados"
+                voted={votes.captainVoters}
+                total={classified}
+                items={topCaptains.map((c) => ({
+                  key: c.userId,
+                  label: c.displayName,
+                  votes: c.votes,
+                  icon: <Crown />,
+                }))}
+              />
+            </div>
+          )}
+        </Card>
+      )}
     </section>
   );
 }

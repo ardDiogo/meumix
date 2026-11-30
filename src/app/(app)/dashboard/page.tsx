@@ -73,19 +73,21 @@ export default async function DashboardPage() {
   if (!profile || !highlights) {
     return (
       <>
-        {carouselTop ?? (
-          <HeroBanner
-            eyebrow={session ? `Olá, ${session.displayName}` : "Mixes de CS2"}
-            title="Bem-vindo ao MeuMix"
-            description="Inscreva-se no próximo mix e acompanhe seu desempenho."
-            actions={
-              <Button variant="secondary" asChild>
-                <Link href="/rankings">Ver ranking</Link>
-              </Button>
-            }
-          />
-        )}
-        {session && pushConfigured() && <PushPrompt />}
+        {isMixDay
+          ? null
+          : (carouselTop ?? (
+              <HeroBanner
+                eyebrow={session ? `Olá, ${session.displayName}` : "Mixes de CS2"}
+                title="Bem-vindo ao MeuMix"
+                description="Inscreva-se no próximo mix e acompanhe seu desempenho."
+                actions={
+                  <Button variant="secondary" asChild>
+                    <Link href="/rankings">Ver ranking</Link>
+                  </Button>
+                }
+              />
+            ))}
+        {session && pushConfigured() && !isMixDay && <PushPrompt />}
         <LiveNow />
         <NextMixPanel />
         {carouselBelow}
@@ -156,30 +158,33 @@ export default async function DashboardPage() {
 
   return (
     <>
-      {carouselTop ?? (
-        <HeroBanner
-          eyebrow={session ? `Olá, ${session.displayName}` : undefined}
-          title="Seu resumo competitivo"
-          description="Inscreva-se no próximo mix, acompanhe seu ELO, nível e desempenho na comunidade."
-          actions={
-            <>
-              {canManageMixes && (
-                <Button variant="primary" asChild>
-                  <Link href="/admin">
-                    <Plus /> Novo mix
-                  </Link>
-                </Button>
-              )}
-              <Button variant="secondary" asChild>
-                <Link href="/rankings">Ver ranking</Link>
-              </Button>
-              <DemoBadge kind={kind} />
-            </>
-          }
-        />
-      )}
+      {/* Em dia de mix, o card do mix vem primeiro (sem o banner). */}
+      {isMixDay
+        ? null
+        : (carouselTop ?? (
+            <HeroBanner
+              eyebrow={session ? `Olá, ${session.displayName}` : undefined}
+              title="Seu resumo competitivo"
+              description="Inscreva-se no próximo mix, acompanhe seu ELO, nível e desempenho na comunidade."
+              actions={
+                <>
+                  {canManageMixes && (
+                    <Button variant="primary" asChild>
+                      <Link href="/admin">
+                        <Plus /> Novo mix
+                      </Link>
+                    </Button>
+                  )}
+                  <Button variant="secondary" asChild>
+                    <Link href="/rankings">Ver ranking</Link>
+                  </Button>
+                  <DemoBadge kind={kind} />
+                </>
+              }
+            />
+          ))}
 
-      {session && pushConfigured() && <PushPrompt />}
+      {session && pushConfigured() && !isMixDay && <PushPrompt />}
       <LiveNow />
       <NextMixPanel />
       {carouselBelow}
