@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { savePrediction } from "@/app/(app)/bolao/actions";
-import { BET_KIND_HINT, BET_KIND_LABEL, BOLAO_POINTS, type BetKind, type Prediction } from "@/lib/bolao";
+import { BET_KIND_HINT, BET_KIND_LABEL, BOLAO_MAX, BOLAO_POINTS, type BetKind, type Prediction } from "@/lib/bolao";
 import { cn } from "@/lib/utils";
 import type { BolaoEntry, BolaoView } from "@/services/bolao";
 import { TeamDot } from "../mixes/badges";
@@ -449,13 +449,59 @@ export function PredictionLine({
   names: Record<string, string>;
 }) {
   const name = (id: string) => names[id] ?? "Jogador";
+  // Conferido: no celular, só a contagem ("✓ 3 de 4"); os selos aparecem a partir do tablet.
+  const items = score
+    ? [
+        score.winner,
+        ...(p.kind !== "draw" ? [score.score] : []),
+        ...(p.mvpId ? [score.mvp] : []),
+        ...(p.lanternaId ? [score.lanterna] : []),
+      ]
+    : [];
+  const hits = items.filter(Boolean).length;
   return (
-    <div className="flex flex-wrap gap-1 text-[11px]">
-      <Hit ok={score ? score.winner : null}>{p.kind === "draw" ? "Empate" : `Time ${name(p.winnerCaptain!)}`}</Hit>
-      {p.kind !== "draw" && <Hit ok={score ? score.score : null}>{p.kind === "sweep" ? "Seca" : "Com deslize"}</Hit>}
-      {p.mvpId && <Hit ok={score ? score.mvp : null}>MVP {name(p.mvpId)}</Hit>}
-      {p.lanternaId && <Hit ok={score ? score.lanterna : null}>Lanterna {name(p.lanternaId)}</Hit>}
-    </div>
+    <>
+      {score && (
+        <div className={cn("text-[11px] sm:hidden", hits ? "text-win" : "text-muted")}>
+          ✓ {hits} de {items.length}
+        </div>
+      )}
+      <div className={cn("flex-wrap gap-1 text-[11px]", score ? "hidden sm:flex" : "flex")}>
+        <Hit ok={score ? score.winner : null}>{p.kind === "draw" ? "Empate" : `Time ${name(p.winnerCaptain!)}`}</Hit>
+        {p.kind !== "draw" && <Hit ok={score ? score.score : null}>{p.kind === "sweep" ? "Seca" : "Com deslize"}</Hit>}
+        {p.mvpId && <Hit ok={score ? score.mvp : null}>MVP {name(p.mvpId)}</Hit>}
+        {p.lanternaId && <Hit ok={score ? score.lanterna : null}>Lanterna {name(p.lanternaId)}</Hit>}
+      </div>
+    </>
+  );
+}
+
+/** Pontos do palpite: "8 de 10". */
+export function PredictionPoints({ points }: { points: number }) {
+  return (
+    <span className="shrink-0 text-right leading-tight">
+      <span className={cn("font-display text-lg font-bold tabular", points ? "text-brand" : "text-subtle")}>
+        {points}
+      </span>
+      <span className="block text-[10px] text-muted">de {BOLAO_MAX}</span>
+    </span>
+  );
+}
+
+/** Quem fez mais pontos no bolão do mix (com pelo menos 1 ponto). */
+export function BolaoWinners({ entries }: { entries: { name: string; score: { points: number } | null }[] }) {
+  const top = Math.max(0, ...entries.map((e) => e.score?.points ?? 0));
+  if (!top) return null;
+  const who = entries.filter((e) => (e.score?.points ?? 0) === top).map((e) => e.name);
+  const list = who.length > 1 ? `${who.slice(0, -1).join(", ")} e ${who.at(-1)}` : who[0];
+  return (
+    <p className="text-sm">
+      <span aria-hidden>🏆 </span>
+      <span className="font-semibold text-team-b">
+        {who.length > 1 ? "Vencedores do bolão:" : "Vencedor do bolão:"}
+      </span>{" "}
+      {list} · <span className="font-semibold text-team-b">{top} pts</span>
+    </p>
   );
 }
 
@@ -486,6 +532,7 @@ function Results({
       ) : (
         <Split bolao={bolao} teamName={teamName} />
       )}
+      {o && <BolaoWinners entries={entries} />}
       {entries.length ? (
         <ul className="divide-y divide-border">
           {entries.map((e) => (
@@ -495,17 +542,7 @@ function Results({
                 <div className="truncate text-sm font-medium">{e.name}</div>
                 <PredictionLine p={e.prediction} score={e.score} names={names} />
               </div>
-              {e.score && (
-                <span
-                  className={cn(
-                    "shrink-0 font-display text-lg font-bold tabular",
-                    e.score.points ? "text-brand" : "text-subtle",
-                  )}
-                >
-                  {e.score.points}
-                  <span className="text-xs font-medium text-muted"> pts</span>
-                </span>
-              )}
+              {e.score && <PredictionPoints points={e.score.points} />}
             </li>
           ))}
         </ul>

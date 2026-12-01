@@ -224,6 +224,8 @@ export async function bolaoForMatch(matchId: string, { withProfiles = true } = {
 export interface BolaoRankingView {
   rows: (BolaoRankingRow & { name: string; avatarUrl: string | null })[];
   mixes: number;
+  /** O ranking antes do último mix conferido (para mostrar quem subiu ou caiu). */
+  previous: BolaoRankingRow[];
 }
 
 /** Ranking dos palpiteiros da liga atual (só mixes finalizados contam). */
@@ -233,7 +235,7 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
   const { data, error } = await admin.from("mix_predictions").select(COLUMNS).limit(10000);
   if (error) return null;
   const rows = (data ?? []) as PredictionRow[];
-  if (!rows.length) return { rows: [], mixes: 0 };
+  if (!rows.length) return { rows: [], mixes: 0, previous: [] };
 
   const scope = await leagueScope();
   const matchQuery = admin.from("mix_matches").select("id, schedule_id, event_date");
@@ -250,8 +252,9 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
     (drafts ?? []).map((d) => [`${d.schedule_id}|${d.event_date}`, d as { captain_a: string; captain_b: string }]),
   );
 
-  const scored: { userId: string; score: PredictionScore }[] = [];
+  const scored: { userId: string; score: PredictionScore; matchId: string }[] = [];
   let mixes = 0;
+  let lastMatch: { id: string; date: string } | null = null;
   for (const m of matches ?? []) {
     const k = `${m.schedule_id}|${m.event_date}`;
     const preds = byOccurrence.get(k);
@@ -259,13 +262,19 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
     const outcome = await matchOutcome(admin, m.id as string, captainsOf(draftOf.get(k) ?? null, preds));
     if (!outcome) continue;
     mixes++;
-    for (const p of preds) scored.push({ userId: p.user_id, score: scorePrediction(toPrediction(p), outcome) });
+    const date = m.event_date as string;
+    if (!lastMatch || date > lastMatch.date) lastMatch = { id: m.id as string, date };
+    for (const p of preds)
+      scored.push({ userId: p.user_id, score: scorePrediction(toPrediction(p), outcome), matchId: m.id as string });
   }
   const ranking = bolaoRanking(scored);
+  // Mesmos dados, sem o último mix conferido: a ordem de antes dele.
+  const previous = lastMatch ? bolaoRanking(scored.filter((x) => x.matchId !== lastMatch!.id)) : [];
   const ids = ranking.map((r) => r.userId);
   const [nameMap, avatars] = await Promise.all([names(admin, ids), profileAvatars(ids)]);
   return {
     mixes,
+    previous,
     rows: ranking.map((r) => ({
       ...r,
       name: nameMap.get(r.userId) ?? "Jogador",

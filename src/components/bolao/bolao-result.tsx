@@ -1,10 +1,9 @@
 import { Crown, Target } from "lucide-react";
 import Link from "next/link";
-import { cn } from "@/lib/utils";
 import { bolaoForMatch } from "@/services/bolao";
 import { Avatar } from "../ui/avatar";
 import { Card } from "../ui/card";
-import { PredictionLine } from "./bolao-panel";
+import { BolaoWinners, PredictionLine, PredictionPoints } from "./bolao-panel";
 
 /** Bolão conferido na página do mix finalizado (some se ninguém palpitou). */
 export async function BolaoResult({ matchId }: { matchId: string }) {
@@ -38,6 +37,11 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
           {result.outcome.lanternaId ? (result.names[result.outcome.lanternaId] ?? "?") : "—"}
         </span>
       </p>
+      {top > 0 && (
+        <div className="border-b border-border px-4 py-2">
+          <BolaoWinners entries={result.entries} />
+        </div>
+      )}
       <ul className="divide-y divide-border">
         {result.entries.map((e) => (
           <li key={e.userId} className="flex items-center gap-3 px-4 py-2">
@@ -51,15 +55,7 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
               </div>
               <PredictionLine p={e.prediction} score={e.score} names={result.names} />
             </div>
-            <span
-              className={cn(
-                "shrink-0 font-display text-lg font-bold tabular",
-                e.score?.points ? "text-brand" : "text-subtle",
-              )}
-            >
-              {e.score?.points ?? 0}
-              <span className="text-xs font-medium text-muted"> pts</span>
-            </span>
+            <PredictionPoints points={e.score?.points ?? 0} />
           </li>
         ))}
       </ul>

@@ -16,10 +16,14 @@ import { getBolaoRanking, lastBolaoResult, loadBolao } from "@/services/bolao";
 import { playerBadges } from "@/services/badges";
 import { getNextMix } from "@/services/mix-events";
 import { BadgeIcon } from "@/components/badges/badge-icon";
+import { BolaoWinners } from "@/components/bolao/bolao-panel";
+import { NotifyButton } from "@/components/registrations/mix-day";
 
 export const metadata: Metadata = { title: "Bolão" };
 
 const pct = (n: number) => `${Math.round(n * 100)}%`;
+const hourMin = (d: Date) =>
+  d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
 const brDate = (iso: string) => iso.slice(0, 10).split("-").reverse().slice(0, 2).join("/");
 
 /** "em 3 h", "em 2 dias" */
@@ -56,6 +60,15 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
     };
   });
   const rows = byRate ? [...positioned].sort((a, b) => b.rate - a.rate || a.position - b.position) : positioned;
+  // Quem subiu ou caiu desde antes do último mix conferido (mesma regra de posição e empate).
+  const prev = ranking?.previous ?? [];
+  const prevKey = (r: (typeof prev)[number]) => `${r.points}|${r.scores}|${r.mvps}|${r.bets}`;
+  const prevPos = new Map(prev.map((r) => [r.userId, prev.findIndex((x) => prevKey(x) === prevKey(r)) + 1]));
+  const showMoves = !byRate && (ranking?.mixes ?? 0) >= 2;
+  // Quem ainda não fez pontos vai numa linha só, recolhida (na ordem por pontos).
+  const shown = byRate ? rows : rows.filter((r) => r.points > 0);
+  const zeros = byRate ? [] : rows.filter((r) => r.points === 0);
+  const perBet = (r: (typeof rows)[number]) => (r.bets ? r.points / r.bets : 0);
 
   const badges = rows.length ? await playerBadges(rows.map((r) => r.userId)).catch(() => []) : [];
   const bolaoBadges = (userId: string) => badges.filter((b) => b.userId === userId && b.rule?.startsWith("bolao_"));
@@ -108,19 +121,20 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
               )}
               <div className="min-w-0">
                 <div className="font-semibold">
-                  Bolão do Mix de {brDate(nm.occurrence.date)}
+                  Próximo bolão · Mix de {brDate(nm.occurrence.date)}
                   {nextBolao?.status === "open" && <span className="text-brand"> · aberto</span>}
                   {nextBolao?.status === "closed" && <span className="text-muted"> · fechado</span>}
                 </div>
                 <div className="text-sm text-muted">
                   {!teamsSet
-                    ? "Abre quando os times forem definidos."
+                    ? `Abre quando os times forem definidos e fecha às ${hourMin(nm.occurrence.eventAt)} (no horário do mix).`
                     : nextBolao?.status === "open"
                       ? `Fecha em ${until(nm.occurrence.eventAt, now)} (no horário do mix) · ${nextBolao.total} palpite${nextBolao.total === 1 ? "" : "s"}`
                       : "Aguardando o resultado do mix."}
                 </div>
               </div>
             </div>
+            {!teamsSet && session && <NotifyButton />}
             {nextBolao?.status === "open" &&
               (nextBolao.mine ? (
                 <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-win">
@@ -132,7 +146,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
               ) : (
                 <Button variant="primary" asChild>
                   <Link href="/dashboard#bolao">
-                    <Target /> Dar meu palpite
+                    <Target /> Palpitar agora
                   </Link>
                 </Button>
               ))}
@@ -173,6 +187,9 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
               ) : undefined
             }
           />
+          <div className="border-b border-border bg-team-b/5 px-4 py-2">
+            <BolaoWinners entries={last.entries} />
+          </div>
           <CardContent className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-4">
             {(
               [
@@ -205,10 +222,9 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                   </div>
                   <div className="mt-0.5 truncate text-xs text-muted" title={who.join(", ")}>
                     {who.length ? (
-                      <>
-                        <span className="text-win">✓ {who.length}</span> · {who.slice(0, 3).join(", ")}
-                        {who.length > 3 ? ` +${who.length - 3}` : ""}
-                      </>
+                      <span className="text-win">
+                        ✓ {who.length} {who.length === 1 ? "acertou" : "acertaram"}
+                      </span>
                     ) : (
                       <span className="text-loss">ninguém acertou</span>
                     )}
@@ -232,9 +248,9 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     Pontos{!byRate && " ↓"}
                   </Link>
                 </TH>
-                <TH className="text-right" title="Pontos sobre o máximo possível nos mixes em que palpitou">
+                <TH className="text-right" title="Pontos por palpite (máximo de 10). Em cinza: menos de 3 palpites.">
                   <Link href={sortHref(true)} className={cn("hover:text-fg", byRate && "text-brand")}>
-                    Aproveit.{byRate && " ↓"}
+                    Pts/palpite{byRate && " ↓"}
                   </Link>
                 </TH>
                 <TH className="hidden text-right sm:table-cell" title="Mixes em que palpitou (finalizados)">
@@ -254,8 +270,10 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
               </TR>
             </THead>
             <tbody>
-              {rows.map((r) => {
+              {shown.map((r) => {
                 const me = session?.id === r.userId;
+                const before = prevPos.get(r.userId);
+                const move = before ? before - r.position : null;
                 return (
                   <TR key={r.userId} className={cn("hover:bg-surface-2/50", me && "bg-brand/8 hover:bg-brand/12")}>
                     <TD className="text-center">
@@ -283,6 +301,26 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                       <div className="flex items-center gap-2.5">
                         <Avatar name={r.name} src={r.avatarUrl} size="sm" />
                         <span className="max-w-28 truncate font-medium sm:max-w-none">{r.name}</span>
+                        {showMoves &&
+                          (before == null ? (
+                            <span
+                              className="shrink-0 text-[11px] font-bold text-win"
+                              title="Primeiros pontos no último mix"
+                            >
+                              ▲
+                            </span>
+                          ) : move ? (
+                            <span
+                              className={cn(
+                                "shrink-0 text-[11px] font-bold tabular",
+                                move > 0 ? "text-win" : "text-loss",
+                              )}
+                              title={`Era o ${before}º antes do último mix`}
+                            >
+                              {move > 0 ? "▲" : "▼"}
+                              {Math.abs(move)}
+                            </span>
+                          ) : null)}
                         {me && (
                           <span className="shrink-0 rounded bg-brand/15 px-1 text-[10px] font-bold text-brand uppercase">
                             você
@@ -301,15 +339,27 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                       </div>
                     </TD>
                     <TD className="text-right font-display text-base font-bold">{r.points}</TD>
-                    <TD className="text-right tabular" title={`${r.points} de ${r.bets * BOLAO_MAX} possíveis`}>
-                      <span className={r.rate >= 0.5 ? "text-win" : r.rate >= 0.25 ? "text-yellow-400" : "text-loss"}>
-                        {pct(r.rate)}
+                    <TD
+                      className="text-right font-semibold tabular"
+                      title={`${r.points} pts em ${r.bets} palpite${r.bets === 1 ? "" : "s"} · ${pct(r.rate)} do máximo`}
+                    >
+                      <span
+                        className={
+                          r.bets < 3
+                            ? "text-subtle"
+                            : perBet(r) >= 5
+                              ? "text-win"
+                              : perBet(r) >= 2.5
+                                ? "text-yellow-400"
+                                : "text-loss"
+                        }
+                      >
+                        {perBet(r).toFixed(1).replace(".", ",")}
                       </span>
                     </TD>
                     <TD className="hidden text-right text-muted sm:table-cell">{r.bets}</TD>
-                    <TD className="hidden text-right sm:table-cell">
+                    <TD className="hidden text-right sm:table-cell" title={`${pct(r.winners / r.bets)} dos palpites`}>
                       {r.winners}
-                      <span className="text-xs text-subtle"> ({pct(r.winners / r.bets)})</span>
                     </TD>
                     <TD className="hidden text-right sm:table-cell">{r.scores}</TD>
                     <TD className="hidden text-right sm:table-cell">{r.mvps}</TD>
@@ -317,6 +367,19 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                   </TR>
                 );
               })}
+              {zeros.length > 0 && (
+                <TR className="hover:bg-transparent">
+                  <TD colSpan={9} className="text-sm text-muted">
+                    <details>
+                      <summary className="cursor-pointer select-none">
+                        <span className="font-semibold text-fg">{zeros.length} ainda sem pontos</span>
+                        <span className="hidden sm:inline"> · {zeros.map((r) => r.name).join(", ")}</span>
+                      </summary>
+                      <span className="sm:hidden">{zeros.map((r) => r.name).join(", ")}</span>
+                    </details>
+                  </TD>
+                </TR>
+              )}
             </tbody>
           </Table>
         ) : (
@@ -333,13 +396,19 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
         )}
       </Card>
       {ranking && ranking.mixes > 0 && (
-        <p className="mt-2 text-xs text-subtle">
-          {ranking.mixes} mix{ranking.mixes > 1 ? "es" : ""} conferido{ranking.mixes > 1 ? "s" : ""}. Mesmos pontos:
-          desempate por seca/deslize, depois MVP, depois menos palpites; empatados em tudo dividem a posição.
-          Aproveitamento = pontos ÷ máximo possível ({BOLAO_MAX} por mix). Insígnias do bolão: Rei do Pitaco, Alambrado
-          do Mix, Mãe Diná, Zicado e Chutômetro Quebrado. Os pontos seguem o resultado oficial: se um mix for corrigido,
-          o bolão é recalculado.
-        </p>
+        <div className="mt-2 text-xs text-subtle">
+          {ranking.mixes} mix{ranking.mixes > 1 ? "es" : ""} conferido{ranking.mixes > 1 ? "s" : ""} · pts/palpite em
+          cinza: menos de 3 palpites ·{" "}
+          <details className="inline">
+            <summary className="inline cursor-pointer underline">ⓘ Como funciona o desempate</summary>
+            <p className="mt-1">
+              Mesmos pontos: desempate por seca/deslize, depois MVP, depois menos palpites; empatados em tudo dividem a
+              posição. ▲▼ comparam com a posição antes do último mix conferido. Insígnias do bolão: Rei do Pitaco,
+              Alambrado do Mix, Mãe Diná, Zicado e Chutômetro Quebrado. Os pontos seguem o resultado oficial: se um mix
+              for corrigido, o bolão é recalculado.
+            </p>
+          </details>
+        </div>
       )}
     </>
   );

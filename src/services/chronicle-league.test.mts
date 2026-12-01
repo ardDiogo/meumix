@@ -12,8 +12,9 @@ const ROOT = new URL("../", import.meta.url).pathname.replace(/\/$/, "");
 const url = (p: string) => pathToFileURL(`${ROOT}/${p}`).href;
 
 const LEAGUES = [
-  { id: "L1", slug: "lanterna", name: "Mix da Lanterna", weekday: 1, sort_order: 1 },
-  { id: "L2", slug: "jantinha", name: "Mix do Jantinha", weekday: 2, sort_order: 2 },
+  // Sem dia da semana: o seletor prefere a liga com mix no dia, e o teste não pode depender da data.
+  { id: "L1", slug: "lanterna", name: "Mix da Lanterna", weekday: null, sort_order: 1 },
+  { id: "L2", slug: "jantinha", name: "Mix do Jantinha", weekday: null, sort_order: 2 },
 ];
 // O admin está com a Lanterna no topo; o mix finalizado é do Jantinha.
 let cookieLeague = "lanterna";
