@@ -33,12 +33,20 @@ function securityHeaders() {
   ];
 }
 
+/**
+ * VPS pequena (1 GB, deploy/vps): a checagem de tipos da compilação não cabe na memória e
+ * já roda no CI antes de o código entrar na branch; e um só processo gera as páginas.
+ */
+const lowMemory = process.env.MEUMIX_LOW_MEMORY === "1";
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
+  typescript: { ignoreBuildErrors: lowMemory },
   experimental: {
     // Prints da GC são enviados um por vez, já reduzidos no navegador.
     serverActions: { bodySizeLimit: "4mb" },
+    ...(lowMemory ? { cpus: 1 } : {}),
   },
   async headers() {
     return [

@@ -94,7 +94,7 @@ say "8/9 Compilando (leva alguns minutos)"
 cd "$APP"
 echo "VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD)" > "$APP/.env.version"
 npm ci --no-audit --no-fund
-NODE_OPTIONS=--max-old-space-size=2560 npm run build
+MEUMIX_LOW_MEMORY=1 NODE_OPTIONS=--max-old-space-size=2560 npm run build
 
 sudo tee /etc/systemd/system/meumix.service >/dev/null <<UNIT
 [Unit]
