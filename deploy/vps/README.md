@@ -2,10 +2,15 @@
 
 Para quando a hospedagem na Vercel não estiver disponível. Testado para Ubuntu 24.04 x86/64 (Google Cloud e2-micro, 1 GB + swap de 4 GB) e serve também para a Oracle Cloud ARM.
 
-1. Crie a VPS com IP público e libere TCP 80 e 443 (Google Cloud: marque "Permitir HTTP/HTTPS" na criação; Oracle: Subnet → Security List → Ingress Rules).
-2. Entre por SSH (`ssh -i chave.key ubuntu@IP`), cole o `setup.sh` num arquivo e rode `bash setup.sh`.
-3. O script pede para adicionar uma Deploy key (só leitura) no GitHub e para colar as variáveis (modelo em `env.example`).
-4. No Supabase → Authentication → URL Configuration: Site URL = o endereço que o script mostrar, e `https://ENDEREÇO/**` em Redirect URLs.
-5. Desligue o aviso no cron-job.org: as rotinas passam a rodar na própria VPS (crontab).
+A VPS de 1 GB não compila o site: o GitHub compila (Actions → "Build da VPS", a cada push na branch principal) e publica o resultado na release `vps-build`; a VPS só baixa (`fetch-build.sh`).
 
-Atualizar depois de um merge: `bash /opt/meumix/deploy/vps/update.sh`.
+1. No GitHub → Settings → Secrets and variables → Actions → **Variables**, cadastre (todos públicos):
+   `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` e `MEUMIX_HOST` (ex.: `meumix.app.br`).
+2. Crie a VPS com IP público e libere TCP 80 e 443 (Google Cloud: marque "Permitir HTTP/HTTPS" na criação; Oracle: Subnet → Security List → Ingress Rules).
+3. Domínio: registro A de `MEUMIX_HOST` apontando para o IP da VPS (sem domínio, use `IP-COM-HIFENS.sslip.io`).
+4. Por SSH: `MEUMIX_HOST=meumix.app.br bash setup.sh`. O script pede uma Deploy key (só leitura) no GitHub e as variáveis (modelo em `env.example`).
+5. No Supabase → Authentication → URL Configuration: Site URL = `https://MEUMIX_HOST`, e `https://MEUMIX_HOST/**` em Redirect URLs.
+6. Desligue o aviso no cron-job.org: as rotinas passam a rodar na própria VPS (crontab).
+
+Atualizar depois de um merge (espera o GitHub compilar, ~5 min): `bash /opt/meumix/deploy/vps/update.sh`.
+Trocar de VPS: rode o setup na nova, copie o `.env.production.local` (mesmas chaves VAPID) e mude o registro A.

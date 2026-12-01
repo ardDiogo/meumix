@@ -1,0 +1,54 @@
+# Compila o site para a VPS (deploy/vps): a VPS de 1 GB não aguenta compilar, então ela só
+# baixa o resultado daqui. Publicado como anexo da release "vps-build" (sempre a mais nova).
+# Usa só valores públicos (os mesmos que vão para o navegador), cadastrados em
+# Settings → Secrets and variables → Actions → Variables.
+name: Build da VPS
+
+on:
+  push:
+    branches: [claude/amazing-mendel-72nzru]
+  workflow_dispatch:
+
+concurrency:
+  group: vps-build
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      VERCEL_PROJECT_PRODUCTION_URL: ${{ vars.MEUMIX_HOST }}
+      VERCEL_GIT_COMMIT_SHA: ${{ github.sha }}
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - name: Variáveis cadastradas
+        run: |
+          for v in NEXT_PUBLIC_SUPABASE_URL NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY VERCEL_PROJECT_PRODUCTION_URL; do
+            [ -n "${!v}" ] || { echo "::error::Falta a variável do repositório para $v"; exit 1; }
+          done
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: Empacota
+        run: |
+          echo "$GITHUB_SHA" > .next/MEUMIX_COMMIT
+          tar --exclude=.next/cache -czf meumix-next.tar.gz .next
+          echo "$GITHUB_SHA" > meumix-next.sha
+          ls -lh meumix-next.tar.gz
+      - name: Publica na release vps-build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view vps-build >/dev/null 2>&1 ||
+            gh release create vps-build --title "Build da VPS" --notes "Gerado automaticamente; usado por deploy/vps." --prerelease
+          gh release upload vps-build meumix-next.tar.gz meumix-next.sha --clobber

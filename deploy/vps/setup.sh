@@ -90,11 +90,18 @@ grep -q '^VERCEL_PROJECT_PRODUCTION_URL=' "$ENV" && sed -i "s|^VERCEL_PROJECT_PR
 grep -q '^NEXT_PUBLIC_SUPABASE_URL=.\+' "$ENV" || { echo "Falta NEXT_PUBLIC_SUPABASE_URL em $ENV"; exit 1; }
 grep -q '^CRON_SECRET=.\+' "$ENV" || { echo "Falta CRON_SECRET em $ENV"; exit 1; }
 
-say "8/9 Compilando (leva alguns minutos)"
+say "8/9 Dependências e o site já compilado pelo GitHub"
 cd "$APP"
 echo "VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD)" > "$APP/.env.version"
-npm ci --no-audit --no-fund
-MEUMIX_LOW_MEMORY=1 NODE_OPTIONS=--max-old-space-size=2560 npm run build
+if [[ "$(sha256sum package-lock.json)" != "$(cat .deps-hash 2>/dev/null)" || ! -d node_modules ]]; then
+  npm ci --no-audit --no-fund
+  sha256sum package-lock.json > .deps-hash
+fi
+if [[ "${MEUMIX_BUILD_LOCAL:-}" == "1" ]]; then
+  MEUMIX_LOW_MEMORY=1 NODE_OPTIONS=--max-old-space-size=2560 npm run build
+else
+  bash deploy/vps/fetch-build.sh
+fi
 
 sudo tee /etc/systemd/system/meumix.service >/dev/null <<UNIT
 [Unit]
