@@ -17,5 +17,5 @@ else
 fi
 echo "VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD)" > .env.version
 sudo systemctl restart meumix
-sleep 5
+for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/api/time 2>/dev/null && break; sleep 2; done
 curl -fsS -o /dev/null http://127.0.0.1:3000/api/time && echo "Atualizado: $(git log --oneline -1)"

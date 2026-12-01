@@ -54,21 +54,27 @@ if ! swapon --show | grep -q /swapfile; then
   grep -q /swapfile /etc/fstab || echo '/swapfile none swap sw 0 0' | sudo tee -a /etc/fstab >/dev/null
 fi
 
-say "6/9 Acesso de leitura ao repositório no GitHub (chave só desta VPS)"
-mkdir -p ~/.ssh && chmod 700 ~/.ssh
-[[ -f ~/.ssh/meumix_deploy ]] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/meumix_deploy -C "meumix-vps" >/dev/null
-grep -q meumix_deploy ~/.ssh/config 2>/dev/null ||
-  printf 'Host github.com\n  IdentityFile ~/.ssh/meumix_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
-ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
-if ! git ls-remote "$REPO" >/dev/null 2>&1; then
-  echo
-  echo "Copie a chave abaixo e adicione em: GitHub → ardDiogo/meumix → Settings → Deploy keys → Add deploy key"
-  echo "(Title: meumix-vps · deixe \"Allow write access\" DESMARCADO)"
-  echo
-  cat ~/.ssh/meumix_deploy.pub
-  echo
-  read -rp "Depois de adicionar, aperte Enter... " _
-  git ls-remote "$REPO" >/dev/null
+say "6/9 Acesso de leitura ao repositório no GitHub"
+# Repositório público: baixa por https, sem chave. Se ficar privado, usa uma Deploy key.
+if git ls-remote "https://github.com/ardDiogo/meumix.git" >/dev/null 2>&1; then
+  REPO="https://github.com/ardDiogo/meumix.git"
+  echo "Repositório público: sem chave."
+else
+  mkdir -p ~/.ssh && chmod 700 ~/.ssh
+  [[ -f ~/.ssh/meumix_deploy ]] || ssh-keygen -t ed25519 -N "" -f ~/.ssh/meumix_deploy -C "meumix-vps" >/dev/null
+  grep -q meumix_deploy ~/.ssh/config 2>/dev/null ||
+    printf 'Host github.com\n  IdentityFile ~/.ssh/meumix_deploy\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+  ssh-keyscan -t ed25519 github.com >> ~/.ssh/known_hosts 2>/dev/null
+  if ! git ls-remote "$REPO" >/dev/null 2>&1; then
+    echo
+    echo "Copie a chave abaixo e adicione em: GitHub → ardDiogo/meumix → Settings → Deploy keys → Add deploy key"
+    echo "(Title: meumix-vps · deixe \"Allow write access\" DESMARCADO)"
+    echo
+    cat ~/.ssh/meumix_deploy.pub
+    echo
+    read -rp "Depois de adicionar, aperte Enter... " _
+    git ls-remote "$REPO" >/dev/null
+  fi
 fi
 if [[ ! -d "$APP/.git" ]]; then
   sudo mkdir -p "$APP" && sudo chown "$USER:$USER" "$APP"
@@ -77,6 +83,11 @@ fi
 
 say "7/9 Variáveis do site"
 ENV="$APP/.env.production.local"
+# Mudando de VPS: o arquivo da VPS antiga colado em ~/meumix.env é usado direto.
+if [[ ! -f "$ENV" && -s "$HOME/meumix.env" ]]; then
+  cp "$HOME/meumix.env" "$ENV"
+  echo "Usando as variáveis de ~/meumix.env."
+fi
 if [[ ! -f "$ENV" ]]; then
   cp "$APP/deploy/vps/env.example" "$ENV"
   echo "Abra o arquivo e cole os valores (os mesmos da Vercel → Settings → Environment Variables)."
@@ -141,7 +152,7 @@ CURL="curl -fsS -m 120 -H 'Authorization: Bearer $SECRET'"
   echo "27 6 * * * $CURL https://$HOST/api/cron/insignias >/dev/null 2>&1 # meumix-cron"
 ) | crontab -
 
-sleep 5
+for _ in $(seq 1 30); do curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/time" 2>/dev/null && break; sleep 2; done
 if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/time"; then
   say "Pronto! Site: https://$HOST"
   echo "Falta: no Supabase → Authentication → URL Configuration, coloque https://$HOST como Site URL"

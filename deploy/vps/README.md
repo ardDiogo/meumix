@@ -13,4 +13,5 @@ A VPS de 1 GB não compila o site: o GitHub compila (Actions → "Build da VPS",
 6. Desligue o aviso no cron-job.org: as rotinas passam a rodar na própria VPS (crontab).
 
 Atualizar depois de um merge (espera o GitHub compilar, ~5 min): `bash /opt/meumix/deploy/vps/update.sh`.
-Trocar de VPS: rode o setup na nova, copie o `.env.production.local` (mesmas chaves VAPID) e mude o registro A.
+Trocar de VPS: na antiga, `cat /opt/meumix/.env.production.local`; na nova, cole o conteúdo em `~/meumix.env` (o setup usa ele, com as mesmas chaves VAPID) e rode o setup; depois mude o registro A e, quando o domínio já abrir a nova, desligue a antiga.
+VPS que só dá acesso como root (ex.: Hostinger): crie um usuário antes (`adduser NOME && usermod -aG sudo NOME`, depois `su - NOME`).
