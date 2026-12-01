@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# MeuMix numa VPS (Ubuntu 24.04, testado para Oracle Cloud ARM). Rode como o usuário "ubuntu":
+# MeuMix numa VPS (Ubuntu 24.04: Google Cloud e2-micro ou Oracle Cloud). Rode com o seu usuário (não root):
 #   bash setup.sh
 # Faz: pacotes, Node 22, Caddy (https automático), firewall da Oracle, swap, clona o repositório,
 # pede as variáveis, compila, cria o serviço (reinicia sozinho) e agenda as rotinas (cron).
@@ -37,12 +37,16 @@ if ! command -v caddy >/dev/null; then
   sudo apt-get update -y && sudo apt-get install -y caddy
 fi
 
-say "4/9 Firewall (a imagem da Oracle bloqueia 80/443 por padrão)"
-for p in 80 443; do
-  sudo iptables -C INPUT -p tcp --dport "$p" -m state --state NEW -j ACCEPT 2>/dev/null ||
-    sudo iptables -I INPUT 6 -p tcp --dport "$p" -m state --state NEW -j ACCEPT
-done
-sudo netfilter-persistent save
+say "4/9 Firewall (só a imagem da Oracle bloqueia 80/443; no Google Cloud o firewall é o do painel)"
+if sudo iptables -S INPUT | grep -q -- '-j REJECT'; then
+  for p in 80 443; do
+    sudo iptables -C INPUT -p tcp --dport "$p" -m state --state NEW -j ACCEPT 2>/dev/null ||
+      sudo iptables -I INPUT 1 -p tcp --dport "$p" -m state --state NEW -j ACCEPT
+  done
+  sudo netfilter-persistent save
+else
+  echo "Sem bloqueio local: nada a fazer."
+fi
 
 say "5/9 Swap de 4 GB (a compilação do Next.js usa bastante memória)"
 if ! swapon --show | grep -q /swapfile; then
@@ -90,7 +94,7 @@ say "8/9 Compilando (leva alguns minutos)"
 cd "$APP"
 echo "VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD)" > "$APP/.env.version"
 npm ci --no-audit --no-fund
-npm run build
+NODE_OPTIONS=--max-old-space-size=2560 npm run build
 
 sudo tee /etc/systemd/system/meumix.service >/dev/null <<UNIT
 [Unit]
