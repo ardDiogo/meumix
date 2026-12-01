@@ -132,11 +132,11 @@ describe("checkAiChronicle", () => {
 
 describe("chronicleText", () => {
   it("formata para o WhatsApp com placar e mapas", () => {
-    const text = chronicleText(templateChronicle(INPUT), INPUT, "https://meumix.vercel.app/mixes/outubro20");
+    const text = chronicleText(templateChronicle(INPUT), INPUT, "https://meumix.app.br/mixes/outubro20");
     assert.match(text, /^📰 \*CRÔNICA DO MIX — 20\/10\*/);
     assert.match(text, /🏆 \*Time arD 3 × 0 Time AlexS-\*/);
     assert.match(text, /Dust II 13-11 · Inferno 13-11 · Mirage 13-10/);
-    assert.match(text, /https:\/\/meumix\.vercel\.app\/mixes\/outubro20$/);
+    assert.match(text, /https:\/\/meumix\.app\.br\/mixes\/outubro20$/);
     assert.doesNotMatch(text, /\n{3,}/);
   });
 });

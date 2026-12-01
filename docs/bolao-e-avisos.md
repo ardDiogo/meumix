@@ -57,7 +57,7 @@ Cada jogador ativa em **Configurações → Avisos no celular**, por aparelho, e
   `/api/cron/avisos` a cada 5 minutos. O cron da Vercel no plano gratuito roda só 1 vez por dia,
   por isso usamos o [cron-job.org](https://cron-job.org) (gratuito):
   1. Crie a conta e clique em **Create cronjob**.
-  2. URL: `https://meumix.vercel.app/api/cron/avisos`; agendamento: a cada 5 minutos.
+  2. URL: `https://meumix.app.br/api/cron/avisos`; agendamento: a cada 5 minutos.
   3. Em **Advanced → Headers**, adicione `Authorization` com o valor `Bearer ` seguido do
      `CRON_SECRET` que já está na Vercel.
   4. Salve e use **Test run**: a resposta deve ser `{"ok":true,"sent":0}` (ou o número enviado).

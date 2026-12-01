@@ -74,7 +74,7 @@ export async function fetchAllstarMatch(matchId: string, playerGameId: string): 
       headers: {
         "content-type": "application/json",
         accept: "application/json",
-        "user-agent": "MeuMix/1.0 (+https://meumix.vercel.app)",
+        "user-agent": "MeuMix/1.0 (+https://meumix.app.br)",
       },
       body: JSON.stringify({
         operationName: "MatchPage",
@@ -152,7 +152,7 @@ export async function fetchAllstarThumbnailInfo(
   shareId: string,
 ): Promise<{ url: string | null; video: string | null; reason: string | null }> {
   const reasons: string[] = [];
-  const ua = { "user-agent": "MeuMix/1.0 (+https://meumix.vercel.app)" };
+  const ua = { "user-agent": "MeuMix/1.0 (+https://meumix.app.br)" };
   // 1) GraphQL: o nome do campo não é documentado; tenta as formas mais prováveis.
   const queries = [
     `query Clip($id: String!) { clip(shareId: $id) { thumbnailUrl(style: STANDARD) url(orientation: LANDSCAPE) } }`,

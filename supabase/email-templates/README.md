@@ -11,4 +11,4 @@ Supabase → **Authentication → Emails → Templates**. Para cada modelo, copi
 | Reset password | `reset-password.html` | Redefinir sua senha do MeuMix |
 | Reauthentication | `reauthentication.html` | Seu código de confirmação do MeuMix |
 
-O logo vem de `https://meumix.vercel.app/brand/logo.png` (precisa do site no ar). Cores: fundo #08090B, cartão #121419, laranja #FF6A00, texto #F5F5F5 / #A1A1AA.
+O logo vem de `https://meumix.app.br/brand/logo.png` (precisa do site no ar). Cores: fundo #08090B, cartão #121419, laranja #FF6A00, texto #F5F5F5 / #A1A1AA.

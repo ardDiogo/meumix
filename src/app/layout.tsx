@@ -16,7 +16,7 @@ const chakra = Chakra_Petch({
 /** Endereço público do site (links e imagens da prévia no WhatsApp precisam ser absolutos). */
 const SITE_URL = process.env.VERCEL_PROJECT_PRODUCTION_URL
   ? `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`
-  : "https://meumix.vercel.app";
+  : "https://meumix.app.br";
 
 const DESCRIPTION =
   "Plataforma para organizar mixes de CS2, acompanhar desempenho e construir comunidades competitivas.";

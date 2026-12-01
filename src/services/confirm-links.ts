@@ -87,5 +87,5 @@ export async function confirmLinkUrl(token: string) {
   const h = await headers();
   const host = h.get("x-forwarded-host") ?? h.get("host");
   const proto = h.get("x-forwarded-proto") ?? "https";
-  return `${host ? `${proto}://${host}` : "https://meumix.vercel.app"}/c/${token}`;
+  return `${host ? `${proto}://${host}` : "https://meumix.app.br"}/c/${token}`;
 }

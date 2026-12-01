@@ -33,7 +33,7 @@ export async function csrepRequest(path: string, init: RequestInit = {}): Promis
     ...init,
     headers: {
       Accept: "application/json",
-      "User-Agent": "MeuMix/1.0 (+https://meumix.vercel.app)",
+      "User-Agent": "MeuMix/1.0 (+https://meumix.app.br)",
       ...init.headers,
       "X-API-Key": key,
     },
