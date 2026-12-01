@@ -146,7 +146,7 @@ sudo systemctl reload caddy
 say "9/9 Rotinas (as mesmas que a Vercel e o cron-job.org faziam)"
 SECRET="$(grep '^CRON_SECRET=' "$ENV" | cut -d= -f2-)"
 CURL="curl -fsS -m 120 -H 'Authorization: Bearer $SECRET'"
-( crontab -l 2>/dev/null | grep -v meumix-cron
+( { crontab -l 2>/dev/null || true; } | { grep -v meumix-cron || true; }
   echo "*/5 * * * * $CURL https://$HOST/api/cron/avisos >/dev/null 2>&1 # meumix-cron"
   echo "17 6 * * * $CURL https://$HOST/api/cron/retencao >/dev/null 2>&1 # meumix-cron"
   echo "27 6 * * * $CURL https://$HOST/api/cron/insignias >/dev/null 2>&1 # meumix-cron"
