@@ -1,4 +1,5 @@
 import { mapName } from "@/lib/maps";
+import { publicOrigin } from "@/lib/public-origin";
 import { playerSlug } from "@/lib/player-slug";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSession } from "@/services/auth";
@@ -78,7 +79,7 @@ export async function GET(request: Request) {
       matches.map((m) => m.id),
     );
 
-  const origin = url.origin;
+  const origin = publicOrigin(request);
   const mixes = matches.map((m) => {
     const maps = (m.maps as { map_id: string; score_a: number; score_b: number }[]) ?? [];
     const winsA = maps.filter((x) => x.score_a > x.score_b).length;

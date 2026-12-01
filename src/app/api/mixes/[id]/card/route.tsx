@@ -1,4 +1,5 @@
 import { ImageResponse } from "next/og";
+import { publicOrigin } from "@/lib/public-origin";
 import { byMixScore, diffOf, kdrOf, matchHighlights, type HighlightKey, type StatRow } from "@/lib/match-highlights";
 import {
   aggregateGc,
@@ -963,7 +964,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
           <span style={{ fontFamily: display, fontSize: 28, fontWeight: 700, color: C.brand }}>
-            {new URL(request.url).host}
+            {new URL(publicOrigin(request)).host}
           </span>
           <span style={{ fontSize: 17, color: C.muted }}>Estatísticas, ranking e próximos mixes</span>
         </div>
