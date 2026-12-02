@@ -30,6 +30,8 @@ jobs:
         run: npm run test:cache
       - name: Cache entre requisições (liga, invalidação, desligar)
         run: npm run test:cache-dados
+      - name: Ranking do bolão em lote
+        run: npm run test:bolao-ranking
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix

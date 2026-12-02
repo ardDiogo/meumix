@@ -25,6 +25,7 @@
     "test:cronica-liga": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/chronicle-league.test.mts",
     "test:ligas-banco": "bash scripts/test-league-isolation.sh",
     "test:cache-dados": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/shared-cache.test.mts",
+    "test:bolao-ranking": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/bolao-ranking.test.mts",
     "test:p07": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/p07-access.test.mts"
   },
   "dependencies": {

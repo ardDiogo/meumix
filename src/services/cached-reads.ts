@@ -1,6 +1,7 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CacheUnavailable, DATA_TAGS, sharedCache } from "@/lib/shared-cache";
+import { allPages, inChunks } from "./db-batch";
 
 /**
  * Leituras guardadas no cache entre requisições (src/lib/shared-cache.ts). Leem pelo
@@ -16,15 +17,8 @@ function admin() {
   return db;
 }
 
-/** `in` em lotes: com centenas de mixes, um filtro só passaria do tamanho de endereço. */
-async function inChunks<T>(ids: string[], run: (chunk: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>) {
-  const chunks: string[][] = [];
-  for (let i = 0; i < ids.length; i += 150) chunks.push(ids.slice(i, i + 150));
-  const results = await Promise.all(chunks.map(run));
-  const failed = results.find((r) => r.error);
-  if (failed) throw new Error(`falha no banco: ${JSON.stringify(failed.error)}`);
-  return results.flatMap((r) => r.data ?? []);
-}
+/** Linhas por mix (10 jogadores + reservas): lotes de 50 mixes ficam bem abaixo do limite de 1000. */
+const MATCHES_PER_QUERY = 50;
 
 export interface CachedMatchRow {
   id: string;
@@ -64,6 +58,7 @@ export const cachedLeagueMatches = sharedCache(
     const matches = (data ?? []) as CachedMatchRow[];
     const records = await inChunks<CachedRecordRow>(
       matches.map((m) => m.id),
+      MATCHES_PER_QUERY,
       (ids) =>
         db
           .from("player_match_records")
@@ -90,15 +85,20 @@ export const cachedLeagueEloHistory = sharedCache(
   "liga:elo-historico",
   async (leagueId: string) => {
     const db = admin();
-    const { data, error } = await db
-      .from("league_elo_history")
-      .select("user_id, match_id, event_date, elo_before, elo_after")
-      .eq("league_id", leagueId)
-      .order("event_date", { ascending: true });
-    if (error) throw new Error(error.message);
-    const rows = ((data ?? []) as CachedEloRow[]).filter((h) => h.elo_before !== h.elo_after);
+    // Uma linha por jogador e mix: passa de 1000 com o tempo, então vem em páginas.
+    const all = await allPages<CachedEloRow>((from, to) =>
+      db
+        .from("league_elo_history")
+        .select("user_id, match_id, event_date, elo_before, elo_after")
+        .eq("league_id", leagueId)
+        .order("event_date", { ascending: true })
+        .order("user_id", { ascending: true })
+        .range(from, to),
+    );
+    const rows = all.filter((h) => h.elo_before !== h.elo_after);
     const outcomes = await inChunks<{ match_id: string; user_id: string; wins: number; losses: number }>(
       [...new Set(rows.map((h) => h.match_id))],
+      MATCHES_PER_QUERY,
       (ids) => db.from("player_match_records").select("match_id, user_id, wins, losses").in("match_id", ids),
     );
     return { rows, outcomes };

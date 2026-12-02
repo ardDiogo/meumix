@@ -12,6 +12,7 @@ import {
 } from "@/lib/bolao";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { profileAvatars } from "./avatars";
+import { allPages, inChunks } from "./db-batch";
 
 /**
  * Bolão do mix. Os palpites só são lidos pelo servidor (RLS sem acesso público):
@@ -80,6 +81,30 @@ async function names(admin: Admin, ids: string[]) {
   return new Map((data ?? []).map((p) => [p.id as string, p.display_name as string]));
 }
 
+/** Linhas de um mix finalizado que bastam para conferir os palpites. */
+interface OutcomeRecord {
+  match_id?: string;
+  user_id: string | null;
+  team: string;
+  is_mvp: boolean;
+  is_lanterna?: boolean | null;
+}
+
+function outcomeFromRows(
+  maps: { score_a: number | null; score_b: number | null }[] | null,
+  rows: OutcomeRecord[],
+  captains: string[],
+): MixOutcome {
+  const team = new Map(rows.filter((r) => r.user_id).map((r) => [r.user_id as string, r.team as "A" | "B"]));
+  return outcomeOf({
+    maps: (maps ?? []).map((m) => ({ scoreA: m.score_a ?? null, scoreB: m.score_b ?? null })),
+    teamOf: (id) => team.get(id) ?? null,
+    captains: [captains[0] ?? "", captains[1] ?? ""],
+    mvpId: rows.find((r) => r.is_mvp)?.user_id ?? null,
+    lanternaId: rows.find((r) => r.is_lanterna)?.user_id ?? null,
+  });
+}
+
 /** Resultado oficial de um mix finalizado, para conferir os palpites. */
 async function matchOutcome(admin: Admin, matchId: string, captains: string[]): Promise<MixOutcome | null> {
   const [{ data: match }, { data: records }] = await Promise.all([
@@ -87,19 +112,7 @@ async function matchOutcome(admin: Admin, matchId: string, captains: string[]): 
     admin.from("player_match_records").select("user_id, team, is_mvp, is_lanterna").eq("match_id", matchId),
   ]);
   if (!match) return null;
-  const rows = records ?? [];
-  const team = new Map(rows.filter((r) => r.user_id).map((r) => [r.user_id as string, r.team as "A" | "B"]));
-  const maps = ((match.maps as { score_a: number | null; score_b: number | null }[]) ?? []).map((m) => ({
-    scoreA: m.score_a ?? null,
-    scoreB: m.score_b ?? null,
-  }));
-  return outcomeOf({
-    maps,
-    teamOf: (id) => team.get(id) ?? null,
-    captains: [captains[0] ?? "", captains[1] ?? ""],
-    mvpId: (rows.find((r) => r.is_mvp)?.user_id as string | null) ?? null,
-    lanternaId: (rows.find((r) => r.is_lanterna)?.user_id as string | null) ?? null,
-  });
+  return outcomeFromRows(match.maps as never, (records ?? []) as OutcomeRecord[], captains);
 }
 
 /** Capitães do mix: os do PICK; sem ele (seleção reiniciada), os que aparecem nos palpites. */
@@ -228,39 +241,85 @@ export interface BolaoRankingView {
   previous: BolaoRankingRow[];
 }
 
-/** Ranking dos palpiteiros da liga atual (só mixes finalizados contam). */
+/**
+ * Ranking dos palpiteiros da liga atual (só mixes finalizados contam). Busca tudo de uma
+ * vez (antes conferia mix por mix, uma ida ao banco após a outra: ficava mais lento a
+ * cada mix novo).
+ */
 export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
-  const { data, error } = await admin.from("mix_predictions").select(COLUMNS).limit(10000);
-  if (error) return null;
-  const rows = (data ?? []) as PredictionRow[];
-  if (!rows.length) return { rows: [], mixes: 0, previous: [] };
-
   const scope = await leagueScope();
-  const matchQuery = admin.from("mix_matches").select("id, schedule_id, event_date");
-  const [{ data: matches }, { data: drafts }] = await Promise.all([
-    scope && scope !== "all" ? matchQuery.eq("league_id", scope.id) : matchQuery,
-    admin.from("mix_draft_state").select("schedule_id, event_date, captain_a, captain_b"),
+  const matchQuery = admin.from("mix_matches").select("id, schedule_id, event_date, maps");
+  const { data: matches, error: matchError } = await (scope && scope !== "all"
+    ? matchQuery.eq("league_id", scope.id)
+    : matchQuery);
+  if (matchError) return null;
+  const scheduleIds = [
+    ...new Set((matches ?? []).map((m) => m.schedule_id as string | null).filter((id) => !!id)),
+  ] as string[];
+  if (!scheduleIds.length) return { rows: [], mixes: 0, previous: [] };
+
+  // Palpites e PICKs só das agendas desta liga.
+  // Palpites: um por pessoa por mix, passam de 1000 com o tempo (vêm em páginas).
+  const [predictions, drafts] = await Promise.all([
+    allPages<PredictionRow>((from, to) =>
+      admin
+        .from("mix_predictions")
+        .select(COLUMNS)
+        .in("schedule_id", scheduleIds)
+        .order("event_date")
+        .order("user_id")
+        .order("schedule_id")
+        .range(from, to),
+    ).catch(() => null),
+    allPages<{ schedule_id: string; event_date: string; captain_a: string; captain_b: string }>((from, to) =>
+      admin
+        .from("mix_draft_state")
+        .select("schedule_id, event_date, captain_a, captain_b")
+        .in("schedule_id", scheduleIds)
+        .order("event_date")
+        .order("schedule_id")
+        .range(from, to),
+    ).catch(() => []),
   ]);
+  if (!predictions) return null; // sem a migração 0031: sem bolão
+  if (!predictions.length) return { rows: [], mixes: 0, previous: [] };
   const byOccurrence = new Map<string, PredictionRow[]>();
-  for (const r of rows) {
+  for (const r of predictions) {
     const k = `${r.schedule_id}|${r.event_date}`;
-    byOccurrence.set(k, [...(byOccurrence.get(k) ?? []), r]);
+    const list = byOccurrence.get(k);
+    if (list) list.push(r);
+    else byOccurrence.set(k, [r]);
   }
-  const draftOf = new Map(
-    (drafts ?? []).map((d) => [`${d.schedule_id}|${d.event_date}`, d as { captain_a: string; captain_b: string }]),
+  const draftOf = new Map(drafts.map((d) => [`${d.schedule_id}|${d.event_date}`, d]));
+
+  // Resultado oficial de todos os mixes com palpites, numa busca só.
+  const withBets = (matches ?? []).filter((m) => byOccurrence.has(`${m.schedule_id}|${m.event_date}`));
+  const records = await inChunks<OutcomeRecord>(
+    withBets.map((m) => m.id as string),
+    50,
+    (ids) =>
+      admin.from("player_match_records").select("match_id, user_id, team, is_mvp, is_lanterna").in("match_id", ids),
   );
+  const recordsOf = new Map<string, OutcomeRecord[]>();
+  for (const r of records) {
+    const list = recordsOf.get(r.match_id!);
+    if (list) list.push(r);
+    else recordsOf.set(r.match_id!, [r]);
+  }
 
   const scored: { userId: string; score: PredictionScore; matchId: string }[] = [];
   let mixes = 0;
   let lastMatch: { id: string; date: string } | null = null;
-  for (const m of matches ?? []) {
+  for (const m of withBets) {
     const k = `${m.schedule_id}|${m.event_date}`;
-    const preds = byOccurrence.get(k);
-    if (!preds) continue;
-    const outcome = await matchOutcome(admin, m.id as string, captainsOf(draftOf.get(k) ?? null, preds));
-    if (!outcome) continue;
+    const preds = byOccurrence.get(k)!;
+    const outcome = outcomeFromRows(
+      m.maps as never,
+      recordsOf.get(m.id as string) ?? [],
+      captainsOf(draftOf.get(k) ?? null, preds),
+    );
     mixes++;
     const date = m.event_date as string;
     if (!lastMatch || date > lastMatch.date) lastMatch = { id: m.id as string, date };

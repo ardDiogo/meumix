@@ -70,15 +70,14 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
   const zeros = byRate ? [] : rows.filter((r) => r.points === 0);
   const perBet = (r: (typeof rows)[number]) => (r.bets ? r.points / r.bets : 0);
 
-  const badges = rows.length ? await playerBadges(rows.map((r) => r.userId)).catch(() => []) : [];
-  const bolaoBadges = (userId: string) => badges.filter((b) => b.userId === userId && b.rule?.startsWith("bolao_"));
-
-  // Status do bolão do próximo mix.
+  // Insígnias, bolão do próximo mix e último mix conferido: buscados juntos (antes, um depois do outro).
   const nm = next?.status === "ok" ? next.mix : null;
   const teamsSet = nm?.draft?.status === "completed";
-  const nextBolao =
+  const recent = [...finished].sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt));
+  const [badges, nextBolao, last] = await Promise.all([
+    rows.length ? playerBadges(rows.map((r) => r.userId)).catch(() => []) : [],
     nm && teamsSet && nm.draft
-      ? await loadBolao({
+      ? loadBolao({
           scheduleId: nm.schedule.id,
           date: nm.occurrence.date,
           closesAt: nm.occurrence.eventAt,
@@ -88,11 +87,11 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
           viewerId: session?.id ?? null,
           now,
         }).catch(() => null)
-      : null;
+      : null,
+    lastBolaoResult(recent.map((m) => m.id)).catch(() => null),
+  ]);
+  const bolaoBadges = (userId: string) => badges.filter((b) => b.userId === userId && b.rule?.startsWith("bolao_"));
 
-  // Último mix conferido.
-  const recent = [...finished].sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt));
-  const last = await lastBolaoResult(recent.map((m) => m.id)).catch(() => null);
   const lastMix = last ? recent.find((m) => m.id === last.matchId) : null;
   const nameOf = (id: string | null) => (id ? (last?.names[id] ?? "Jogador") : "—");
   const hitters = (k: "winner" | "score" | "mvp" | "lanterna") =>
