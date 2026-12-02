@@ -140,6 +140,25 @@ begin
   raise notice 'ok  P-07 clips: da liga; sem mix só o dono e o admin';
 end $$;
 
+-- Médias (0066, player_averages): security invoker, então segue as mesmas regras de leitura.
+do $$
+declare
+  m1 uuid := (select v from fx where k = 'm1'); m2 uuid := (select v from fx where k = 'm2');
+  outro uuid := gen_random_uuid(); n int;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', m1, 'role', 'authenticated')::text, true);
+  set local role authenticated;
+  select count(*) into n from public.player_averages(array[m1, m2], outro);
+  reset role;
+  if n <> 1 then raise exception 'FALHOU player_averages: membro 1 recebeu % jogadores (esperado só ele, da liga 1)', n; end if;
+  perform set_config('request.jwt.claims', json_build_object('role', 'anon')::text, true);
+  set local role anon;
+  select count(*) into n from public.player_averages(array[m1, m2], outro);
+  reset role;
+  if n <> 0 then raise exception 'FALHOU player_averages: visitante recebeu dados'; end if;
+  raise notice 'ok  0066 player_averages: só dados que quem chama pode ler';
+end $$;
+
 -- Papel admin protegido: o jogador não se promove.
 do $$
 begin

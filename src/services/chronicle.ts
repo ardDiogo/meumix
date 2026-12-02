@@ -15,6 +15,7 @@ import { textJson, visionConfigured } from "./ai-vision";
 import { bolaoForMatch } from "./bolao";
 import { getMatchReport } from "./match-report";
 import { getRanking } from "./queries";
+import { allPages } from "./db-batch";
 
 /**
  * Crônica do mix: o MeuMix calcula os fatos, a IA escreve no tom "sem dó" e a
@@ -44,13 +45,19 @@ async function histories(admin: Admin, matchId: string, ids: string[], leagueId:
   if (!ids.length) return result;
   // Sequências dentro da liga do mix.
   const matchQuery = admin.from("mix_matches").select("id, event_date, finalized_at, maps");
-  const [{ data: matches }, { data: records }] = await Promise.all([
+  const [{ data: matches }, records] = await Promise.all([
     leagueId ? matchQuery.eq("league_id", leagueId) : matchQuery,
-    admin
-      .from("player_match_records")
-      .select("match_id, user_id, team, is_mvp, is_lanterna")
-      .in("user_id", ids)
-      .limit(10000),
+    // Todas as partidas dos jogadores do mix: passam de 1000 linhas com o tempo (o
+    // `.limit(10000)` de antes era cortado em 1000 pelo Supabase, e as sequências erravam).
+    allPages<{ match_id: string; user_id: string; team: string; is_mvp: boolean; is_lanterna: boolean }>((from, to) =>
+      admin
+        .from("player_match_records")
+        .select("match_id, user_id, team, is_mvp, is_lanterna")
+        .in("user_id", ids)
+        .order("match_id")
+        .order("user_id")
+        .range(from, to),
+    ).catch(() => []),
   ]);
   const order = ((matches ?? []) as MatchRow[]).sort(
     (a, b) =>

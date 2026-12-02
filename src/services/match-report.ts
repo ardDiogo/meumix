@@ -2,6 +2,9 @@ import "server-only";
 import type { StatRow } from "@/lib/match-highlights";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { profileAvatars } from "./avatars";
+import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { CacheUnavailable, DATA_TAGS, sharedCache } from "@/lib/shared-cache";
+import { allPages } from "./db-batch";
 
 export interface MatchReport {
   platform: "manual" | "gc" | "faceit";
@@ -99,21 +102,26 @@ type GcPlayerRow = { userId: string | null; rating: number | null; swing: number
 
 const mean = (xs: number[]) => (xs.length ? xs.reduce((a, b) => a + b, 0) / xs.length : null);
 
-/** Média de cada jogador em todas as partidas, menos esta. */
-export async function playerAverages(matchId: string, userIds: string[]): Promise<Record<string, PlayerAverage>> {
-  const supabase = await createSupabaseServerClient();
-  if (!supabase || !userIds.length) return {};
-  const { data } = await supabase
-    .from("player_match_records")
-    .select("user_id, kills, deaths, first_kills, adr, kast")
-    .in("user_id", userIds)
-    .neq("match_id", matchId);
-  // Rating e Swing: dos outros mixes importados da GC (sem a migração 0035, ficam sem).
-  const { data: gcRows } = await supabase.from("match_gc_maps").select("data").neq("match_id", matchId);
+/** Linhas usadas nas médias (do banco ou da função `player_averages`). */
+type AvgRecord = {
+  user_id: string;
+  kills: number | null;
+  deaths: number | null;
+  first_kills: number | null;
+  adr: unknown;
+  kast: unknown;
+};
+type AvgGcMap = { rounds?: unknown[]; scoreA?: number; scoreB?: number; players?: GcPlayerRow[] };
+
+/** A conta das médias (a mesma de sempre), a partir das linhas. */
+export function averagesFromRows(
+  records: AvgRecord[],
+  gcMaps: AvgGcMap[],
+  userIds: string[],
+): Record<string, PlayerAverage> {
   const gcAcc = new Map<string, { rating: number; swing: number; rounds: number }>();
   const wanted = new Set(userIds);
-  for (const g of gcRows ?? []) {
-    const m = g.data as { rounds?: unknown[]; scoreA?: number; scoreB?: number; players?: GcPlayerRow[] };
+  for (const m of gcMaps) {
     const rounds = m.rounds?.length || (m.scoreA ?? 0) + (m.scoreB ?? 0);
     for (const p of m.players ?? []) {
       if (!p.userId || !wanted.has(p.userId) || p.rating == null || !rounds) continue;
@@ -124,8 +132,13 @@ export async function playerAverages(matchId: string, userIds: string[]): Promis
       gcAcc.set(p.userId, a);
     }
   }
-  const byUser = new Map<string, NonNullable<typeof data>>();
-  for (const r of data ?? []) byUser.set(r.user_id as string, [...(byUser.get(r.user_id as string) ?? []), r]);
+  const byUser = new Map<string, AvgRecord[]>();
+  for (const r of records) {
+    if (!wanted.has(r.user_id)) continue;
+    const list = byUser.get(r.user_id);
+    if (list) list.push(r);
+    else byUser.set(r.user_id, [r]);
+  }
   return Object.fromEntries(
     [...byUser].map(([id, rows]) => {
       const kills = rows.reduce((a, r) => a + (r.kills ?? 0), 0);
@@ -146,3 +159,99 @@ export async function playerAverages(matchId: string, userIds: string[]): Promis
     }),
   );
 }
+
+/** Resposta da função `player_averages` (migração 0066) no mesmo formato. */
+export function averagesFromRpc(
+  rows: {
+    user_id: string;
+    mixes: number;
+    kills: number;
+    deaths: number;
+    adr: number | null;
+    fk: number | null;
+    kast: number | null;
+    gc_rating: number | null;
+    gc_swing: number | null;
+    gc_rounds: number | null;
+  }[],
+): Record<string, PlayerAverage> {
+  return Object.fromEntries(
+    rows.map((r) => {
+      const kills = Number(r.kills);
+      const deaths = Number(r.deaths);
+      const gc = r.gc_rounds != null && Number(r.gc_rounds) > 0;
+      return [
+        r.user_id,
+        {
+          mixes: Number(r.mixes),
+          kdr: deaths ? kills / deaths : kills,
+          adr: r.adr == null ? null : Number(r.adr),
+          fk: r.fk == null ? 0 : Number(r.fk),
+          kast: r.kast == null ? null : Number(r.kast),
+          rating: gc ? Number(r.gc_rating) / Number(r.gc_rounds) : null,
+          swing: gc ? Number(r.gc_swing) / Number(r.gc_rounds) : null,
+        },
+      ];
+    }),
+  );
+}
+
+/**
+ * Média de cada jogador em todas as partidas, menos esta. O banco faz a conta (função
+ * `player_averages`): antes o site baixava todos os mapas da GC de todas as ligas a cada
+ * dashboard. Sem a migração 0066, faz a conta aqui, lendo tudo em partes.
+ */
+export async function playerAverages(matchId: string, userIds: string[]): Promise<Record<string, PlayerAverage>> {
+  if (!userIds.length) return {};
+  const ids = [...new Set(userIds)].sort();
+  const cached = await cachedPlayerAverages(matchId, ids.join(","));
+  if (cached) return cached;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return {};
+  return computeAverages(supabase, matchId, ids);
+}
+
+type Db = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
+
+export async function computeAverages(db: Db, matchId: string, ids: string[]) {
+  const rpc = await db.rpc("player_averages", { p_users: ids, p_exclude: matchId });
+  if (!rpc.error) return averagesFromRpc(rpc.data ?? []);
+  // Sem a função: as linhas em partes (o Supabase corta em 1000 sem avisar).
+  const [records, gcRows] = await Promise.all([
+    allPages<AvgRecord>((from, to) =>
+      db
+        .from("player_match_records")
+        .select("user_id, kills, deaths, first_kills, adr, kast")
+        .in("user_id", ids)
+        .neq("match_id", matchId)
+        .order("id")
+        .range(from, to),
+    ).catch(() => [] as AvgRecord[]),
+    // Rating e Swing: dos outros mixes importados da GC (sem a migração 0035, ficam sem).
+    allPages<{ data: AvgGcMap }>((from, to) =>
+      db
+        .from("match_gc_maps")
+        .select("data")
+        .neq("match_id", matchId)
+        .order("match_id")
+        .order("map_order")
+        .range(from, to),
+    ).catch(() => [] as { data: AvgGcMap }[]),
+  ]);
+  return averagesFromRows(
+    records,
+    gcRows.map((g) => g.data),
+    ids,
+  );
+}
+
+/** As médias de um mix finalizado mudam só quando algum mix muda: guardadas por mix. */
+const cachedPlayerAverages = sharedCache(
+  "mix:medias",
+  async (matchId: string, ids: string) => {
+    const db = createSupabaseAdminClient();
+    if (!db) throw new CacheUnavailable("sem a chave do servidor");
+    return computeAverages(db as unknown as Db, matchId, ids.split(","));
+  },
+  { ttl: 600, tags: [DATA_TAGS.history] },
+);

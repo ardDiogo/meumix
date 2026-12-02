@@ -2,6 +2,7 @@ import "server-only";
 import { leagueScope } from "./league";
 import { BADGE_RULES, MANUAL_BADGE_PRIORITY, type BadgeRule } from "@/lib/badge-engine";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { allPages } from "./db-batch";
 
 export type BadgeKind = "permanent" | "dynamic";
 
@@ -89,13 +90,51 @@ async function inLeague() {
     !scope || scope === "all" || row.league_id == null || row.league_id === scope.id;
 }
 
+/**
+ * O mesmo filtro de liga, aplicado no banco (para não trazer as linhas de outras ligas).
+ * Devolve o texto do `or` do PostgREST, ou null sem filtro.
+ */
+async function leagueOr() {
+  const scope = await leagueScope();
+  return scope && scope !== "all" ? `league_id.is.null,league_id.eq.${scope.id}` : null;
+}
+
+type Rows = Record<string, unknown>[];
+/**
+ * Lê todas as páginas (o Supabase corta em 1000 linhas sem avisar). Com o filtro de liga
+ * no banco; se a coluna ainda não existir (migração antiga), tenta sem ele (o filtro do
+ * JavaScript continua valendo).
+ */
+async function readAll(
+  build: (
+    withLeague: string | null,
+  ) => (from: number, to: number) => PromiseLike<{ data: Rows | null; error: unknown }>,
+) {
+  const or = await leagueOr();
+  try {
+    return await allPages(build(or));
+  } catch {
+    if (!or) return null;
+    try {
+      return await allPages(build(null));
+    } catch {
+      return null;
+    }
+  }
+}
+
 /** Todas as insígnias, com quantos jogadores têm agora e quantas conquistas já houve (na liga atual). */
 export async function listBadges(): Promise<Badge[] | null> {
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
-  const [{ data, error }, { data: links }] = await Promise.all([
+  const [{ data, error }, links] = await Promise.all([
     supabase.from("badges").select("*").order("created_at"),
-    supabase.from("player_badges").select("*"),
+    // Só as colunas da contagem, em páginas.
+    readAll((or) => (from, to) => {
+      let q = supabase.from("player_badges").select("id, badge_id, deactivated_at, league_id");
+      if (or) q = q.or(or);
+      return q.order("id").range(from, to);
+    }),
   ]);
   if (error) return null;
   const active = new Map<string, number>();
@@ -130,10 +169,15 @@ export async function listBadges(): Promise<Badge[] | null> {
 export async function playerBadges(userIds?: string[], opts: { history?: boolean } = {}): Promise<PlayerBadge[]> {
   const supabase = await createSupabaseServerClient();
   if (!supabase || (userIds && !userIds.length)) return [];
-  let query = supabase.from("player_badges").select("*, badges(*)").order("created_at", { ascending: false });
-  if (userIds) query = query.in("user_id", userIds);
-  const { data, error } = await query;
-  if (error) return [];
+  // Em páginas e, sem o histórico, só as ativas (antes vinham todas e o resto era descartado aqui).
+  const data = await readAll((or) => (from, to) => {
+    let q = supabase.from("player_badges").select("*, badges(*)");
+    if (userIds) q = q.in("user_id", userIds);
+    if (!opts.history) q = q.is("deactivated_at", null);
+    if (or) q = q.or(or);
+    return q.order("created_at", { ascending: false }).order("id").range(from, to);
+  });
+  if (!data) return [];
   const visible = await inLeague();
   return (data ?? [])
     .filter(visible)
@@ -176,8 +220,12 @@ export async function playerBadges(userIds?: string[], opts: { history?: boolean
 export async function badgeProgress(userIds: string[]): Promise<BadgeProgressView[]> {
   const supabase = await createSupabaseServerClient();
   if (!supabase || !userIds.length) return [];
-  const { data, error } = await supabase.from("badge_progress").select("*").in("user_id", userIds);
-  if (error) return [];
+  const data = await readAll((or) => (from, to) => {
+    let q = supabase.from("badge_progress").select("*").in("user_id", userIds);
+    if (or) q = q.or(or);
+    return q.order("user_id").order("badge_id").order("league_id").range(from, to);
+  });
+  if (!data) return [];
   const visible = await inLeague();
   // Na aba Geral (várias ligas), fica o progresso mais adiantado de cada insígnia.
   const best = new Map<string, Record<string, unknown>>();

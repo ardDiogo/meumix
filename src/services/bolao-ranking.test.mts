@@ -120,7 +120,8 @@ function from(table: string) {
       let rows = TABLES[table] ?? [];
       for (const [op, c, v] of filters)
         rows = rows.filter((r) => (op === "eq" ? r[c] === v : (v as unknown[]).includes(r[c])));
-      if (range) rows = rows.slice(range[0], range[1] + 1);
+      // Como o Supabase: no máximo 1000 linhas por consulta.
+      rows = range ? rows.slice(range[0], Math.min(range[1], range[0] + 999) + 1) : rows.slice(0, 1000);
       res({ data: q.single ? (rows[0] ?? null) : rows, error: null });
     },
   };
@@ -162,4 +163,62 @@ test("o resultado de todos os mixes vem numa busca só (não uma por mix)", asyn
   await getBolaoRanking();
   assert.equal(queries.filter((t) => t === "player_match_records").length, 1);
   assert.equal(queries.filter((t) => t === "mix_matches").length, 1);
+});
+
+test("volume: 40 mixes e 1.200 palpites (passa do limite de 1000 por consulta) dão o mesmo ranking", async () => {
+  // Liga L3: 40 mixes, 10 jogadores por mix, 30 palpites por mix.
+  const people = Array.from({ length: 40 }, (_, i) => `v${i}`);
+  for (let i = 0; i < 40; i++) {
+    const id = `x${String(i).padStart(2, "0")}`;
+    const date = `2026-0${1 + (i % 9)}-${String(1 + (i % 27)).padStart(2, "0")}T${i}`;
+    const a = people[i % 40]!;
+    const b = people[(i + 5) % 40]!;
+    TABLES.mix_matches!.push({
+      id,
+      league_id: "L3",
+      schedule_id: "s3",
+      event_date: date,
+      maps: i % 3 ? [map(13, 4), map(13, 8)] : [map(4, 13), map(13, 2), map(9, 13)],
+    });
+    TABLES.mix_draft_state!.push({ schedule_id: "s3", event_date: date, captain_a: a, captain_b: b });
+    for (let k = 0; k < 10; k++)
+      TABLES.player_match_records!.push({
+        match_id: id,
+        user_id: people[(i + k) % 40],
+        team: k < 5 ? "A" : "B",
+        is_mvp: k === i % 10,
+        is_lanterna: k === (i + 3) % 10,
+      });
+    for (let q = 0; q < 30; q++)
+      TABLES.mix_predictions!.push({
+        schedule_id: "s3",
+        event_date: date,
+        user_id: people[(i * 7 + q) % 40],
+        winner_captain: q % 3 === 0 ? b : a,
+        maps_won: 2,
+        maps_lost: q % 2,
+        mvp_id: people[(i + q) % 40],
+        lanterna_id: people[(i + q + 1) % 40],
+        updated_at: "x",
+      });
+  }
+  for (const p of people) TABLES.profiles!.push({ id: p, display_name: p });
+  // Sem duplicatas de palpite (chave: agenda, data, pessoa).
+  const seen = new Set<string>();
+  TABLES.mix_predictions = TABLES.mix_predictions!.filter((r) => {
+    const k = `${r.schedule_id}|${r.event_date}|${r.user_id}`;
+    return seen.has(k) ? false : (seen.add(k), true);
+  });
+  assert.ok(TABLES.mix_predictions.filter((r) => r.schedule_id === "s3").length > 1000);
+
+  scope = { id: "L3", slug: "c", name: "C", weekday: null };
+  const view = await getBolaoRanking();
+  assert.equal(view.mixes, 40);
+  const per = new Map<string, number>();
+  for (let i = 0; i < 40; i++) {
+    const r = await bolaoForMatch(`x${String(i).padStart(2, "0")}`, { withProfiles: false });
+    for (const e of r.entries) per.set(e.userId, (per.get(e.userId) ?? 0) + (e.score?.points ?? 0));
+  }
+  assert.equal(view.rows.length, per.size, "todos os palpiteiros");
+  for (const row of view.rows) assert.equal(row.points, per.get(row.userId), `pontos de ${row.userId}`);
 });

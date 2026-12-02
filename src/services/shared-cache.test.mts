@@ -112,10 +112,13 @@ function fakeDb(who: string) {
   return {
     from(table: string) {
       const filters: [string, string, unknown][] = [];
+      let range: [number, number] | null = null;
       const q: any = {
         select: () => q,
         order: () => q,
         limit: () => q,
+        range: (a: number, b: number) => ((range = [a, b]), q),
+        range: (a: number, b: number) => ((range = [a, b]), q),
         eq: (c: string, v: unknown) => (filters.push(["eq", c, v]), q),
         in: (c: string, v: unknown[]) => (filters.push(["in", c, v]), q),
         maybeSingle: () => q,
@@ -129,6 +132,7 @@ function fakeDb(who: string) {
           let rows = TABLES[table] ?? [];
           for (const [op, c, v] of filters)
             rows = rows.filter((r) => (op === "eq" ? r[c] === v : (v as unknown[]).includes(r[c])));
+          if (range) rows = rows.slice(range[0], range[1] + 1);
           res({ data: rows, error: null });
         },
       };

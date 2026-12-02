@@ -1,6 +1,7 @@
 "use server";
 
 import { canManageLeagueOf } from "@/services/league";
+import { allPages, inChunks } from "@/services/db-batch";
 import { gcExtrasLookup } from "@/lib/gc-analysis";
 import type { GcMapStored } from "@/lib/gc-api";
 import { recomputeBadgesSafely } from "@/services/badge-sync";
@@ -401,13 +402,16 @@ export async function recalcPtsFromGc(): Promise<RoleChangeResult> {
   if (!session?.isSuperAdmin) return { ok: false, message: "Apenas o super admin pode recalcular." };
   const admin = createSupabaseAdminClient();
   if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
-  const { data: gc, error } = await admin
-    .from("match_gc_maps")
-    .select("match_id, map_order, map_id, data")
-    .order("match_id")
-    .order("map_order")
-    .limit(5000);
-  if (error) return { ok: false, message: "Não foi possível ler os dados da GC." };
+  // Em páginas: o `.limit(5000)` de antes era cortado em 1000 linhas pelo Supabase.
+  const gc = await allPages<{ match_id: string; map_order: number; map_id: string; data: unknown }>((from, to) =>
+    admin
+      .from("match_gc_maps")
+      .select("match_id, map_order, map_id, data")
+      .order("match_id")
+      .order("map_order")
+      .range(from, to),
+  ).catch(() => null);
+  if (!gc) return { ok: false, message: "Não foi possível ler os dados da GC." };
   const byMatch = new Map<string, GcMapStored[]>();
   for (const r of gc ?? []) {
     const m = { ...(r.data as GcMapStored), mapId: r.map_id as string };
@@ -415,11 +419,12 @@ export async function recalcPtsFromGc(): Promise<RoleChangeResult> {
     byMatch.set(r.match_id as string, [...(byMatch.get(r.match_id as string) ?? []), m]);
   }
   if (!byMatch.size) return { ok: true, message: "Nenhum mix com dados da GC para recalcular." };
-  const { data: records } = await admin
-    .from("player_match_records")
-    .select("id, match_id, user_id, player_name")
-    .in("match_id", [...byMatch.keys()]);
-  const rows = (records ?? []).flatMap((r) => {
+  const records = await inChunks<{ id: string; match_id: string; user_id: string | null; player_name: string }>(
+    [...byMatch.keys()],
+    50,
+    (ids) => admin.from("player_match_records").select("id, match_id, user_id, player_name").in("match_id", ids),
+  ).catch(() => []);
+  const rows = records.flatMap((r) => {
     const e = gcExtrasLookup(byMatch.get(r.match_id as string) ?? [])(
       (r.user_id as string | null) ?? null,
       r.player_name as string,

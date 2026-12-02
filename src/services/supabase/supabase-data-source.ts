@@ -19,6 +19,7 @@ import type {
 import { getSession } from "../auth";
 import { profileAvatars } from "../avatars";
 import { cachedLeagueEloHistory, cachedLeagueMatches, cachedLeagueMembers, cachedProfiles } from "../cached-reads";
+import { allPages, inChunks } from "../db-batch";
 import { leagueScope } from "../league";
 import type { League } from "@/lib/league";
 
@@ -163,38 +164,56 @@ function mixesFromRows(matches: MatchRow[], records: RecordRow[], names: Map<str
 
 async function loadMixesRaw(filter: { id?: string; playerId?: string }, leagueId: string | null) {
   const supabase = await client();
+  // Tudo em partes: o Supabase corta em 1000 linhas sem avisar, e filtros `in` com
+  // centenas de ids passam do tamanho de endereço.
   let matchIds: string[] | null = null;
   if (filter.playerId) {
-    const { data } = await supabase.from("player_match_records").select("match_id").eq("user_id", filter.playerId);
-    matchIds = (data ?? []).map((r) => r.match_id as string);
+    const mine = await allPages<{ match_id: string }>((from, to) =>
+      supabase
+        .from("player_match_records")
+        .select("match_id")
+        .eq("user_id", filter.playerId!)
+        .order("match_id")
+        .range(from, to),
+    );
+    matchIds = [...new Set(mine.map((r) => r.match_id))];
     if (!matchIds.length) return [];
   }
-  let query = supabase.from("mix_matches").select("*").order("event_date", { ascending: false });
-  if (filter.id) query = query.eq("id", filter.id);
-  // Só os mixes da liga atual (o mix aberto pelo endereço aparece em qualquer liga).
-  else if (leagueId) query = query.eq("league_id", leagueId);
-  if (matchIds) query = query.in("id", matchIds);
-  const { data: matches, error } = await query;
-  if (error) throw new Error(`Falha ao carregar partidas: ${error.message}`);
-  if (!matches?.length) return [];
+  const base = () => {
+    let q = supabase.from("mix_matches").select("*");
+    if (filter.id) q = q.eq("id", filter.id);
+    // Só os mixes da liga atual (o mix aberto pelo endereço aparece em qualquer liga).
+    else if (leagueId) q = q.eq("league_id", leagueId);
+    return q;
+  };
+  let matches: MatchRow[];
+  try {
+    matches = matchIds
+      ? await inChunks<MatchRow>(matchIds, 100, (ids) => base().in("id", ids))
+      : await allPages<MatchRow>((from, to) =>
+          base().order("event_date", { ascending: false }).order("id").range(from, to),
+        );
+  } catch (error) {
+    throw new Error(`Falha ao carregar partidas: ${error instanceof Error ? error.message : error}`);
+  }
+  if (!matches.length) return [];
+  matches.sort((a, b) => (a.event_date < b.event_date ? 1 : a.event_date > b.event_date ? -1 : 0));
 
-  const [{ data: records }, names] = await Promise.all([
-    supabase
-      .from("player_match_records")
-      .select("match_id, user_id, player_name, team, kills, deaths, assists, first_kills, adr, kast, is_mvp, is_lanterna")
-      .in(
-        "match_id",
-        matches.map((m) => m.id),
-      ),
+  const [records, names] = await Promise.all([
+    inChunks<RecordRow>(
+      matches.map((m) => m.id),
+      50,
+      (ids) =>
+        supabase
+          .from("player_match_records")
+          .select(
+            "match_id, user_id, player_name, team, kills, deaths, assists, first_kills, adr, kast, is_mvp, is_lanterna",
+          )
+          .in("match_id", ids),
+    ),
     profileNames(),
   ]);
-  return (matches as MatchRow[]).map((m) =>
-    toMix(
-      m,
-      ((records ?? []) as RecordRow[]).filter((r) => r.match_id === m.id),
-      names,
-    ),
-  );
+  return mixesFromRows(matches, records, names, null);
 }
 
 /** Histórico de ELO numa liga (recalculado pelo banco a cada mix). */
@@ -224,20 +243,22 @@ async function leagueEloHistoryRaw(leagueId: string, playerId?: string): Promise
       );
   }
   const supabase = await client();
-  let query = supabase
-    .from("league_elo_history")
-    .select("user_id, match_id, event_date, elo_before, elo_after, record_id")
-    .eq("league_id", leagueId)
-    .order("event_date", { ascending: true });
-  if (playerId) query = query.eq("user_id", playerId);
-  const { data } = await query;
-  const rows = (data ?? []).filter((h) => h.elo_before !== h.elo_after);
+  // Em páginas (uma linha por jogador e mix: passa de 1000), com uma consulta nova por página.
+  const data = await allPages<Record<string, unknown>>((from, to) => {
+    let query = supabase
+      .from("league_elo_history")
+      .select("user_id, match_id, event_date, elo_before, elo_after, record_id")
+      .eq("league_id", leagueId);
+    if (playerId) query = query.eq("user_id", playerId);
+    return query.order("event_date", { ascending: true }).order("user_id").range(from, to);
+  }).catch(() => []);
+  const rows = data.filter((h) => h.elo_before !== h.elo_after);
   const ids = [...new Set(rows.map((h) => h.match_id as string))];
-  const { data: records } = ids.length
-    ? await supabase.from("player_match_records").select("match_id, user_id, wins, losses").in("match_id", ids)
-    : { data: [] };
+  const records = await inChunks<Record<string, unknown>>(ids, 50, (chunk) =>
+    supabase.from("player_match_records").select("match_id, user_id, wins, losses").in("match_id", chunk),
+  ).catch(() => []);
   const result = new Map(
-    (records ?? []).map((r) => [
+    records.map((r) => [
       `${r.match_id}:${r.user_id}`,
       (r.wins as number) > (r.losses as number) ? "win" : (r.wins as number) < (r.losses as number) ? "loss" : "draw",
     ]),
@@ -356,6 +377,14 @@ export const supabaseDataSource: DataSource = {
 
   async getMix(id) {
     if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+    // Mix da liga atual: já está no cache da liga (sem ir ao banco de novo). De outra
+    // liga (link da aba Geral), lê direto com o cliente do usuário, como antes.
+    const scope = await leagueScope();
+    if (scope && scope !== "all") {
+      const [cached, names] = await Promise.all([cachedLeagueMatches(scope.id), profileNames()]);
+      const match = cached?.matches.find((m) => m.id === id);
+      if (cached && match) return mixesFromRows([match], cached.records, names, null)[0] ?? null;
+    }
     return (await loadMixes({ id }))[0] ?? null;
   },
 

@@ -268,9 +268,10 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
         .from("mix_predictions")
         .select(COLUMNS)
         .in("schedule_id", scheduleIds)
+        // Na ordem da chave da tabela: o índice já devolve assim (sem ordenar a cada página).
+        .order("schedule_id")
         .order("event_date")
         .order("user_id")
-        .order("schedule_id")
         .range(from, to),
     ).catch(() => null),
     allPages<{ schedule_id: string; event_date: string; captain_a: string; captain_b: string }>((from, to) =>
@@ -278,8 +279,8 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
         .from("mix_draft_state")
         .select("schedule_id, event_date, captain_a, captain_b")
         .in("schedule_id", scheduleIds)
-        .order("event_date")
         .order("schedule_id")
+        .order("event_date")
         .range(from, to),
     ).catch(() => []),
   ]);

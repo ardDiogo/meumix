@@ -32,6 +32,8 @@ jobs:
         run: npm run test:cache-dados
       - name: Ranking do bolão em lote
         run: npm run test:bolao-ranking
+      - name: Leitura em partes (limite de 1000 linhas)
+        run: npm run test:lotes
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix
@@ -40,5 +42,7 @@ jobs:
         run: npm run test:p07
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
+      - name: Consultas com volume de ~3 anos (função das médias = conta em JavaScript)
+        run: npm run test:banco-desempenho
       - name: Isolamento das ligas e rollback da 0065
         run: npm run test:ligas-banco

@@ -1,5 +1,6 @@
 import "server-only";
 import { cachedLeagues, cachedMemberLeagueIds } from "./cached-reads";
+import { allPages } from "./db-batch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -375,19 +376,31 @@ export async function communityOverview(): Promise<{ leagues: CommunityLeague[];
   const admin = createSupabaseAdminClient();
   const leagues = await listLeagues();
   if (!admin || !leagues) return null;
-  const [members, profiles, matches, schedules, config] = await Promise.all([
-    // "*": com ou sem a coluna starter (migração 0054).
-    admin.from("league_members").select("*").limit(20000),
+  const [members, profiles, mixCounts, schedules, config] = await Promise.all([
+    // "*": com ou sem a coluna starter (migração 0054). Em páginas (limite de 1000 linhas).
+    allPages<Record<string, unknown>>((from, to) =>
+      admin.from("league_members").select("*").order("league_id").order("user_id").range(from, to),
+    ).catch(() => null),
     admin.from("profiles").select("id, display_name").order("display_name"),
-    admin.from("mix_matches").select("league_id").limit(20000),
+    // Só a contagem de mixes de cada liga (antes vinham todas as partidas para contar aqui).
+    Promise.all(
+      leagues.map(async (l) => {
+        const { count } = await admin
+          .from("mix_matches")
+          .select("id", { count: "exact", head: true })
+          .eq("league_id", l.id);
+        return [l.id, count ?? 0] as const;
+      }),
+    ),
     admin.from("mix_schedules").select("community_id, active"),
     admin.from("communities").select("*"),
   ]);
-  if (members.error) return null;
+  if (!members) return null;
+  const mixesOf = new Map(mixCounts);
   const delay = new Map(
     (config.data ?? []).map((c) => [c.id as string, Number(c.non_starter_delay_minutes ?? 0) || 0]),
   );
-  const active = (members.data ?? []).filter((m) => m.active !== false);
+  const active = members.filter((m) => m.active !== false);
   const avatars = await profileAvatars((profiles.data ?? []).map((p) => p.id as string));
   const count = <T>(rows: T[] | null | undefined, test: (r: T) => boolean) => (rows ?? []).filter(test).length;
   return {
@@ -395,7 +408,7 @@ export async function communityOverview(): Promise<{ leagues: CommunityLeague[];
       ...l,
       members: count(active, (m) => m.league_id === l.id),
       admins: count(active, (m) => m.league_id === l.id && m.role === "admin"),
-      mixes: count(matches.data, (m) => m.league_id === l.id),
+      mixes: mixesOf.get(l.id) ?? 0,
       schedules: count(schedules.data, (s) => s.community_id === l.id && s.active !== false),
       starters: count(active, (m) => m.league_id === l.id && m.starter === true),
       starterDelayMinutes: delay.get(l.id) ?? 0,

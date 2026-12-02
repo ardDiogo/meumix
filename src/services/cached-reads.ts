@@ -1,6 +1,7 @@
 import "server-only";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CacheUnavailable, DATA_TAGS, sharedCache } from "@/lib/shared-cache";
+import { summarizeGc } from "@/lib/gc-summary";
 import { allPages, inChunks } from "./db-batch";
 
 /**
@@ -197,4 +198,36 @@ export const cachedLevels = sharedCache(
     return (data ?? []) as { level: number; elo_min: number; elo_max: number; color: string }[];
   },
   { ttl: 600, tags: [DATA_TAGS.levels] },
+);
+
+/**
+ * Dados da GC somados de uma liga (desde `since`, "AAAA-MM-DD", ou "" para todos). O
+ * JSON de cada mapa é grande: fica guardada só a soma (pequena), reaproveitada pela
+ * página de Estatísticas e pelos perfis (antes, cada abertura de perfil lia a liga inteira).
+ */
+export const cachedLeagueGcStats = sharedCache(
+  "liga:gc-soma",
+  async (leagueId: string, since: string) => {
+    const db = admin();
+    let ids = db.from("mix_matches").select("id").eq("league_id", leagueId);
+    if (since) ids = ids.gte("event_date", since);
+    const { data: matches, error } = await ids;
+    if (error) throw new Error(error.message);
+    // Até 5 mapas por mix: lotes de 50 mixes ficam abaixo do limite de 1000 linhas.
+    const rows = await inChunks<{ match_id: string; map_order: number; map_id: string; data: unknown }>(
+      (matches ?? []).map((m) => m.id as string),
+      MATCHES_PER_QUERY,
+      (chunk) =>
+        db
+          .from("match_gc_maps")
+          .select("match_id, map_order, map_id, data")
+          .in("match_id", chunk)
+          .order("match_id")
+          .order("map_order"),
+    );
+    // Na ordem dos mixes e dos mapas (a mesma da leitura antiga, numa consulta só).
+    rows.sort((a, b) => (a.match_id < b.match_id ? -1 : a.match_id > b.match_id ? 1 : a.map_order - b.map_order));
+    return summarizeGc(rows);
+  },
+  { ttl: 300, tags: [DATA_TAGS.history] },
 );

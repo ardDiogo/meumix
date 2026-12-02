@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedProfiles } from "./cached-reads";
 import { cache } from "react";
 import { viewerDiscipline } from "@/services/strikes";
 import { queueOrder } from "@/lib/strikes";
@@ -226,11 +227,28 @@ export async function listSchedules(leagueIds?: string[]): Promise<Schedule[] | 
   return (data as ScheduleRow[]).map(toSchedule);
 }
 
+/**
+ * Nomes para a lista do mix (atualizada a cada aviso em dia de mix): do cache de perfis;
+ * só quem não está nele (ex.: conta criada há segundos) é buscado no banco.
+ */
 async function displayNames(ids: string[]) {
+  const out = new Map<string, string>();
+  if (!ids.length) return out;
+  const cached = await cachedProfiles();
+  if (cached) {
+    const byId = new Map(cached.map((p) => [p.id, p.display_name]));
+    for (const id of ids) {
+      const name = byId.get(id);
+      if (name) out.set(id, name);
+    }
+  }
+  const missing = ids.filter((id) => !out.has(id));
+  if (!missing.length) return out;
   const supabase = await readClient();
-  if (!supabase || !ids.length) return new Map<string, string>();
-  const { data } = await supabase.from("profiles").select("id, display_name").in("id", ids);
-  return new Map((data ?? []).map((p) => [p.id as string, p.display_name as string]));
+  if (!supabase) return out;
+  const { data } = await supabase.from("profiles").select("id, display_name").in("id", missing);
+  for (const p of data ?? []) out.set(p.id as string, p.display_name as string);
+  return out;
 }
 
 export async function listRegistrations(
@@ -388,10 +406,10 @@ export async function getNextMix(
   opts: { leagueIds?: string[] } = {},
 ): Promise<NextMixResult> {
   if (!isAuthConfigured()) return { status: "not_configured" };
-  const schedules = await listSchedules(opts.leagueIds);
+  // Juntas (antes, uma esperava a outra).
+  const [schedules, cancelled] = await Promise.all([listSchedules(opts.leagueIds), cancelledOccurrences()]);
   if (!schedules) return { status: "not_configured" };
 
-  const cancelled = await cancelledOccurrences();
   const upcoming = schedules
     .map((schedule) => ({
       schedule,
@@ -717,9 +735,8 @@ export interface UpcomingOccurrence {
 /** Próxima data de cada agenda ativa (sem as deletadas), da mais próxima para a mais distante. */
 export async function listUpcomingOccurrences(now = new Date()): Promise<UpcomingOccurrence[]> {
   if (!isAuthConfigured()) return [];
-  const schedules = await listSchedules();
+  const [schedules, cancelled] = await Promise.all([listSchedules(), cancelledOccurrences()]);
   if (!schedules?.length) return [];
-  const cancelled = await cancelledOccurrences();
   const list = schedules
     .map((schedule) => ({
       schedule,

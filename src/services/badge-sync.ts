@@ -61,7 +61,8 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
   if (!badges.length) return { ok: true, inseridas: 0, atualizadas: 0, removidas: 0, badges: 0 };
 
   const [matches, records, profiles, maps, allRows, predictions, drafts, gcRows] = await Promise.all([
-    admin.from("mix_matches").select("*"),
+    // Tudo em páginas: o Supabase corta em 1000 linhas sem avisar.
+    allPages((from, to) => admin.from("mix_matches").select("*").order("id").range(from, to)),
     // O Supabase devolve no máximo 1000 linhas por consulta: lê em páginas.
     allPages((from, to) =>
       admin
@@ -73,7 +74,7 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
         .order("user_id")
         .range(from, to),
     ),
-    admin.from("profiles").select("id, elo"),
+    allPages((from, to) => admin.from("profiles").select("id, elo").order("id").range(from, to)),
     admin.from("maps").select("id, name"),
     // Todas as linhas (com convidados), para os destaques serem os mesmos da página do mix.
     allPages((from, to) =>
@@ -88,10 +89,32 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
         .range(from, to),
     ),
     // Bolão (sem a migração 0031, só fica sem as insígnias do bolão).
-    admin.from("mix_predictions").select("*").limit(20000),
-    admin.from("mix_draft_state").select("schedule_id, event_date, captain_a, captain_b"),
+    allPages((from, to) =>
+      admin
+        .from("mix_predictions")
+        .select("*")
+        .order("schedule_id")
+        .order("event_date")
+        .order("user_id")
+        .range(from, to),
+    ),
+    allPages((from, to) =>
+      admin
+        .from("mix_draft_state")
+        .select("schedule_id, event_date, captain_a, captain_b")
+        .order("schedule_id")
+        .order("event_date")
+        .range(from, to),
+    ),
     // Dados importados da GC (sem a migração 0035, só fica sem as insígnias da GC).
-    admin.from("match_gc_maps").select("match_id, map_order, map_id, data").order("map_order"),
+    allPages((from, to) =>
+      admin
+        .from("match_gc_maps")
+        .select("match_id, map_order, map_id, data")
+        .order("match_id")
+        .order("map_order")
+        .range(from, to),
+    ),
   ]);
   if (matches.error || records.error || profiles.error) {
     return { ok: false, message: "Não foi possível ler os resultados." };

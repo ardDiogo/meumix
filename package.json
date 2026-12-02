@@ -26,6 +26,8 @@
     "test:ligas-banco": "bash scripts/test-league-isolation.sh",
     "test:cache-dados": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/shared-cache.test.mts",
     "test:bolao-ranking": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/bolao-ranking.test.mts",
+    "test:lotes": "node --conditions=react-server --import tsx --test src/services/db-batch.test.mts",
+    "test:banco-desempenho": "bash scripts/perf-db.sh",
     "test:p07": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/p07-access.test.mts"
   },
   "dependencies": {
