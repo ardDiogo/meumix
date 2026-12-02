@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Atualiza o MeuMix na VPS com a versão nova do GitHub: bash /opt/meumix/deploy/vps/update.sh
 # O site é compilado pelo GitHub (Actions → "Build da VPS"); aqui só baixa e reinicia (~1 min).
-# Para compilar aqui mesmo (lento com 1 GB): MEUMIX_BUILD_LOCAL=1 bash deploy/vps/update.sh
+# Com mais de um processo, reinicia um de cada vez: o Caddy manda os acessos para o outro
+# enquanto isso (sem queda). Para compilar aqui mesmo (lento com 1 GB):
+#   MEUMIX_BUILD_LOCAL=1 bash deploy/vps/update.sh
 set -euo pipefail
 cd /opt/meumix
 git pull --ff-only
@@ -16,6 +18,19 @@ else
   bash deploy/vps/fetch-build.sh
 fi
 echo "VERCEL_GIT_COMMIT_SHA=$(git rev-parse HEAD)" > .env.version
-sudo systemctl restart meumix
-for _ in $(seq 1 30); do curl -fsS -o /dev/null http://127.0.0.1:3000/api/time 2>/dev/null && break; sleep 2; done
-curl -fsS -o /dev/null http://127.0.0.1:3000/api/time && echo "Atualizado: $(git log --oneline -1)"
+
+up() { curl -fsS -o /dev/null "http://127.0.0.1:$1/api/time" 2>/dev/null; }
+wait_up() { for _ in $(seq 1 45); do up "$1" && return 0; sleep 2; done; return 1; }
+
+if [[ -f /etc/systemd/system/meumix.service ]]; then
+  # Instalação antiga (um serviço só).
+  sudo systemctl restart meumix
+  wait_up 3000 || { echo "O site não voltou. Veja: sudo journalctl -u meumix -n 50"; exit 1; }
+else
+  PORTS="$(sed -n 's/^MEUMIX_PORTS=//p' .env.instances 2>/dev/null)"
+  for p in ${PORTS//,/ }; do
+    sudo systemctl restart "meumix@$p"
+    wait_up "$p" || { echo "A porta $p não voltou. Veja: sudo journalctl -u meumix@$p -n 50"; exit 1; }
+  done
+fi
+echo "Atualizado: $(git log --oneline -1)"

@@ -13,3 +13,4 @@ npm-debug.log*
 
 # VPS: versão do site gerada no deploy (deploy/vps)
 .env.version
+.env.instances

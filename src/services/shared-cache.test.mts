@@ -257,3 +257,38 @@ test("MEUMIX_SHARED_CACHE=0: tudo volta ao caminho antigo", async () => {
     delete process.env.MEUMIX_SHARED_CACHE;
   }
 });
+
+test("vários processos: apagar aqui avisa os outros (e só eles), com a senha", async () => {
+  const { peerUrls } = await import(url("lib/shared-cache.ts"));
+  assert.deepEqual(peerUrls({ PORT: "3000", MEUMIX_PORTS: "3000, 3001,abc" }), [
+    "http://127.0.0.1:3001/api/interno/cache",
+  ]);
+  assert.deepEqual(peerUrls({ PORT: "3000" }), [], "um processo só: ninguém para avisar");
+
+  const calls: { url: string; auth: string | null }[] = [];
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = (async (u: string, init: RequestInit) => {
+    calls.push({ url: u, auth: new Headers(init.headers).get("authorization") });
+    return new Response("{}");
+  }) as typeof fetch;
+  Object.assign(process.env, { PORT: "3001", MEUMIX_PORTS: "3000,3001", CRON_SECRET: "s3gredo" });
+  try {
+    invalidateData();
+    assert.deepEqual(calls, [{ url: "http://127.0.0.1:3000/api/interno/cache", auth: "Bearer s3gredo" }]);
+    calls.length = 0;
+    invalidateData({ propagate: false });
+    assert.equal(calls.length, 0, "pedido vindo de outro processo não volta (sem eco)");
+  } finally {
+    globalThis.fetch = realFetch;
+    for (const k of ["PORT", "MEUMIX_PORTS", "CRON_SECRET"]) delete process.env[k];
+  }
+});
+
+test("rota interna só aceita chamada direta da própria máquina", async () => {
+  const { isLoopbackForwardedFor } = await import(url("lib/loopback.ts"));
+  assert.equal(isLoopbackForwardedFor("127.0.0.1"), true);
+  assert.equal(isLoopbackForwardedFor("::ffff:127.0.0.1"), true);
+  assert.equal(isLoopbackForwardedFor("189.1.2.3"), false, "pelo Caddy: IP de quem acessou");
+  assert.equal(isLoopbackForwardedFor("127.0.0.1, 189.1.2.3"), false);
+  assert.equal(isLoopbackForwardedFor(null), false);
+});

@@ -52,8 +52,42 @@ export function sharedCache<A extends string[], R>(
   };
 }
 
-/** Apaga na hora tudo o que está no cache (a próxima leitura vai ao banco). */
-export function invalidateData() {
+/**
+ * Outros processos do site nesta máquina (VPS com mais de um núcleo: um processo por
+ * núcleo, `MEUMIX_PORTS=3000,3001`). Cada processo tem o seu cache; ao apagar o daqui,
+ * avisa os outros para apagarem o deles (rota /api/interno/cache, só da própria máquina).
+ */
+export function peerUrls(env: NodeJS.ProcessEnv = process.env): string[] {
+  const self = env.PORT?.trim();
+  return (env.MEUMIX_PORTS ?? "")
+    .split(",")
+    .map((p) => p.trim())
+    .filter((p) => /^\d+$/.test(p) && p !== self)
+    .map((p) => `http://127.0.0.1:${p}/api/interno/cache`);
+}
+
+function notifyPeers() {
+  const secret = process.env.CRON_SECRET?.trim();
+  if (!secret) return;
+  for (const url of peerUrls()) {
+    fetch(url, {
+      method: "POST",
+      headers: { authorization: `Bearer ${secret}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(3000),
+    })
+      .then((res) => {
+        if (!res.ok) console.warn(`[cache] outro processo respondeu ${res.status} (${url})`);
+      })
+      .catch((error) => console.warn(`[cache] não avisou ${url}: ${error instanceof Error ? error.message : error}`));
+  }
+}
+
+/**
+ * Apaga na hora tudo o que está no cache (a próxima leitura vai ao banco) e avisa os
+ * outros processos. `propagate: false` quando o pedido veio de outro processo.
+ */
+export function invalidateData({ propagate = true }: { propagate?: boolean } = {}) {
   for (const tag of Object.values(DATA_TAGS)) {
     try {
       revalidateTag(tag, { expire: 0 });
@@ -61,6 +95,7 @@ export function invalidateData() {
       // Fora de uma ação ou rota do Next (ex.: testes): não há cache para apagar.
     }
   }
+  if (propagate) notifyPeers();
 }
 
 /**

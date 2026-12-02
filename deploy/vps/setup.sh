@@ -114,31 +114,61 @@ else
   bash deploy/vps/fetch-build.sh
 fi
 
-sudo tee /etc/systemd/system/meumix.service >/dev/null <<UNIT
+# Um processo do site por núcleo (até 2), cada um numa porta; o Caddy divide os acessos e,
+# se um estiver reiniciando, manda para o outro (atualização sem queda). Máquina pequena
+# (1 núcleo ou menos de 3 GB): um só. Forçar: MEUMIX_INSTANCES=1 (ou 2) bash setup.sh
+CORES="$(nproc)"
+MEM_MB="$(awk '/MemTotal/ {print int($2/1024)}' /proc/meminfo)"
+INSTANCES="${MEUMIX_INSTANCES:-$(( CORES >= 2 && MEM_MB >= 3000 ? 2 : 1 ))}"
+PORTS=()
+for i in $(seq 0 $(( INSTANCES - 1 ))); do PORTS+=($(( PORT + i ))); done
+echo "Processos do site: ${#PORTS[@]} (portas ${PORTS[*]})"
+echo "MEUMIX_PORTS=$(IFS=,; echo "${PORTS[*]}")" > "$APP/.env.instances"
+
+sudo tee /etc/systemd/system/meumix@.service >/dev/null <<UNIT
 [Unit]
-Description=MeuMix (Next.js)
+Description=MeuMix (Next.js, porta %i)
 After=network-online.target
 
 [Service]
 User=$USER
 WorkingDirectory=$APP
 Environment=NODE_ENV=production
+Environment=PORT=%i
 EnvironmentFile=-$APP/.env.version
-ExecStart=/usr/bin/npx next start -p $PORT -H 127.0.0.1
+EnvironmentFile=-$APP/.env.instances
+ExecStart=/usr/bin/npx next start -p %i -H 127.0.0.1
 Restart=always
 RestartSec=3
 
 [Install]
 WantedBy=multi-user.target
 UNIT
+# Instalação antiga (um serviço "meumix" só): sai.
+if [[ -f /etc/systemd/system/meumix.service ]]; then
+  sudo systemctl disable --now meumix 2>/dev/null || true
+  sudo rm -f /etc/systemd/system/meumix.service
+fi
 sudo systemctl daemon-reload
-sudo systemctl enable --now meumix
-sudo systemctl restart meumix
+# Portas que não fazem mais parte (ex.: voltou para 1 processo).
+for unit in $(systemctl list-units --all --plain --no-legend 'meumix@*' | awk '{print $1}'); do
+  port="${unit#meumix@}"; port="${port%.service}"
+  [[ " ${PORTS[*]} " == *" $port "* ]] || sudo systemctl disable --now "$unit" || true
+done
+for p in "${PORTS[@]}"; do
+  sudo systemctl enable "meumix@$p" >/dev/null 2>&1
+  sudo systemctl restart "meumix@$p"
+done
 
+UPSTREAMS="$(printf '127.0.0.1:%s ' "${PORTS[@]}")"
 sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
 $HOST {
   encode zstd gzip
-  reverse_proxy 127.0.0.1:$PORT
+  reverse_proxy $UPSTREAMS{
+    lb_policy least_conn
+    lb_try_duration 15s
+    lb_try_interval 250ms
+  }
 }
 CADDY
 sudo systemctl reload caddy
@@ -158,5 +188,5 @@ if curl -fsS -o /dev/null "http://127.0.0.1:$PORT/api/time"; then
   echo "Falta: no Supabase → Authentication → URL Configuration, coloque https://$HOST como Site URL"
   echo "e adicione https://$HOST/** em Redirect URLs. Desligue o aviso no cron-job.org (agora roda aqui)."
 else
-  echo "O site não respondeu. Veja: sudo journalctl -u meumix -n 50"
+  echo "O site não respondeu. Veja: sudo journalctl -u meumix@$PORT -n 50"
 fi
