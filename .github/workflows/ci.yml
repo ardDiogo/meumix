@@ -28,6 +28,8 @@ jobs:
         run: npx tsx --test src/lib/*.test.ts
       - name: Cache por requisição
         run: npm run test:cache
+      - name: Cache entre requisições (liga, invalidação, desligar)
+        run: npm run test:cache-dados
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix

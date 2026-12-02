@@ -3,7 +3,7 @@
 import { canManageLeagueOf } from "@/services/league";
 import { recomputeBadgesSafely } from "@/services/badge-sync";
 import { aliasKey } from "@/lib/alias";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { after } from "next/server";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { pickMvpAndLanterna } from "@/lib/match-rules";

@@ -2,7 +2,7 @@
 
 import { canManageLeagueOf } from "@/services/league";
 import { recomputeBadgesSafely } from "@/services/badge-sync";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";

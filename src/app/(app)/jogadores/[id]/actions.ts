@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { isPlatformAdmin } from "@/lib/auth/permissions";
 import { CSREP_METRICS, parseCsrepInput, sanitizeCsrep } from "@/lib/csrep";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";

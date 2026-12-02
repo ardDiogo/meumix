@@ -1,4 +1,5 @@
 import "server-only";
+import { cachedLeagues, cachedMemberLeagueIds } from "./cached-reads";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
@@ -23,6 +24,11 @@ type Row = { id: string; slug: string; name: string; weekday: number | null; sor
 
 /** Todas as ligas, em ordem. `null` sem as migrações. */
 export const listLeagues = cache(async (): Promise<League[] | null> => {
+  const cached = await cachedLeagues();
+  if (cached) {
+    if (!cached.membersTable || !cached.rows.length) return null;
+    return cached.rows.map((r) => ({ id: r.id, slug: r.slug, name: leagueLabel(r.slug, r.name), weekday: r.weekday }));
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
   const [{ data, error }, members] = await Promise.all([
@@ -41,8 +47,11 @@ export const listLeagues = cache(async (): Promise<League[] | null> => {
 /** Ligas em que a pessoa logada joga (membro ativo). */
 export const myLeagueIds = cache(async (): Promise<Set<string>> => {
   const session = await getSession();
+  if (!session) return new Set();
+  const cached = await cachedMemberLeagueIds(session.id);
+  if (cached) return new Set(cached);
   const supabase = await createSupabaseServerClient();
-  if (!session || !supabase) return new Set();
+  if (!supabase) return new Set();
   const active = await supabase.from("league_members").select("league_id").eq("user_id", session.id).eq("active", true);
   // Sem a migração 0049 (sem a coluna active): todos os vínculos.
   const { data } = active.error

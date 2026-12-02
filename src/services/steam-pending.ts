@@ -1,4 +1,5 @@
 import "server-only";
+import { invalidateData } from "@/lib/shared-cache";
 import { fetchSteamProfile, SteamTemporaryError } from "@/lib/integrations/steam";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -31,5 +32,7 @@ export async function syncPendingSteamAvatars(limit = 3) {
       await admin.from("profiles").update({ steam_synced_at: new Date().toISOString() }).eq("id", p.id);
     }
   }
+  // Foto nova: as listas e rankings mostram já na próxima página.
+  if (done) invalidateData();
   return done;
 }

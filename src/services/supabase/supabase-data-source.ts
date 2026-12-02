@@ -18,6 +18,7 @@ import type {
 } from "@/types/domain";
 import { getSession } from "../auth";
 import { profileAvatars } from "../avatars";
+import { cachedLeagueEloHistory, cachedLeagueMatches, cachedLeagueMembers, cachedProfiles } from "../cached-reads";
 import { leagueScope } from "../league";
 import type { League } from "@/lib/league";
 
@@ -116,8 +117,10 @@ const scopeKey = (scope: Scope): ScopeKey => (scope === null ? "-" : scope === "
 /** Id da liga para filtrar, ou null (sem filtro: "-" e "all"). */
 const scopeLeagueId = (key: ScopeKey) => (key === "-" || key === "all" ? null : key);
 
-/** Nomes de todos os perfis (uma busca por requisição). */
+/** Nomes de todos os perfis (uma busca por requisição; entre requisições, no cache). */
 const profileNames = cache(async () => {
+  const cached = await cachedProfiles();
+  if (cached) return new Map(cached.map((p) => [p.id, p.display_name]));
   const supabase = await client();
   const { data } = await supabase.from("profiles").select("id, display_name");
   return new Map((data ?? []).map((p) => [p.id as string, p.display_name as string]));
@@ -134,9 +137,29 @@ async function loadMixes(filter?: { id?: string; playerId?: string }) {
   return loadMixesCached(key, filter?.id ?? null, filter?.playerId ?? null);
 }
 
-const loadMixesCached = cache((key: ScopeKey, id: string | null, playerId: string | null) =>
-  loadMixesRaw({ id: id ?? undefined, playerId: playerId ?? undefined }, scopeLeagueId(key)),
-);
+const loadMixesCached = cache(async (key: ScopeKey, id: string | null, playerId: string | null) => {
+  // Mixes de uma liga (a do escopo, que a pessoa pode ver): do cache entre requisições.
+  // O mix aberto pelo id e a aba Geral continuam lendo com o cliente do usuário.
+  const leagueId = scopeLeagueId(key);
+  if (leagueId && !id) {
+    const [cached, names] = await Promise.all([cachedLeagueMatches(leagueId), profileNames()]);
+    if (cached) return mixesFromRows(cached.matches, cached.records, names, playerId);
+  }
+  return loadMixesRaw({ id: id ?? undefined, playerId: playerId ?? undefined }, leagueId);
+});
+
+/** Monta os mixes a partir das linhas (com `playerId`: só os mixes em que ele jogou). */
+function mixesFromRows(matches: MatchRow[], records: RecordRow[], names: Map<string, string>, playerId: string | null) {
+  const byMatch = new Map<string, RecordRow[]>();
+  for (const r of records) {
+    const list = byMatch.get(r.match_id);
+    if (list) list.push(r);
+    else byMatch.set(r.match_id, [r]);
+  }
+  return matches
+    .filter((m) => !playerId || (byMatch.get(m.id) ?? []).some((r) => r.user_id === playerId))
+    .map((m) => toMix(m, byMatch.get(m.id) ?? [], names));
+}
 
 async function loadMixesRaw(filter: { id?: string; playerId?: string }, leagueId: string | null) {
   const supabase = await client();
@@ -178,6 +201,28 @@ async function loadMixesRaw(filter: { id?: string; playerId?: string }, leagueId
 const leagueEloHistory = cache(leagueEloHistoryRaw);
 
 async function leagueEloHistoryRaw(leagueId: string, playerId?: string): Promise<EloHistoryEntry[]> {
+  const cached = await cachedLeagueEloHistory(leagueId);
+  if (cached) {
+    const outcome = new Map(
+      cached.outcomes.map((r) => [
+        `${r.match_id}:${r.user_id}`,
+        r.wins > r.losses ? "win" : r.wins < r.losses ? "loss" : "draw",
+      ]),
+    );
+    return cached.rows
+      .filter((h) => !playerId || h.user_id === playerId)
+      .map(
+        (h): EloHistoryEntry => ({
+          playerId: h.user_id,
+          communityId: leagueId,
+          mixId: h.match_id,
+          date: `${h.event_date}T23:00:00Z`,
+          eloBefore: h.elo_before,
+          eloAfter: h.elo_after,
+          result: (outcome.get(`${h.match_id}:${h.user_id}`) as EloHistoryEntry["result"]) ?? "draw",
+        }),
+      );
+  }
   const supabase = await client();
   let query = supabase
     .from("league_elo_history")
@@ -212,9 +257,11 @@ async function leagueEloHistoryRaw(leagueId: string, playerId?: string): Promise
 
 /** ELO dos jogadores no escopo (uma busca por requisição e liga). */
 const elosCached = cache(async (key: ScopeKey): Promise<Map<string, number>> => {
-  const supabase = await client();
   if (key === "all") return new Map();
   const leagueId = scopeLeagueId(key);
+  const cached = leagueId ? await cachedLeagueMembers(leagueId) : null;
+  if (cached) return new Map(cached.filter((m) => m.active !== false).map((m) => [m.user_id, m.elo]));
+  const supabase = await client();
   if (leagueId) {
     // Só os membros ativos (quem saiu da liga some do ranking e da lista dela).
     const { data, error } = await supabase
@@ -256,6 +303,15 @@ export const supabaseDataSource: DataSource = {
   },
 
   listPlayers: cache(async (): Promise<Player[]> => {
+    const cached = await cachedProfiles();
+    if (cached)
+      return cached.map((p) => ({
+        id: p.id,
+        nickname: p.display_name,
+        avatarUrl: p.avatar_url,
+        steamId: p.steam_id,
+        createdAt: p.created_at,
+      }));
     const supabase = await client();
     const [{ data }, steam] = await Promise.all([
       supabase.from("profiles").select("id, display_name, faceit_player_id, created_at"),

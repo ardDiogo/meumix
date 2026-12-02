@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { isPlatformAdmin } from "@/lib/auth/permissions";
 import { fetchSteamProfile, offlineSteamProfile, parseSteamInput } from "@/lib/integrations/steam";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";

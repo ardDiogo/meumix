@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cachedProfiles } from "./cached-reads";
 
 export interface ProfileSteam {
   avatarUrl: string | null;
@@ -14,6 +15,14 @@ export interface ProfileSteam {
 export async function profileAvatars(ids?: string[]): Promise<Map<string, ProfileSteam>> {
   const map = new Map<string, ProfileSteam>();
   if (ids && !ids.length) return map;
+  const cached = await cachedProfiles();
+  if (cached) {
+    const wanted = ids ? new Set(ids) : null;
+    for (const p of cached)
+      if (!wanted || wanted.has(p.id))
+        map.set(p.id, { avatarUrl: p.avatar_url, steamId: p.steam_id, steamUrl: p.steam_url });
+    return map;
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) return map;
   let query = supabase.from("profiles").select("id, avatar_url, steam_id, steam_url");

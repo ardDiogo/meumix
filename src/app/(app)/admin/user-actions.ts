@@ -3,7 +3,7 @@
 import { eloInLeague, getCurrentLeague, listLeagues } from "@/services/league";
 import { recomputeBadgesSafely } from "@/services/badge-sync";
 import { randomInt } from "node:crypto";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { canManageAdmins, isSuperAdminEmail, isPlatformAdmin } from "@/lib/auth/permissions";
 import { validateDisplayName, validatePassword } from "@/lib/auth/validation";
 import { fetchSteamProfile, offlineSteamProfile, parseSteamInput } from "@/lib/integrations/steam";

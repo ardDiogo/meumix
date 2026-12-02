@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import { canManageAdmins, isPlatformAdmin } from "@/lib/auth/permissions";
 import { validateLevels, type LevelDef } from "@/lib/levels";
 import { MAPS_IN_ROTATION } from "@/lib/mix-rules";

@@ -1,4 +1,5 @@
 import "server-only";
+import { invalidateData } from "@/lib/shared-cache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { audit } from "./audit";
@@ -83,6 +84,8 @@ export async function deleteAccount(admin: SupabaseClient, userId: string): Prom
   }
   const { error } = await admin.auth.admin.deleteUser(userId);
   if (error) return { ok: false, message: "Não foi possível excluir a conta. Tente de novo." };
+  // O nome e as estatísticas da pessoa saem das listas e rankings já na próxima página.
+  invalidateData();
   return { ok: true };
 }
 

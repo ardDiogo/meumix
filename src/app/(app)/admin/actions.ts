@@ -4,7 +4,7 @@ import { canManageLeagueOf } from "@/services/league";
 import { gcExtrasLookup } from "@/lib/gc-analysis";
 import type { GcMapStored } from "@/lib/gc-api";
 import { recomputeBadgesSafely } from "@/services/badge-sync";
-import { revalidatePath } from "next/cache";
+import { revalidatePath } from "@/lib/shared-cache";
 import {
   canManageAdmins,
   canManageMixes,
