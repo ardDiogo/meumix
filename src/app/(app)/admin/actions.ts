@@ -20,6 +20,7 @@ import { parseBulkUsers } from "@/lib/bulk-users";
 import { initialEloFromGc, levelForElo } from "@/lib/levels";
 import { getLevels } from "@/services/levels";
 import { audit } from "@/services/audit";
+import { STRIKES_TO_SUSPEND } from "@/lib/strikes";
 import { getSession } from "@/services/auth";
 import { DEFAULT_COMMUNITY_SLUG } from "@/services/mix-events";
 import { getCurrentLeague, listLeagues, manageableLeagues } from "@/services/league";
@@ -332,6 +333,23 @@ async function managesLeague(leagueId: string) {
   return leagues.some((l) => l.id === leagueId) ? session : null;
 }
 
+/** Inscrições abertas do jogador na liga voltam à ordem normal de chegada (fim da suspensão). */
+async function clearReserveOnly(
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  userId: string,
+  leagueId: string,
+) {
+  const { data: regs } = await admin
+    .from("mix_registrations")
+    .select("id, schedule_id")
+    .eq("user_id", userId)
+    .eq("reserve_only", true);
+  for (const r of regs ?? []) {
+    const { data: league } = await admin.rpc("league_of_schedule", { p_schedule: r.schedule_id as string });
+    if (league === leagueId) await admin.from("mix_registrations").update({ reserve_only: false }).eq("id", r.id);
+  }
+}
+
 /** Admin da liga: perdoa uma falta (imprevisto justificado). */
 export async function pardonStrike(strikeId: number): Promise<RoleChangeResult> {
   const admin = createSupabaseAdminClient();
@@ -370,16 +388,7 @@ export async function endSuspension(suspensionId: number): Promise<RoleChangeRes
     .update({ ended_at: new Date().toISOString(), ended_by: session.id })
     .eq("id", suspensionId);
   if (error) return { ok: false, message: "Não foi possível encerrar a suspensão." };
-  // Inscrições abertas dele nessa liga voltam à ordem normal de chegada.
-  const { data: regs } = await admin
-    .from("mix_registrations")
-    .select("id, schedule_id")
-    .eq("user_id", susp.user_id as string)
-    .eq("reserve_only", true);
-  for (const r of regs ?? []) {
-    const { data: league } = await admin.rpc("league_of_schedule", { p_schedule: r.schedule_id as string });
-    if (league === susp.league_id) await admin.from("mix_registrations").update({ reserve_only: false }).eq("id", r.id);
-  }
+  await clearReserveOnly(admin, susp.user_id as string, susp.league_id as string);
   await audit({
     action: "admin.suspension_end",
     outcome: "success",
@@ -389,6 +398,80 @@ export async function endSuspension(suspensionId: number): Promise<RoleChangeRes
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   return { ok: true, message: "Suspensão encerrada." };
+}
+
+/**
+ * Super admin: exclui uma falta, como se ela nunca tivesse existido (falta lançada por
+ * engano). Se ela fazia parte de uma suspensão e, sem ela, as outras faltas dessa
+ * suspensão somam menos de 2, a suspensão é encerrada e essas faltas voltam a contar
+ * normalmente (como antes de suspender).
+ */
+export async function deleteStrike(strikeId: number): Promise<RoleChangeResult> {
+  const session = await getSession();
+  if (!session?.isSuperAdmin) return { ok: false, message: "Apenas o super admin pode excluir faltas." };
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
+  const { data: strike } = await admin.from("mix_strikes").select("*").eq("id", strikeId).maybeSingle();
+  if (!strike) return { ok: false, message: "Falta não encontrada." };
+
+  let endedSuspension = false;
+  const suspensionId = strike.suspension_id as number | null;
+  if (suspensionId !== null) {
+    const { data: others, error: othersError } = await admin
+      .from("mix_strikes")
+      .select("id, points")
+      .eq("suspension_id", suspensionId)
+      .neq("id", strikeId)
+      .is("pardoned_at", null);
+    if (othersError) return { ok: false, message: "Não foi possível excluir a falta." };
+    const remaining = (others ?? []).reduce((sum, r) => sum + (r.points as number), 0);
+    if (remaining < STRIKES_TO_SUSPEND) {
+      const { data: susp } = await admin
+        .from("mix_suspensions")
+        .select("id, ended_at")
+        .eq("id", suspensionId)
+        .maybeSingle();
+      if (susp && !susp.ended_at) {
+        const { error } = await admin
+          .from("mix_suspensions")
+          .update({ ended_at: new Date().toISOString(), ended_by: session.id })
+          .eq("id", suspensionId);
+        if (error) return { ok: false, message: "Não foi possível encerrar a suspensão desta falta." };
+        await clearReserveOnly(admin, strike.user_id as string, strike.league_id as string);
+        endedSuspension = true;
+      }
+      if (others?.length) {
+        await admin
+          .from("mix_strikes")
+          .update({ suspension_id: null })
+          .in(
+            "id",
+            others.map((r) => r.id as number),
+          );
+      }
+    }
+  }
+
+  const { error } = await admin.from("mix_strikes").delete().eq("id", strikeId);
+  if (error) return { ok: false, message: "Não foi possível excluir a falta." };
+  await audit({
+    action: "admin.strike_delete",
+    outcome: "success",
+    actorId: session.id,
+    detail: {
+      strike_id: strikeId,
+      user_id: strike.user_id,
+      league_id: strike.league_id,
+      event_date: strike.event_date,
+      kind: strike.kind,
+      points: strike.points,
+      suspension_id: suspensionId,
+      ended_suspension: endedSuspension,
+    },
+  });
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  return { ok: true, message: endedSuspension ? "Falta excluída e suspensão encerrada." : "Falta excluída." };
 }
 
 /* --------------------------- PTS com os trades da GC -------------------------- */

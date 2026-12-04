@@ -1,9 +1,9 @@
 "use client";
 
-import { Loader2, ShieldAlert, Undo2 } from "lucide-react";
+import { Loader2, ShieldAlert, Trash2, Undo2 } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { endSuspension, pardonStrike } from "@/app/(app)/admin/actions";
+import { deleteStrike, endSuspension, pardonStrike } from "@/app/(app)/admin/actions";
 import { formatDate } from "@/lib/format";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -31,7 +31,16 @@ export interface StrikeItem {
 
 const brDate = (date: string) => date.split("-").reverse().join("/");
 
-export function StrikesPanel({ suspensions, strikes }: { suspensions: SuspensionItem[]; strikes: StrikeItem[] }) {
+export function StrikesPanel({
+  suspensions,
+  strikes,
+  canDelete = false,
+}: {
+  suspensions: SuspensionItem[];
+  strikes: StrikeItem[];
+  /** Super admin: pode excluir qualquer falta (inclusive as que viraram suspensão). */
+  canDelete?: boolean;
+}) {
   const [pending, start] = useTransition();
   const run = (question: string, fn: () => Promise<{ ok: boolean; message: string }>) =>
     confirm(question) &&
@@ -87,16 +96,35 @@ export function StrikesPanel({ suspensions, strikes }: { suspensions: Suspension
                   {s.kind === "no_show" ? "não compareceu" : "saiu a menos de 3h"} · vale até {formatDate(s.expiresAt)}
                 </div>
               </div>
-              {!s.pardoned && !s.suspended && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={pending}
-                  onClick={() => run(`Perdoar a falta de ${s.userName}?`, () => pardonStrike(s.id))}
-                >
-                  {pending ? <Loader2 className="animate-spin" /> : <Undo2 />} Perdoar
-                </Button>
-              )}
+              <div className="flex shrink-0 items-center gap-1">
+                {!s.pardoned && !s.suspended && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() => run(`Perdoar a falta de ${s.userName}?`, () => pardonStrike(s.id))}
+                  >
+                    {pending ? <Loader2 className="animate-spin" /> : <Undo2 />} Perdoar
+                  </Button>
+                )}
+                {canDelete && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={pending}
+                    onClick={() =>
+                      run(
+                        s.suspended
+                          ? `Excluir a falta de ${s.userName}? Se sem ela não houver 2 faltas, a suspensão também é encerrada.`
+                          : `Excluir a falta de ${s.userName}? Ela some do histórico.`,
+                        () => deleteStrike(s.id),
+                      )
+                    }
+                  >
+                    {pending ? <Loader2 className="animate-spin" /> : <Trash2 />} Excluir
+                  </Button>
+                )}
+              </div>
             </li>
           ))}
         </ul>

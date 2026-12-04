@@ -226,7 +226,7 @@ export default async function AdminPage({ searchParams }: PageProps<"/admin">) {
       )}
       {tab === "usuarios" && (
         <div className="space-y-4">
-          <StrikesSection />
+          <StrikesSection canDelete={!!session?.isSuperAdmin} />
           <UsersPanel canManageAdmins={canManageAdmins} currentUserId={session!.id} />
         </div>
       )}
@@ -318,7 +318,7 @@ async function LeagueTab({ viewerId }: { viewerId: string }) {
 }
 
 /** Faltas (60 dias) e suspensões das ligas que a pessoa administra. */
-async function StrikesSection() {
+async function StrikesSection({ canDelete }: { canDelete: boolean }) {
   const leagues = await manageableLeagues();
   const ids = leagues.map((l) => l.id);
   const [strikes, suspensions] = await Promise.all([recentStrikes(ids), activeSuspensions()]);
@@ -345,6 +345,7 @@ async function StrikesSection() {
         pardoned: s.pardoned,
         suspended: s.suspended,
       }))}
+      canDelete={canDelete}
     />
   );
 }
