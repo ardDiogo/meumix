@@ -23,5 +23,13 @@ curl -fsSL "$BASE/meumix-next.tar.gz" | tar -xz -C .next.new --strip-components=
 rm -rf .next.old
 [[ -d .next ]] && mv .next .next.old
 mv .next.new .next
+# Guarda os arquivos do build anterior por 7 dias: quem estava com a página aberta (ou o
+# processo que ainda não reiniciou) continua achando o JavaScript que pediu. Nomes com hash:
+# não sobrescreve nada do build novo.
+if [[ -d .next.old/static ]]; then
+  cp -rn --preserve=timestamps .next.old/static/. .next/static/ 2>/dev/null || true
+  find .next/static -type f -mtime +7 -delete 2>/dev/null || true
+  find .next/static -type d -empty -delete 2>/dev/null || true
+fi
 rm -rf .next.old
 echo "Build ${WANT:0:7} instalado."

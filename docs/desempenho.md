@@ -33,7 +33,7 @@ da plataforma), e as abas do perfil e a página do mix validam a liga antes. Tes
 
 ## Desligar
 
-`MEUMIX_SHARED_CACHE=0` no `.env.production.local` da VPS e `sudo systemctl restart meumix`:
+`MEUMIX_SHARED_CACHE=0` no `.env.production.local` da VPS e `sudo systemctl restart meumix@3000 meumix@3001`:
 todas as leituras voltam ao caminho antigo, sem novo deploy.
 
 ## Auditoria das consultas (dez/2026)

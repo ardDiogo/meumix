@@ -160,18 +160,9 @@ for p in "${PORTS[@]}"; do
   sudo systemctl restart "meumix@$p"
 done
 
-UPSTREAMS="$(printf '127.0.0.1:%s ' "${PORTS[@]}")"
-sudo tee /etc/caddy/Caddyfile >/dev/null <<CADDY
-$HOST {
-  encode zstd gzip
-  reverse_proxy $UPSTREAMS{
-    lb_policy least_conn
-    lb_try_duration 15s
-    lb_try_interval 250ms
-  }
-}
-CADDY
-sudo systemctl reload caddy
+# Caddy: só o arquivo do MeuMix (/etc/caddy/sites/meumix.caddy); outros sites da VPS
+# (ex.: ArdBoost) no Caddyfile principal ficam como estão.
+MEUMIX_HOST="$HOST" MEUMIX_APP="$APP" bash "$APP/deploy/vps/caddy.sh"
 
 say "9/9 Rotinas (as mesmas que a Vercel e o cron-job.org faziam)"
 SECRET="$(grep '^CRON_SECRET=' "$ENV" | cut -d= -f2-)"
