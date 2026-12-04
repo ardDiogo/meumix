@@ -4,6 +4,7 @@ import { Check, Dices, Loader2, Map as MapIcon } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { forceCloseRound, forceMapVoting, submitTiebreakerVote } from "@/app/(app)/desempate/actions";
+import { captainTiebreakLog } from "@/lib/tiebreak-log";
 import { cn } from "@/lib/utils";
 import type { TiebreakerRoundView, TiebreakerView, Voter } from "@/services/mix-events";
 import { Avatar } from "../ui/avatar";
@@ -114,20 +115,20 @@ export function TiebreakerPanel({
           </p>
         )}
 
-        {done.map((r) => (
-          <p key={r.id} className="text-xs text-muted">
-            {r.mode === "captains" ? "Desempate entre os capitães" : `Round ${r.roundNumber}`}:{" "}
-            {r.mode === "captains"
-              ? r.status === "resolved_random"
-                ? "decidido por sorteio."
-                : "mapas definidos."
-              : r.status === "resolved_random"
+        {done.map((r) =>
+          r.mode === "captains" ? (
+            <CaptainLog key={r.id} round={r} mapName={(id) => r.candidates.find((c) => c.id === id)?.name ?? id} />
+          ) : (
+            <p key={r.id} className="text-xs text-muted">
+              Round {r.roundNumber}:{" "}
+              {r.status === "resolved_random"
                 ? "empate persistiu — decidido por sorteio."
                 : r.winning.length
                   ? `vencedores definidos (${r.votesCast} votos).`
                   : `empate persistiu (${r.votesCast} votos).`}
-          </p>
-        ))}
+            </p>
+          ),
+        )}
 
         {tiebreaker.waiting && tiebreaker.tally.length > 0 && (
           <div>
@@ -311,6 +312,30 @@ function OpenRound({
           </Button>
         )}
       </div>
+    </div>
+  );
+}
+
+/** Registro do desempate entre os capitães (mesmo estilo da ordem do PICK). */
+function CaptainLog({ round, mapName }: { round: TiebreakerRoundView; mapName: (id: string) => string }) {
+  const lines = captainTiebreakLog({
+    captains: round.captains,
+    pptLoser: round.pptLoser,
+    winning: round.winning,
+    random: round.random,
+    mapName,
+  });
+  return (
+    <div className="text-xs text-muted">
+      <p className="mb-1 font-medium text-fg">Desempate entre os capitães</p>
+      <ol className="space-y-0.5" aria-label="Escolhas do desempate">
+        {lines.map((line, i) => (
+          <li key={i} className="flex gap-2">
+            <span className="w-4 text-right text-subtle tabular">{i + 1}.</span>
+            <span>{line}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }

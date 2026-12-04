@@ -107,8 +107,11 @@ export interface TiebreakerRoundView {
   status: "voting" | "completed" | "resolved_random";
   /** "captains": só os 2 capitães escolhem (discordância → escolha de quem perder o PPT). */
   mode: "players" | "captains";
-  /** Capitães e se já escolheram (só no modo capitães). */
-  captains: { userId: string; name: string; voted: boolean }[];
+  /** Capitães, se já escolheram e o que escolheram (só no modo capitães; a escolha só
+   * aparece depois que o desempate fecha). */
+  captains: { userId: string; name: string; voted: boolean; choice: string[] | null }[];
+  /** Capitão que perdeu o pedra-papel-tesoura (vale a escolha dele na discordância). */
+  pptLoser: string | null;
   candidates: { id: string; name: string; votes: number; voters: Voter[] }[];
   slots: number;
   votesCast: number;
@@ -630,7 +633,14 @@ export async function loadTiebreaker(
           userId: id,
           name: people?.get(id)?.name ?? "Capitão",
           voted: mine.some((v) => v.user_id === id),
+          choice: hidden ? null : ((mine.find((v) => v.user_id === id)?.maps as string[] | undefined) ?? null),
         })),
+        pptLoser:
+          captainsMode && draft?.winner && draft.status !== "ppt"
+            ? draft.winner === draft.captainA
+              ? draft.captainB
+              : draft.captainA
+            : null,
         slots: r.slots,
         votesCast: mine.length,
         myVote: (mine.find((v) => v.user_id === viewerId)?.maps as string[] | undefined) ?? [],

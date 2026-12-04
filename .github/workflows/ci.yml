@@ -34,6 +34,8 @@ jobs:
         run: npm run test:bolao-ranking
       - name: Leitura em partes (limite de 1000 linhas)
         run: npm run test:lotes
+      - name: Mapas (trava, desempate entre capitães e registro)
+        run: npm run test:mapas
       - name: Excluir falta (super admin)
         run: npm run test:excluir-falta
       - name: Limite de requisições
