@@ -5,6 +5,15 @@
 # enquanto isso (sem queda). Para compilar aqui mesmo (lento com 1 GB):
 #   MEUMIX_BUILD_LOCAL=1 bash deploy/vps/update.sh
 set -euo pipefail
+# Rodado como root: roda como o dono da pasta (os arquivos do site são dele; o git recusa
+# a pasta de outro usuário). O sudo dos reinícios pode pedir a senha desse usuário.
+if [[ "$(id -u)" == 0 ]]; then
+  OWNER="$(stat -c %U /opt/meumix)"
+  if [[ "$OWNER" != root ]]; then
+    echo "Rodando como $OWNER (dono de /opt/meumix)..."
+    exec runuser -u "$OWNER" -- bash "$(realpath "$0")" "$@"
+  fi
+fi
 cd /opt/meumix
 git pull --ff-only
 # Dependências só quando mudam (npm ci leva minutos no disco da VPS).
