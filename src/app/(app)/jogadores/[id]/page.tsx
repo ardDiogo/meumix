@@ -42,7 +42,9 @@ import { formSeries, mapRecords } from "@/lib/player-form";
 import { toClipViews } from "@/services/clips";
 import { mapName } from "@/lib/maps";
 import { aggregatePlayer, playerResult, playerSide, seriesScore } from "@/lib/stats";
-import { getGcCareer } from "@/services/gc-maps";
+import { getGcCareer, getGcProfileMaps } from "@/services/gc-maps";
+import { PlayerGcProfile } from "@/components/players/player-gc-profile";
+import { MIN_PROFILE_MAPS, playerProfileView, profileStyle } from "@/lib/gc-profile";
 import type { CompareSide } from "@/components/players/compare-players";
 import { mixesInPeriod, parsePlayerPeriod, playerPeriods } from "@/lib/player-period";
 import { PeriodSelect } from "@/components/players/period-select";
@@ -112,6 +114,33 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   const period = parsePlayerPeriod(periodo, playedMixes);
   const periodStats =
     period.value === "geral" ? stats : aggregatePlayer(player.id, mixesInPeriod(playedMixes, period.value, ds.now()));
+  // Perfil de jogo (radar da GC): mixes do período, do mais novo para o mais antigo.
+  const newestIds = (mixes: typeof playedMixes) =>
+    [...mixes]
+      .sort((x, y) => (x.scheduledAt < y.scheduledAt ? 1 : x.scheduledAt > y.scheduledAt ? -1 : 0))
+      .map((m) => m.id);
+  const otherMixesAll = other ? other.recentMixes.map((r) => r.mix) : [];
+  const periodIds = newestIds(mixesInPeriod(playedMixes, period.value, ds.now()));
+  const otherPeriodIds = other ? newestIds(mixesInPeriod(otherMixesAll, period.value, ds.now())) : [];
+  const gcProfileMaps =
+    kind === "supabase"
+      ? await getGcProfileMaps(other ? [player.id, other.player.id] : [player.id], [
+          ...new Set([...playedMixes.map((m) => m.id), ...otherPeriodIds]),
+        ]).catch(() => null)
+      : null;
+  const gcProfile = gcProfileMaps ? playerProfileView(gcProfileMaps.get(player.id) ?? [], periodIds) : null;
+  const gcProfileAll = gcProfileMaps
+    ? playerProfileView(gcProfileMaps.get(player.id) ?? [], newestIds(playedMixes))
+    : null;
+  const gcStyle =
+    gcProfileAll?.profile && gcProfileAll.maps >= MIN_PROFILE_MAPS ? profileStyle(gcProfileAll.profile) : null;
+  const gcOther =
+    other && gcProfileMaps
+      ? {
+          name: other.player.nickname,
+          view: playerProfileView(gcProfileMaps.get(other.player.id) ?? [], otherPeriodIds),
+        }
+      : null;
   const formPoints = formSeries(playedMixes, player.id);
   const mapRecs = mapRecords(playedMixes, player.id);
   const [{ session, canManageMixes }, csrep, allBadges, feed, twitchLogin, live, catalog, progress] = await Promise.all(
@@ -233,6 +262,15 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-tight">{player.nickname}</h1>
+              {gcStyle && (
+                <a
+                  href="#perfil"
+                  title="Estilo pelo radar da Gamers Club (todos os mixes)"
+                  className="rounded-full border border-brand/60 bg-brand/10 px-2.5 py-0.5 text-xs font-semibold text-brand hover:bg-brand/15"
+                >
+                  {gcStyle.label}
+                </a>
+              )}
               <DemoBadge kind={kind} />
             </div>
             {badges.length > 0 && (
@@ -335,6 +373,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
       >
         {[
           ["resumo", "Resumo"],
+          ...(gcProfile ? [["perfil", "Perfil"]] : []),
           ["mapas", "Mapas"],
           ["insignias", "Insígnias"],
           ["forma", "Forma"],
@@ -432,6 +471,17 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           <p className="px-4 py-6 text-center text-sm text-muted">Nenhum mix neste período.</p>
         )}
       </Card>
+
+      {gcProfile && (
+        <PlayerGcProfile
+          name={player.nickname}
+          view={gcProfile}
+          other={gcOther}
+          periodLabel={period.value === "geral" ? "Todos os mixes" : period.label}
+          periodOptions={playerPeriods(playedMixes)}
+          periodValue={period.value}
+        />
+      )}
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
         <Card className="lg:col-span-2">

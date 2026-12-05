@@ -6,6 +6,7 @@
  * aqui elas são conferidas e convertidas. Funções puras.
  */
 import type { OcrMap, OcrPlayer } from "./gc-ocr";
+import { parseArchetype, parseProfile, type GcProfile } from "./gc-profile";
 
 /** O que o botão manda (cru, do jeito que a GC respondeu). */
 export interface GcPayload {
@@ -59,6 +60,10 @@ export interface GcPlayer {
   };
   utility: { damage: number; flashed: number; grenades: number };
   aim: { accuracy: number | null; headAccuracy: number | null; mainWeapon: string | null };
+  /** Radar da GC no mapa (Opening, Trading, Closing, Sniping, Utility); ausente nos mapas antigos. */
+  profile?: GcProfile | null;
+  /** Selo da partida dado pela GC (ex.: "mvp", "ice_cold"); ausente nos mapas antigos. */
+  archetype?: string | null;
 }
 
 export interface GcRound {
@@ -250,6 +255,8 @@ export function parseGcPayload(raw: unknown): GcParseResult {
         headAccuracy: num(aim.headAccuracy, 1),
         mainWeapon: text(aim.mainWeapon, 24) || null,
       },
+      profile: parseProfile(pl.profile),
+      archetype: parseArchetype(pl.archetype),
     };
   });
   if (!list.some((x) => x.team === "B") || !list.some((x) => x.team === "A"))

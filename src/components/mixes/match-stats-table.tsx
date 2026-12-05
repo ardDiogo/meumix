@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import { LevelBadge } from "../players/level-badge";
 import { Avatar } from "../ui/avatar";
 import { TeamDot } from "./badges";
+import { MixProfile } from "./mix-profile";
 import { playerSlug } from "@/lib/player-slug";
 import { shortNick } from "@/lib/auth/validation";
 
@@ -385,6 +386,10 @@ export function MatchStatsTable({
   const withGc = gcMaps.length > 0;
   const [tab, setTab] = useState<Tab>("geral");
   const [only, setOnly] = useState<number | null>(null);
+  // Aba Perfil (radar da GC): sempre com todos os mapas do mix somados.
+  const [profileView, setProfileView] = useState(false);
+  const hasProfile = useMemo(() => gcMaps.some((m) => m.players.some((p) => p.profile)), [gcMaps]);
+  const mixLines = useMemo(() => (hasProfile ? aggregateGc(gcMaps) : []), [hasProfile, gcMaps]);
   // Jogador com a conta da PTS aberta (toque ou clique na PTS).
   const [open, setOpen] = useState<{ key: string; kind: "pts" | "rp" } | null>(null);
   const spec = TABS.find((t) => t.key === tab)!;
@@ -459,19 +464,34 @@ export function MatchStatsTable({
                 key={t.key}
                 type="button"
                 role="tab"
-                aria-selected={t.key === tab}
+                aria-selected={!profileView && t.key === tab}
                 onClick={() => {
+                  setProfileView(false);
                   setTab(t.key);
                   setSort({ key: t.sort, desc: true });
                 }}
                 className={cn(
                   "flex h-8 items-center rounded-[5px] px-3 text-sm font-medium whitespace-nowrap transition-colors",
-                  t.key === tab ? "bg-surface-3 text-fg" : "text-muted hover:text-fg",
+                  !profileView && t.key === tab ? "bg-surface-3 text-fg" : "text-muted hover:text-fg",
                 )}
               >
                 {t.label}
               </button>
             ))}
+            {hasProfile && (
+              <button
+                type="button"
+                role="tab"
+                aria-selected={profileView}
+                onClick={() => setProfileView(true)}
+                className={cn(
+                  "flex h-8 items-center rounded-[5px] px-3 text-sm font-medium whitespace-nowrap transition-colors",
+                  profileView ? "bg-surface-3 text-fg" : "text-muted hover:text-fg",
+                )}
+              >
+                Perfil
+              </button>
+            )}
           </div>
           {/* Um mapa só (na Geral, o ELO some: ele é do mix inteiro). */}
           {gcMaps.length > 1 && (
@@ -481,13 +501,15 @@ export function MatchStatsTable({
                   key={i ?? "all"}
                   type="button"
                   role="tab"
-                  aria-selected={only === i}
+                  aria-selected={profileView ? i == null : only === i}
+                  disabled={profileView}
                   onClick={() => setOnly(i)}
                   className={cn(
-                    "flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors",
-                    only === i
+                    "flex h-8 items-center gap-1.5 rounded-md border px-2 text-xs transition-colors disabled:cursor-not-allowed",
+                    (profileView ? i == null : only === i)
                       ? "border-brand bg-brand/12 font-semibold text-fg"
                       : "border-border text-muted hover:border-border-strong hover:text-fg",
+                    profileView && i != null && "opacity-40",
                   )}
                 >
                   {i == null ? (
@@ -513,327 +535,342 @@ export function MatchStatsTable({
           </label>
         </div>
       )}
-      {perMap && (
-        <p className="border-b border-border bg-surface-2/40 px-4 py-2 text-xs text-muted">
-          Números de {mapName(gcMaps[only!]!.mapId as MapId)} (dados da GC). O ELO é do mix inteiro: volte para “Todos
-          os mapas” para ver.
-        </p>
-      )}
-      <div className="overflow-x-auto">
-        <table className={cn("w-full text-sm", tab === "geral" ? "min-w-[860px]" : "min-w-[640px]")}>
-          <thead>
-            <tr className="border-b border-border text-xs font-semibold text-muted">
-              <th className="px-4 py-3 text-left">Jogador</th>
-              {cols.map((c) => {
-                const active = sort.key === c.key;
-                return (
-                  <th key={c.key} className="px-2 py-3 text-center" title={c.title}>
-                    <button
-                      type="button"
-                      onClick={() => setSort({ key: c.key, desc: sort.key === c.key ? !sort.desc : true })}
-                      className={cn("inline-flex items-center gap-0.5 hover:text-fg", active && "text-fg")}
-                    >
-                      {c.label}
-                      {active &&
-                        (sort.desc ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" />)}
-                    </button>
-                  </th>
-                );
-              })}
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map((r, i) => (
-              <Fragment key={r.key}>
-                {byTeam && (i === 0 || shown[i - 1]!.team !== r.team) && (
-                  <tr className="border-b border-border bg-surface-2/60">
-                    <td colSpan={cols.length + 1} className="px-4 py-1.5 text-xs font-bold tracking-wider uppercase">
-                      <span className="flex items-center gap-2">
-                        <TeamDot side={r.team} />
-                        {teamNames?.[r.team === "A" ? 0 : 1] ?? `Time ${r.team}`}
-                      </span>
-                    </td>
-                  </tr>
-                )}
-                <tr
-                  className={cn(
-                    "border-b border-border last:border-0 hover:bg-surface-2/50",
-                    !!viewerId && r.userId === viewerId && "bg-brand/8 hover:bg-brand/12",
-                  )}
-                >
-                  <td className="px-4 py-2.5">
-                    <div className="flex items-center gap-2 font-semibold">
-                      <TeamDot side={r.team} />
-                      <Avatar name={r.name} src={r.avatarUrl} size="sm" />
-                      {r.userId ? (
-                        <Link
-                          prefetch={false}
-                          href={r.profileNick ? `/jogadores/${playerSlug(r.profileNick)}` : `/jogadores/${r.userId}`}
-                          className="max-w-44 truncate hover:text-brand"
-                          title={r.name}
-                        >
-                          {shortNick(r.name)}
-                        </Link>
-                      ) : (
-                        <span className="max-w-44 truncate" title={`${r.name} · convidado (sem conta)`}>
-                          {shortNick(r.name)}
-                        </span>
-                      )}
-                      {r.elo != null && <LevelBadge elo={r.elo} />}
-                      {!!viewerId && r.userId === viewerId && (
-                        <span className="rounded bg-brand/15 px-1 text-[10px] font-bold text-brand uppercase">
-                          você
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                  {cols.map((c) => (
-                    <td key={c.key} className="px-2 py-2.5 text-center tabular">
-                      {(c.key === "pts" && !perMap) || (c.key === "rp" && r.rpResult != null) ? (
+      {profileView ? (
+        <MixProfile lines={mixLines} rows={rows} teamNames={teamNames} viewerId={viewerId ?? null} />
+      ) : (
+        <>
+          {perMap && (
+            <p className="border-b border-border bg-surface-2/40 px-4 py-2 text-xs text-muted">
+              Números de {mapName(gcMaps[only!]!.mapId as MapId)} (dados da GC). O ELO é do mix inteiro: volte para
+              “Todos os mapas” para ver.
+            </p>
+          )}
+          <div className="overflow-x-auto">
+            <table className={cn("w-full text-sm", tab === "geral" ? "min-w-[860px]" : "min-w-[640px]")}>
+              <thead>
+                <tr className="border-b border-border text-xs font-semibold text-muted">
+                  <th className="px-4 py-3 text-left">Jogador</th>
+                  {cols.map((c) => {
+                    const active = sort.key === c.key;
+                    return (
+                      <th key={c.key} className="px-2 py-3 text-center" title={c.title}>
                         <button
                           type="button"
-                          aria-expanded={open?.key === r.key && open.kind === c.key}
-                          aria-label={`Ver a conta ${c.key === "pts" ? "da PTS" : "do ELO"} de ${r.name}`}
-                          onClick={() =>
-                            setOpen(
-                              open?.key === r.key && open.kind === c.key
-                                ? null
-                                : { key: r.key, kind: c.key as "pts" | "rp" },
-                            )
-                          }
-                          className="rounded-sm underline decoration-dotted underline-offset-4 hover:text-brand"
+                          onClick={() => setSort({ key: c.key, desc: sort.key === c.key ? !sort.desc : true })}
+                          className={cn("inline-flex items-center gap-0.5 hover:text-fg", active && "text-fg")}
                         >
-                          {c.render ? c.render(r) : c.value(r)}
+                          {c.label}
+                          {active &&
+                            (sort.desc ? <ArrowDown className="size-3" aria-hidden /> : <ArrowUp className="size-3" />)}
                         </button>
-                      ) : c.render ? (
-                        c.render(r)
-                      ) : (
-                        c.value(r)
-                      )}
-                    </td>
-                  ))}
-                </tr>
-                {open?.key === r.key && (
-                  <tr className="border-b border-border bg-surface-2/40">
-                    <td colSpan={cols.length + 1} className="px-4 py-2 text-xs text-muted">
-                      <span className="font-semibold text-fg">
-                        {open.kind === "pts" ? "Conta da PTS · " : "Conta do ELO · "}
-                      </span>
-                      {open.kind === "pts" ? scoreBreakdown(r) : rpBreakdown(r)}
-                    </td>
-                  </tr>
-                )}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="border-t border-border px-4 py-2.5 text-xs text-muted">
-        Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador para
-        ver a conta.
-      </p>
-      <details className="group border-t border-border px-4 py-3 text-xs text-muted">
-        <summary className="cursor-pointer font-semibold text-fg select-none">Como a PTS é calculada?</summary>
-        <div className="mt-2 space-y-2 leading-relaxed">
-          <p className="rounded-md bg-surface-2/60 px-3 py-2 font-display text-sm font-bold text-fg">
-            PTS = 3 × K + 1,5 × A + 2 × FK + 0,2 × ADR − 0,5 × morte trocada − 2,5 × morte não trocada + clutch + Swing
-          </p>
-          <p>
-            Ganha mix quem joga junto. A PTS valoriza quem cria impacto no round e ajuda o time, e não só quem acumula
-            kill sem contexto.
-          </p>
-          <div>
-            <div className="mb-1 font-semibold text-win">Ganha pontos</div>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                <b className="text-fg">Kill (K):</b> <b className="text-win">+3</b> por abate.
-              </li>
-              <li>
-                <b className="text-fg">Primeira kill do round (FK):</b> <b className="text-win">+2</b> extras, porque
-                abrir vantagem no round é o mais difícil.
-              </li>
-              <li>
-                <b className="text-fg">Assistência (A):</b> <b className="text-win">+1,5</b>, porque ajudar o colega a
-                finalizar também conta.
-              </li>
-              <li>
-                <b className="text-fg">Dano (ADR):</b> <b className="text-win">× 0,2</b>, para recompensar quem tira
-                vida do inimigo mesmo sem levar a última bala.
-              </li>
-              <li>
-                <b className="text-fg">Clutch vencido:</b> <b className="text-win">+3</b> no 1v1 e{" "}
-                <b className="text-win">+5</b> no 1v2 ou mais, porque virar o round sozinho vale mais que as kills.
-                Perder o clutch não tira nada.
-              </li>
-              <li>
-                <b className="text-fg">Swing (GC):</b> <b className="text-win">+5</b> por round que você ganhou para o
-                time (ou <b className="text-loss">−5</b> por round que entregou). Ele mede o quanto você mudou a chance
-                do time ganhar cada round: pega o peek à toa no pós-plant e a kill que não muda nada.
-              </li>
-            </ul>
-          </div>
-          <div>
-            <div className="mb-1 font-semibold text-loss">Perde pontos</div>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                <b className="text-fg">Morte trocada:</b> <b className="text-loss">−0,5</b>. Você morreu, mas o time
-                vingou na hora: sua morte abriu espaço ou entregou a info.
-              </li>
-              <li>
-                <b className="text-fg">Morte não trocada:</b> <b className="text-loss">−2,5</b>. Você morreu sozinho,
-                sem resposta do time, e o time só perdeu um jogador.
-              </li>
-            </ul>
-          </div>
-          <p className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2">
-            <b className="text-fg">Resumindo:</b> quem joga junto perde pouco quando morre. Quem fica para trás
-            esperando (<i>baiter</i>) não abre round e, quando morre, costuma morrer sozinho, então perde mais.
-          </p>
-          <p className="text-subtle italic">
-            Em séries com mais de um mapa, kills, assistências, FK e mortes são somados, e o ADR é a média da série. Sem
-            dados de trade no mix, toda morte conta −2. Sem Swing ou clutch, eles contam 0. Na tabela, a PTS aparece no
-            mínimo 0.
-          </p>
-          <details className="rounded-md border border-border px-3 py-2">
-            <summary className="cursor-pointer font-semibold text-fg select-none">Mais detalhes</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                <b className="text-fg">Não entra na conta:</b> rating da GC, KDR, KAST, HS%, FA, MK e o placar do time.
-                O KDR aparece só de forma indireta, por kills e mortes. Isso evita contar a mesma coisa duas vezes.
-              </li>
-              <li>
-                <b className="text-fg">Ordem da tabela:</b> maior PTS em 1º (MVP), lanterna sempre por último, o resto
-                pela PTS.
-              </li>
-              <li>
-                <b className="text-fg">Desempate:</b> mais kills e, se empatar, mais assistências.
-              </li>
-              <li>
-                <b className="text-fg">Lanterna:</b> a menor PTS do mix (o contrário do MVP). No empate, quem tem menos
-                kills e, depois, menos assistências.
-              </li>
-            </ul>
-          </details>
-        </div>
-      </details>
-      <details className="group border-t border-border px-4 py-3 text-xs text-muted">
-        <summary className="cursor-pointer font-semibold text-fg select-none">Como o ELO é calculado?</summary>
-        <div className="mt-2 space-y-2 leading-relaxed">
-          <p className="rounded-md bg-surface-2/60 px-3 py-2 font-display text-sm font-bold text-fg">
-            ELO do mix = resultado + desempenho{" "}
-            <span className="font-sans text-xs font-normal text-muted">(de −60 a +60 por mix)</span>
-          </p>
-          <p>
-            O ELO mede duas coisas: <b className="text-fg">se o seu time ganhou</b> e{" "}
-            <b className="text-fg">o quanto você jogou</b>. Ganhar pesa mais, mas o seu jogo muda o quanto você sobe ou
-            cai.
-          </p>
-          <div>
-            <div className="mb-1 font-semibold text-fg">Resultado: −40 a +40</div>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                Com times parelhos: <b className="text-win">vitória +20</b>, <b className="text-loss">derrota −20</b>,{" "}
-                <b className="text-fg">empate 0</b>.
-              </li>
-              <li>
-                Com times desiguais (pelo ELO médio de cada um): <b className="text-fg">ganhar de um time mais forte</b>{" "}
-                vale mais (até +40), e ganhar sendo o favorito vale menos;{" "}
-                <b className="text-fg">perder para um time mais fraco</b> tira mais (até −40);{" "}
-                <b className="text-fg">empatar com um time mais forte</b> dá pontos, e empatar sendo o favorito tira.
-              </li>
-            </ul>
-            <p className="mt-1 text-subtle italic">
-              Por quê? Vencer quando ninguém esperava merece mais do que vencer quando já era o favorito.
-            </p>
-          </div>
-          <div>
-            <div className="mb-1 font-semibold text-fg">Desempenho: −20 a +20</div>
-            <ul className="list-disc space-y-1 pl-5">
-              <li>
-                É <b className="text-fg">calculado pela sua PTS</b>, comparada com a{" "}
-                <b className="text-fg">média da PTS dos 10 jogadores</b> do mix: quanto mais acima da média, mais
-                pontos; quanto mais abaixo, mais perde. <b className="text-fg">±20 é só o limite</b>, a conta nunca
-                passa disso.
-              </li>
-              <li>
-                Ex.: média do mix 150. Sua PTS 180 (20% acima) dá <b className="text-win">+6</b>; 200 (33% acima),{" "}
-                <b className="text-win">+10</b>; 250 ou mais, <b className="text-win">+20</b>. Sua PTS 120 (20% abaixo)
-                dá <b className="text-loss">−6</b>.
-              </li>
-              <li>
-                Acima da média, você ganha mais numa vitória (ou perde menos numa derrota). Abaixo, o contrário: ganha
-                menos numa vitória e perde mais numa derrota.
-              </li>
-            </ul>
-            <p className="mt-1 text-subtle italic">
-              Por quê? Para o ELO não depender só do time em que você caiu. Quem carrega numa derrota pode até não
-              perder nada.
-            </p>
-          </div>
-          <div>
-            <div className="mb-1 font-semibold text-fg">Exemplos (times parelhos)</div>
-            <table className="w-full max-w-md overflow-hidden rounded-md border border-border text-center tabular">
-              <thead className="bg-surface-2/60 text-[11px] text-muted">
-                <tr>
-                  <th className="px-2 py-1.5" />
-                  <th className="px-2 py-1.5">Jogou 20% acima da média</th>
-                  <th className="px-2 py-1.5">Jogou 20% abaixo da média</th>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody>
-                <tr className="border-t border-border">
-                  <th className="px-2 py-1.5 text-left font-semibold text-win">Venceu</th>
-                  <td className="px-2 py-1.5">
-                    +20 + 6 = <b className="text-win">+26</b>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    +20 − 6 = <b className="text-win">+14</b>
-                  </td>
-                </tr>
-                <tr className="border-t border-border">
-                  <th className="px-2 py-1.5 text-left font-semibold text-loss">Perdeu</th>
-                  <td className="px-2 py-1.5">
-                    −20 + 6 = <b className="text-loss">−14</b>
-                  </td>
-                  <td className="px-2 py-1.5">
-                    −20 − 6 = <b className="text-loss">−26</b>
-                  </td>
-                </tr>
+                {shown.map((r, i) => (
+                  <Fragment key={r.key}>
+                    {byTeam && (i === 0 || shown[i - 1]!.team !== r.team) && (
+                      <tr className="border-b border-border bg-surface-2/60">
+                        <td
+                          colSpan={cols.length + 1}
+                          className="px-4 py-1.5 text-xs font-bold tracking-wider uppercase"
+                        >
+                          <span className="flex items-center gap-2">
+                            <TeamDot side={r.team} />
+                            {teamNames?.[r.team === "A" ? 0 : 1] ?? `Time ${r.team}`}
+                          </span>
+                        </td>
+                      </tr>
+                    )}
+                    <tr
+                      className={cn(
+                        "border-b border-border last:border-0 hover:bg-surface-2/50",
+                        !!viewerId && r.userId === viewerId && "bg-brand/8 hover:bg-brand/12",
+                      )}
+                    >
+                      <td className="px-4 py-2.5">
+                        <div className="flex items-center gap-2 font-semibold">
+                          <TeamDot side={r.team} />
+                          <Avatar name={r.name} src={r.avatarUrl} size="sm" />
+                          {r.userId ? (
+                            <Link
+                              prefetch={false}
+                              href={
+                                r.profileNick ? `/jogadores/${playerSlug(r.profileNick)}` : `/jogadores/${r.userId}`
+                              }
+                              className="max-w-44 truncate hover:text-brand"
+                              title={r.name}
+                            >
+                              {shortNick(r.name)}
+                            </Link>
+                          ) : (
+                            <span className="max-w-44 truncate" title={`${r.name} · convidado (sem conta)`}>
+                              {shortNick(r.name)}
+                            </span>
+                          )}
+                          {r.elo != null && <LevelBadge elo={r.elo} />}
+                          {!!viewerId && r.userId === viewerId && (
+                            <span className="rounded bg-brand/15 px-1 text-[10px] font-bold text-brand uppercase">
+                              você
+                            </span>
+                          )}
+                        </div>
+                      </td>
+                      {cols.map((c) => (
+                        <td key={c.key} className="px-2 py-2.5 text-center tabular">
+                          {(c.key === "pts" && !perMap) || (c.key === "rp" && r.rpResult != null) ? (
+                            <button
+                              type="button"
+                              aria-expanded={open?.key === r.key && open.kind === c.key}
+                              aria-label={`Ver a conta ${c.key === "pts" ? "da PTS" : "do ELO"} de ${r.name}`}
+                              onClick={() =>
+                                setOpen(
+                                  open?.key === r.key && open.kind === c.key
+                                    ? null
+                                    : { key: r.key, kind: c.key as "pts" | "rp" },
+                                )
+                              }
+                              className="rounded-sm underline decoration-dotted underline-offset-4 hover:text-brand"
+                            >
+                              {c.render ? c.render(r) : c.value(r)}
+                            </button>
+                          ) : c.render ? (
+                            c.render(r)
+                          ) : (
+                            c.value(r)
+                          )}
+                        </td>
+                      ))}
+                    </tr>
+                    {open?.key === r.key && (
+                      <tr className="border-b border-border bg-surface-2/40">
+                        <td colSpan={cols.length + 1} className="px-4 py-2 text-xs text-muted">
+                          <span className="font-semibold text-fg">
+                            {open.kind === "pts" ? "Conta da PTS · " : "Conta do ELO · "}
+                          </span>
+                          {open.kind === "pts" ? scoreBreakdown(r) : rpBreakdown(r)}
+                        </td>
+                      </tr>
+                    )}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
-            <p className="mt-1">
-              Jogou muito acima da média (desempenho no máximo, +20) e perdeu? <b className="text-fg">−20 + 20 = 0</b>.
-            </p>
           </div>
-          <p className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2">
-            <b className="text-fg">Resumindo:</b> vencer é o que mais pesa, mas o seu jogo faz diferença nos dois
-            sentidos.
+          <p className="border-t border-border px-4 py-2.5 text-xs text-muted">
+            Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador
+            para ver a conta.
           </p>
-          <details className="rounded-md border border-border px-3 py-2">
-            <summary className="cursor-pointer font-semibold text-fg select-none">Mais detalhes</summary>
-            <ul className="mt-2 list-disc space-y-1 pl-5">
-              <li>
-                <b className="text-fg">Contas exatas:</b> resultado = 40 × (resultado − chance de vitória), em que
-                vitória vale 1, empate 0,5 e derrota 0; desempenho = 30 × (sua PTS − média) ÷ média.
-              </li>
-              <li>
-                <b className="text-fg">Cada liga tem o seu ELO</b> (Mix da Lanterna e Mix do Jantinha). Ele começa no
-                ELO inicial do seu nível da GC e fica entre 0 e 1600. Define o seu nível (1 a 10), o ranking e o
-                equilíbrio dos times.
-              </li>
-              <li>
-                <b className="text-fg">O ELO é refeito do histórico inteiro</b> sempre que um mix é finalizado, excluído
-                ou corrigido.
-              </li>
-              <li>
-                <b className="text-fg">RP GC:</b> o RP que a GC informou, só como informação. Não entra no ELO, porque
-                pode vir congelado ou dobrado.
-              </li>
-            </ul>
+          <details className="group border-t border-border px-4 py-3 text-xs text-muted">
+            <summary className="cursor-pointer font-semibold text-fg select-none">Como a PTS é calculada?</summary>
+            <div className="mt-2 space-y-2 leading-relaxed">
+              <p className="rounded-md bg-surface-2/60 px-3 py-2 font-display text-sm font-bold text-fg">
+                PTS = 3 × K + 1,5 × A + 2 × FK + 0,2 × ADR − 0,5 × morte trocada − 2,5 × morte não trocada + clutch +
+                Swing
+              </p>
+              <p>
+                Ganha mix quem joga junto. A PTS valoriza quem cria impacto no round e ajuda o time, e não só quem
+                acumula kill sem contexto.
+              </p>
+              <div>
+                <div className="mb-1 font-semibold text-win">Ganha pontos</div>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    <b className="text-fg">Kill (K):</b> <b className="text-win">+3</b> por abate.
+                  </li>
+                  <li>
+                    <b className="text-fg">Primeira kill do round (FK):</b> <b className="text-win">+2</b> extras,
+                    porque abrir vantagem no round é o mais difícil.
+                  </li>
+                  <li>
+                    <b className="text-fg">Assistência (A):</b> <b className="text-win">+1,5</b>, porque ajudar o colega
+                    a finalizar também conta.
+                  </li>
+                  <li>
+                    <b className="text-fg">Dano (ADR):</b> <b className="text-win">× 0,2</b>, para recompensar quem tira
+                    vida do inimigo mesmo sem levar a última bala.
+                  </li>
+                  <li>
+                    <b className="text-fg">Clutch vencido:</b> <b className="text-win">+3</b> no 1v1 e{" "}
+                    <b className="text-win">+5</b> no 1v2 ou mais, porque virar o round sozinho vale mais que as kills.
+                    Perder o clutch não tira nada.
+                  </li>
+                  <li>
+                    <b className="text-fg">Swing (GC):</b> <b className="text-win">+5</b> por round que você ganhou para
+                    o time (ou <b className="text-loss">−5</b> por round que entregou). Ele mede o quanto você mudou a
+                    chance do time ganhar cada round: pega o peek à toa no pós-plant e a kill que não muda nada.
+                  </li>
+                </ul>
+              </div>
+              <div>
+                <div className="mb-1 font-semibold text-loss">Perde pontos</div>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    <b className="text-fg">Morte trocada:</b> <b className="text-loss">−0,5</b>. Você morreu, mas o time
+                    vingou na hora: sua morte abriu espaço ou entregou a info.
+                  </li>
+                  <li>
+                    <b className="text-fg">Morte não trocada:</b> <b className="text-loss">−2,5</b>. Você morreu
+                    sozinho, sem resposta do time, e o time só perdeu um jogador.
+                  </li>
+                </ul>
+              </div>
+              <p className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2">
+                <b className="text-fg">Resumindo:</b> quem joga junto perde pouco quando morre. Quem fica para trás
+                esperando (<i>baiter</i>) não abre round e, quando morre, costuma morrer sozinho, então perde mais.
+              </p>
+              <p className="text-subtle italic">
+                Em séries com mais de um mapa, kills, assistências, FK e mortes são somados, e o ADR é a média da série.
+                Sem dados de trade no mix, toda morte conta −2. Sem Swing ou clutch, eles contam 0. Na tabela, a PTS
+                aparece no mínimo 0.
+              </p>
+              <details className="rounded-md border border-border px-3 py-2">
+                <summary className="cursor-pointer font-semibold text-fg select-none">Mais detalhes</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>
+                    <b className="text-fg">Não entra na conta:</b> rating da GC, KDR, KAST, HS%, FA, MK e o placar do
+                    time. O KDR aparece só de forma indireta, por kills e mortes. Isso evita contar a mesma coisa duas
+                    vezes.
+                  </li>
+                  <li>
+                    <b className="text-fg">Ordem da tabela:</b> maior PTS em 1º (MVP), lanterna sempre por último, o
+                    resto pela PTS.
+                  </li>
+                  <li>
+                    <b className="text-fg">Desempate:</b> mais kills e, se empatar, mais assistências.
+                  </li>
+                  <li>
+                    <b className="text-fg">Lanterna:</b> a menor PTS do mix (o contrário do MVP). No empate, quem tem
+                    menos kills e, depois, menos assistências.
+                  </li>
+                </ul>
+              </details>
+            </div>
           </details>
-        </div>
-      </details>
-      {withGc && (
+          <details className="group border-t border-border px-4 py-3 text-xs text-muted">
+            <summary className="cursor-pointer font-semibold text-fg select-none">Como o ELO é calculado?</summary>
+            <div className="mt-2 space-y-2 leading-relaxed">
+              <p className="rounded-md bg-surface-2/60 px-3 py-2 font-display text-sm font-bold text-fg">
+                ELO do mix = resultado + desempenho{" "}
+                <span className="font-sans text-xs font-normal text-muted">(de −60 a +60 por mix)</span>
+              </p>
+              <p>
+                O ELO mede duas coisas: <b className="text-fg">se o seu time ganhou</b> e{" "}
+                <b className="text-fg">o quanto você jogou</b>. Ganhar pesa mais, mas o seu jogo muda o quanto você sobe
+                ou cai.
+              </p>
+              <div>
+                <div className="mb-1 font-semibold text-fg">Resultado: −40 a +40</div>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    Com times parelhos: <b className="text-win">vitória +20</b>,{" "}
+                    <b className="text-loss">derrota −20</b>, <b className="text-fg">empate 0</b>.
+                  </li>
+                  <li>
+                    Com times desiguais (pelo ELO médio de cada um):{" "}
+                    <b className="text-fg">ganhar de um time mais forte</b> vale mais (até +40), e ganhar sendo o
+                    favorito vale menos; <b className="text-fg">perder para um time mais fraco</b> tira mais (até −40);{" "}
+                    <b className="text-fg">empatar com um time mais forte</b> dá pontos, e empatar sendo o favorito
+                    tira.
+                  </li>
+                </ul>
+                <p className="mt-1 text-subtle italic">
+                  Por quê? Vencer quando ninguém esperava merece mais do que vencer quando já era o favorito.
+                </p>
+              </div>
+              <div>
+                <div className="mb-1 font-semibold text-fg">Desempenho: −20 a +20</div>
+                <ul className="list-disc space-y-1 pl-5">
+                  <li>
+                    É <b className="text-fg">calculado pela sua PTS</b>, comparada com a{" "}
+                    <b className="text-fg">média da PTS dos 10 jogadores</b> do mix: quanto mais acima da média, mais
+                    pontos; quanto mais abaixo, mais perde. <b className="text-fg">±20 é só o limite</b>, a conta nunca
+                    passa disso.
+                  </li>
+                  <li>
+                    Ex.: média do mix 150. Sua PTS 180 (20% acima) dá <b className="text-win">+6</b>; 200 (33% acima),{" "}
+                    <b className="text-win">+10</b>; 250 ou mais, <b className="text-win">+20</b>. Sua PTS 120 (20%
+                    abaixo) dá <b className="text-loss">−6</b>.
+                  </li>
+                  <li>
+                    Acima da média, você ganha mais numa vitória (ou perde menos numa derrota). Abaixo, o contrário:
+                    ganha menos numa vitória e perde mais numa derrota.
+                  </li>
+                </ul>
+                <p className="mt-1 text-subtle italic">
+                  Por quê? Para o ELO não depender só do time em que você caiu. Quem carrega numa derrota pode até não
+                  perder nada.
+                </p>
+              </div>
+              <div>
+                <div className="mb-1 font-semibold text-fg">Exemplos (times parelhos)</div>
+                <table className="w-full max-w-md overflow-hidden rounded-md border border-border text-center tabular">
+                  <thead className="bg-surface-2/60 text-[11px] text-muted">
+                    <tr>
+                      <th className="px-2 py-1.5" />
+                      <th className="px-2 py-1.5">Jogou 20% acima da média</th>
+                      <th className="px-2 py-1.5">Jogou 20% abaixo da média</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <tr className="border-t border-border">
+                      <th className="px-2 py-1.5 text-left font-semibold text-win">Venceu</th>
+                      <td className="px-2 py-1.5">
+                        +20 + 6 = <b className="text-win">+26</b>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        +20 − 6 = <b className="text-win">+14</b>
+                      </td>
+                    </tr>
+                    <tr className="border-t border-border">
+                      <th className="px-2 py-1.5 text-left font-semibold text-loss">Perdeu</th>
+                      <td className="px-2 py-1.5">
+                        −20 + 6 = <b className="text-loss">−14</b>
+                      </td>
+                      <td className="px-2 py-1.5">
+                        −20 − 6 = <b className="text-loss">−26</b>
+                      </td>
+                    </tr>
+                  </tbody>
+                </table>
+                <p className="mt-1">
+                  Jogou muito acima da média (desempenho no máximo, +20) e perdeu?{" "}
+                  <b className="text-fg">−20 + 20 = 0</b>.
+                </p>
+              </div>
+              <p className="rounded-md border border-brand/30 bg-brand/5 px-3 py-2">
+                <b className="text-fg">Resumindo:</b> vencer é o que mais pesa, mas o seu jogo faz diferença nos dois
+                sentidos.
+              </p>
+              <details className="rounded-md border border-border px-3 py-2">
+                <summary className="cursor-pointer font-semibold text-fg select-none">Mais detalhes</summary>
+                <ul className="mt-2 list-disc space-y-1 pl-5">
+                  <li>
+                    <b className="text-fg">Contas exatas:</b> resultado = 40 × (resultado − chance de vitória), em que
+                    vitória vale 1, empate 0,5 e derrota 0; desempenho = 30 × (sua PTS − média) ÷ média.
+                  </li>
+                  <li>
+                    <b className="text-fg">Cada liga tem o seu ELO</b> (Mix da Lanterna e Mix do Jantinha). Ele começa
+                    no ELO inicial do seu nível da GC e fica entre 0 e 1600. Define o seu nível (1 a 10), o ranking e o
+                    equilíbrio dos times.
+                  </li>
+                  <li>
+                    <b className="text-fg">O ELO é refeito do histórico inteiro</b> sempre que um mix é finalizado,
+                    excluído ou corrigido.
+                  </li>
+                  <li>
+                    <b className="text-fg">RP GC:</b> o RP que a GC informou, só como informação. Não entra no ELO,
+                    porque pode vir congelado ou dobrado.
+                  </li>
+                </ul>
+              </details>
+            </div>
+          </details>
+        </>
+      )}
+      {withGc && !profileView && (
         <p className="border-t border-border px-4 py-3 text-xs text-subtle">
           Dados da Gamers Club. Com mais de um mapa, contagens são somadas e rating, ADR, KAST e mira são médias pelos
           rounds.

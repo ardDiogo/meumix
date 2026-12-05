@@ -1,0 +1,254 @@
+import { Card } from "@/components/ui/card";
+import { PeriodSelect } from "@/components/players/period-select";
+import { ProfileRadar, RadarLegend, type RadarSeries } from "@/components/stats/profile-radar";
+import { formatDecimal } from "@/lib/format";
+import {
+  archetypeLabel,
+  AXIS_HINT,
+  AXIS_LABEL,
+  MIN_PROFILE_MAPS,
+  PROFILE_AXES,
+  PROFILE_MAX,
+  profileStyle,
+  STYLE_MIN,
+  type GcProfile,
+  type PlayerProfileView,
+} from "@/lib/gc-profile";
+import type { PeriodOption } from "@/lib/player-period";
+import { cn } from "@/lib/utils";
+
+const BRAND = "var(--color-brand)";
+const CMP = "var(--color-team-a)";
+const AVG: GcProfile = { opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 };
+const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+
+/**
+ * Seção "Perfil de jogo" do perfil: o radar da GC juntando os mixes do período (média
+ * pelos rounds), comparado com a média da GC (1,0) e, se houver, com outro jogador.
+ */
+export function PlayerGcProfile({
+  name,
+  view,
+  other,
+  periodLabel,
+  periodOptions,
+  periodValue,
+}: {
+  name: string;
+  view: PlayerProfileView;
+  other: { name: string; view: PlayerProfileView } | null;
+  periodLabel: string;
+  periodOptions: PeriodOption[];
+  periodValue: string;
+}) {
+  const ready = view.profile && view.maps >= MIN_PROFILE_MAPS;
+  const cmp = other?.view.profile && other.view.maps >= MIN_PROFILE_MAPS ? other : null;
+  return (
+    <Card aria-label="Perfil de jogo" id="perfil" className="mt-4 scroll-mt-32">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border px-4 py-3">
+        <div>
+          <h2 className="font-display text-sm font-semibold tracking-wide uppercase">Perfil de jogo</h2>
+          <p className="mt-0.5 text-xs text-muted">
+            {periodLabel} ·{" "}
+            {view.maps
+              ? `${view.maps} ${view.maps === 1 ? "mapa" : "mapas"} da GC em ${view.mixes} ${view.mixes === 1 ? "mix" : "mixes"}`
+              : "nenhum mapa da GC com radar"}
+          </p>
+        </div>
+        <PeriodSelect options={periodOptions} value={periodValue} />
+      </div>
+
+      {!ready ? (
+        <div className="px-4 py-6 text-sm text-muted">
+          {view.maps ? (
+            <>
+              <p>O radar aparece a partir de {MIN_PROFILE_MAPS} mapas importados da Gamers Club.</p>
+              <div className="mt-3 h-1.5 max-w-xs overflow-hidden rounded-full bg-surface-3">
+                <span
+                  className="block h-full rounded-full bg-brand"
+                  style={{ width: `${Math.round((view.maps / MIN_PROFILE_MAPS) * 100)}%` }}
+                />
+              </div>
+              <p className="mt-1 text-xs text-subtle">
+                {view.maps} de {MIN_PROFILE_MAPS}. Faltam {MIN_PROFILE_MAPS - view.maps}.
+              </p>
+            </>
+          ) : (
+            <p>
+              O perfil de jogo usa o radar da Gamers Club (Opening, Trading, Closing, Sniping e Utility) dos mixes
+              enviados pelo botão “Enviar ao MeuMix”. Mixes lançados por print ou à mão não têm radar.
+            </p>
+          )}
+        </div>
+      ) : (
+        <Ready name={name} view={view} cmp={cmp} />
+      )}
+    </Card>
+  );
+}
+
+function Ready({
+  name,
+  view,
+  cmp,
+}: {
+  name: string;
+  view: PlayerProfileView;
+  cmp: { name: string; view: PlayerProfileView } | null;
+}) {
+  const p = view.profile!;
+  const style = profileStyle(p);
+  const top = style.axis ?? PROFILE_AXES.reduce((b, ax) => (p[ax] > p[b] ? ax : b), PROFILE_AXES[0]);
+  const series: RadarSeries[] = [{ profile: AVG, color: "var(--color-subtle)", dashed: true }];
+  if (cmp) series.push({ profile: cmp.view.profile!, color: CMP, fill: tint(CMP, 12), dots: true });
+  series.push({ profile: p, color: BRAND, fill: tint(BRAND, 20), dots: true });
+
+  return (
+    <>
+      <div className="grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+        <div className="border-b border-border px-4 pt-2 pb-3 md:border-r md:border-b-0">
+          <ProfileRadar className="mx-auto max-w-md" label={`Perfil de jogo de ${name}`} values={p} series={series} />
+          <RadarLegend
+            items={[
+              { label: name, color: BRAND },
+              ...(cmp ? [{ label: cmp.name, color: CMP }] : []),
+              { label: "Média da GC (1,0)", color: "var(--color-subtle)", dashed: true },
+            ]}
+          />
+        </div>
+        <div className="flex flex-col gap-4 px-4 py-4">
+          <div>
+            <div className="font-display text-3xl leading-none font-bold text-brand">{style.label}</div>
+            <p className="mt-1 text-xs text-muted">
+              {AXIS_LABEL[top]} {formatDecimal(p[top], 2)}: {pct(p[top])}
+              {style.axis ? "" : ` (nenhum eixo passou de ${formatDecimal(STYLE_MIN, 2)})`}
+            </p>
+          </div>
+          <ul className="space-y-2.5">
+            {PROFILE_AXES.map((ax) => {
+              const v = p[ax];
+              const d = Math.round((v - 1) * 100);
+              return (
+                <li
+                  key={ax}
+                  title={AXIS_HINT[ax]}
+                  className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.75rem_3.5rem] items-center gap-2.5 text-sm"
+                >
+                  <span className="font-semibold text-muted">{AXIS_LABEL[ax]}</span>
+                  <span className="relative h-2 rounded-full bg-surface-3">
+                    <span
+                      className={cn(
+                        "absolute inset-y-0 left-0 rounded-full",
+                        v >= STYLE_MIN ? "bg-brand" : "bg-border-strong",
+                      )}
+                      style={{ width: `${(Math.min(v, PROFILE_MAX) / PROFILE_MAX) * 100}%` }}
+                    />
+                    <span
+                      aria-hidden
+                      className="absolute -inset-y-1 w-0.5 bg-fg/50"
+                      style={{ left: `${(1 / PROFILE_MAX) * 100}%` }}
+                    />
+                    {cmp && (
+                      <span
+                        aria-label={`${cmp.name}: ${formatDecimal(cmp.view.profile![ax], 2)}`}
+                        className="absolute top-0.5 -ml-1 size-1.5 rounded-full"
+                        style={{
+                          left: `${(Math.min(cmp.view.profile![ax], PROFILE_MAX) / PROFILE_MAX) * 100}%`,
+                          background: CMP,
+                        }}
+                      />
+                    )}
+                  </span>
+                  <span className="text-right font-bold tabular">{formatDecimal(v, 2)}</span>
+                  <span
+                    className={cn(
+                      "text-right text-xs whitespace-nowrap tabular",
+                      d >= 5 ? "text-win" : d <= -5 ? "text-loss" : "text-subtle",
+                    )}
+                  >
+                    {d > 0 ? "+" : ""}
+                    {d}%
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+          <p className="text-xs text-subtle">
+            Média pelos rounds dos mapas importados da GC. Na escala da GC, 1,0 é a média e 0,4 é o mínimo.
+          </p>
+        </div>
+      </div>
+      {(view.recent.length > 1 || view.archetypes.length > 0) && (
+        <div className="grid gap-px border-t border-border bg-border sm:grid-cols-2">
+          <div className="bg-surface px-4 py-3">
+            <h3 className="mb-2 font-display text-sm font-bold">Últimos {view.recent.length} mixes</h3>
+            {view.recent.length > 1 ? (
+              <ul className="space-y-1.5">
+                {PROFILE_AXES.map((ax) => (
+                  <li key={ax} className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-xs">
+                    <span className="text-muted">{AXIS_LABEL[ax]}</span>
+                    <Spark values={view.recent.map((r) => r.profile[ax])} strong={ax === style.axis} />
+                    <span className="text-right font-semibold tabular">
+                      {formatDecimal(view.recent.at(-1)!.profile[ax], 2)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">Aparece a partir de 2 mixes com radar.</p>
+            )}
+          </div>
+          <div className="bg-surface px-4 py-3">
+            <h3 className="mb-2 font-display text-sm font-bold">Selos da GC</h3>
+            {view.archetypes.length ? (
+              <ul className="divide-y divide-border text-sm">
+                {view.archetypes.map((a) => (
+                  <li key={a.key} className="flex justify-between py-1.5">
+                    <span>{archetypeLabel(a.key)}</span>
+                    <b className="tabular">{a.count}×</b>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-xs text-muted">Nenhum selo da GC no período.</p>
+            )}
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
+const pct = (v: number) => {
+  const d = Math.round((v - 1) * 100);
+  return d === 0 ? "na média da GC" : `${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da média da GC`;
+};
+
+/** Linha do eixo mix a mix (tracejado: a média da GC). */
+function Spark({ values, strong }: { values: number[]; strong: boolean }) {
+  // Escala do próprio eixo (com a média 1,0 sempre visível), para a variação aparecer.
+  const lo = Math.min(1, ...values) - 0.1;
+  const hi = Math.max(1, ...values) + 0.1;
+  const y = (v: number) => 22 - ((v - lo) / (hi - lo)) * 20;
+  const pts = values.map((v, i) => `${((i / Math.max(values.length - 1, 1)) * 100).toFixed(1)},${y(v).toFixed(1)}`);
+  return (
+    <svg viewBox="0 0 100 24" preserveAspectRatio="none" className="block h-6 w-full" aria-hidden>
+      <line
+        x1={0}
+        x2={100}
+        y1={y(1)}
+        y2={y(1)}
+        stroke="var(--color-border-strong)"
+        strokeDasharray="2 2"
+        vectorEffect="non-scaling-stroke"
+      />
+      <polyline
+        points={pts.join(" ")}
+        fill="none"
+        stroke={strong ? BRAND : "var(--color-muted)"}
+        strokeWidth={1.6}
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  );
+}

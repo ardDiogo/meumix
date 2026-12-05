@@ -87,3 +87,52 @@ async function readGcRows(scope: Awaited<ReturnType<typeof leagueScope>>, day: s
     return null; // sem a migração 0035: sem dados da GC
   }
 }
+
+/** Mapas importados antes disto não têm o radar da GC (o campo `profile` começou a ser guardado aqui). */
+const PROFILE_SINCE = "2026-12-05";
+
+/**
+ * Mapas da GC em que estes jogadores aparecem, entre os mixes dados, só com o que o
+ * perfil de jogo usa. Lê pelo cliente de quem abriu a página (vale a regra de leitura da
+ * liga) e só as linhas com o jogador e com o radar (o filtro roda no banco).
+ */
+export async function getGcProfileMaps(
+  playerIds: string[],
+  matchIds: string[],
+): Promise<Map<string, import("@/lib/gc-profile").ProfileMap[]>> {
+  const out = new Map(playerIds.map((id) => [id, [] as import("@/lib/gc-profile").ProfileMap[]]));
+  const ids = matchIds.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (!ids.length || !playerIds.length) return out;
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return out;
+  type Row = { match_id: string; sa: unknown; sb: unknown; players: unknown };
+  for (const playerId of playerIds) {
+    let rows: Row[];
+    try {
+      rows = await inChunks<Row>(ids, 100, (chunk) =>
+        supabase
+          .from("match_gc_maps")
+          .select("match_id, map_order, sa:data->scoreA, sb:data->scoreB, players:data->players")
+          .in("match_id", chunk)
+          .gte("created_at", PROFILE_SINCE)
+          .contains("data", { players: [{ userId: playerId }] }),
+      );
+    } catch {
+      continue; // sem a migração 0035 ou falha de leitura: sem perfil
+    }
+    const list = out.get(playerId)!;
+    for (const r of rows) {
+      const p = (Array.isArray(r.players) ? r.players : []).find(
+        (x: GcMapStored["players"][number]) => x?.userId === playerId,
+      ) as GcMapStored["players"][number] | undefined;
+      if (!p) continue;
+      list.push({
+        matchId: r.match_id,
+        rounds: (Number(r.sa) || 0) + (Number(r.sb) || 0),
+        profile: p.profile ?? null,
+        archetype: p.archetype ?? null,
+      });
+    }
+  }
+  return out;
+}

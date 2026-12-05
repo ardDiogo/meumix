@@ -3,6 +3,7 @@
  * soma os mapas do mix por jogador e lê o placar round a round. Funções puras.
  */
 import type { GcMapStored } from "./gc-api";
+import { mergeProfiles, type GcProfile } from "./gc-profile";
 
 type StoredPlayer = GcMapStored["players"][number];
 
@@ -41,6 +42,12 @@ export interface GcLine {
   };
   utility: { damage: number; flashed: number; grenades: number };
   aim: { accuracy: number | null; headAccuracy: number | null; mainWeapon: string | null };
+  /** Radar da GC juntando os mapas (média pelos rounds); null se nenhum mapa trouxe. */
+  profile: GcProfile | null;
+  /** Mapas que entraram no radar. */
+  profileMaps: number;
+  /** Selos da partida dados pela GC, um por mapa. */
+  archetypes: string[];
 }
 
 const roundsOf = (m: GcMapStored) => m.rounds.length || m.scoreA + m.scoreB;
@@ -67,6 +74,7 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
     const byRounds = (f: (p: StoredPlayer) => number | null | undefined) =>
       weighted(list.map((x) => ({ v: f(x.p), w: x.rounds })));
     const last = list.at(-1)!.p;
+    const merged = mergeProfiles(list.map((x) => ({ profile: x.p.profile, rounds: x.rounds })));
     const k = sum((p) => p.k);
     const hs = sum((p) => p.hs);
     const made = sum((p) => p.trades.made);
@@ -122,6 +130,9 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
         headAccuracy: byRounds((p) => p.aim.headAccuracy),
         mainWeapon,
       },
+      profile: merged.profile,
+      profileMaps: merged.maps,
+      archetypes: list.map((x) => x.p.archetype).filter((a): a is string => !!a),
     };
   });
 }

@@ -38,6 +38,8 @@ jobs:
         run: npm run test:mapas
       - name: Excluir falta (super admin)
         run: npm run test:excluir-falta
+      - name: Importação da GC e perfil de jogo (radar)
+        run: npm run test:gc
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix
