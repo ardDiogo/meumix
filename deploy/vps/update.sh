@@ -5,6 +5,8 @@
 # enquanto isso (sem queda). Para compilar aqui mesmo (lento com 1 GB):
 #   MEUMIX_BUILD_LOCAL=1 bash deploy/vps/update.sh
 set -euo pipefail
+# Tudo entre chaves: o bash lê o arquivo inteiro antes de rodar (o git pull pode trocá-lo).
+{
 # Rodado como root: roda como o dono da pasta (os arquivos do site são dele; o git recusa
 # a pasta de outro usuário). O sudo dos reinícios pode pedir a senha desse usuário.
 if [[ "$(id -u)" == 0 ]]; then
@@ -43,3 +45,5 @@ else
   done
 fi
 echo "Atualizado: $(git log --oneline -1)"
+exit
+}
