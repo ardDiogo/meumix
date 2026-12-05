@@ -5,6 +5,7 @@ import { playerResult } from "@/lib/stats";
 import type { PickInfo } from "@/lib/pick-types";
 import { byPriority, playerBadges } from "./badges";
 import { loadRankingData, rankingFrom } from "./queries";
+import { getGcCareerCached } from "./gc-maps";
 
 /**
  * Carrega tudo de uma vez para os jogadores do PICK: ranking geral (mesma
@@ -14,7 +15,13 @@ import { loadRankingData, rankingFrom } from "./queries";
 export async function getPickInfo(userIds: string[]): Promise<Record<string, PickInfo>> {
   if (!userIds.length) return {};
   // Uma leva só: os dois rankings e os mixes saem dos mesmos dados (antes eram 3 buscas do histórico).
-  const [data, badges] = await Promise.all([loadRankingData(), playerBadges(userIds)]);
+  // Perfil de jogo: a soma da GC da liga (a mesma das Estatísticas, guardada no cache).
+  const [data, badges, gc] = await Promise.all([
+    loadRankingData(),
+    playerBadges(userIds),
+    getGcCareerCached().catch(() => []),
+  ]);
+  const gcOf = new Map(gc.map((l) => [l.userId, l]));
   const ranking = rankingFrom(data, { period: "all" });
   const monthly = rankingFrom(data, { period: "30d" });
   const { mixes } = data;
@@ -59,6 +66,10 @@ export async function getPickInfo(userIds: string[]): Promise<Record<string, Pic
         kind: b.kind,
         since: b.createdAt,
       })),
+      profile: (() => {
+        const l = gcOf.get(id);
+        return l?.profile ? { profile: l.profile, maps: l.profileMaps } : null;
+      })(),
     };
   }
   return out;

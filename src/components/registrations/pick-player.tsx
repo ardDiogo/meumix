@@ -9,6 +9,10 @@ import { MapIcon } from "../maps/map-icon";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "../ui/dialog";
+import { ProfileRadar } from "../stats/profile-radar";
+import { profileStyle } from "@/lib/gc-profile";
+import { usable } from "@/lib/pick-profile";
+import { StyleChip } from "./team-profile-compare";
 
 /** Quantas insígnias aparecem direto na lista do PICK (as demais ficam nos detalhes). */
 export const PICK_BADGES_SHOWN = 3;
@@ -84,6 +88,7 @@ export function PickPlayer({
                 </span>
               )}
               {info && <Trend value={info.eloChange30d} />}
+              <StyleChip info={info} />
             </div>
             {info && (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted tabular">
@@ -185,6 +190,39 @@ function PlayerDetails({ name, avatar, info }: { name: string; avatar: string | 
           </div>
         ))}
       </dl>
+
+      {(() => {
+        const p = usable(info.profile);
+        if (!p) return null;
+        return (
+          <div>
+            <h3 className="mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
+              Perfil de jogo · {profileStyle(p).label}
+            </h3>
+            <ProfileRadar
+              className="mx-auto max-w-64"
+              label={`Perfil de jogo de ${name}`}
+              values={p}
+              series={[
+                {
+                  profile: { opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 },
+                  color: "var(--color-subtle)",
+                  dashed: true,
+                },
+                {
+                  profile: p,
+                  color: "var(--color-brand)",
+                  fill: "color-mix(in srgb, var(--color-brand) 18%, transparent)",
+                  dots: true,
+                },
+              ]}
+            />
+            <p className="text-center text-[11px] text-subtle">
+              Radar da GC em {info.profile!.maps} mapas na liga. Tracejado: a média (1,0).
+            </p>
+          </div>
+        );
+      })()}
 
       {info.bestMaps.length > 0 && (
         <div>

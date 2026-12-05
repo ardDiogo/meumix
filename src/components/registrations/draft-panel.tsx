@@ -22,6 +22,7 @@ import { levelForElo } from "@/lib/levels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { PickPlayer } from "./pick-player";
 import type { PickInfo } from "@/lib/pick-types";
+import { StyleChip, TeamProfileCompare } from "./team-profile-compare";
 
 const CHOICES: { id: PptChoice; label: string; emoji: string }[] = [
   { id: "rock", label: "Pedra", emoji: "✊" },
@@ -401,6 +402,7 @@ function PickStage({
                       <span className="flex min-w-0 items-center gap-1.5">
                         <span className="truncate">{name(id)}</span>
                         {id === captain && <CaptainTag />}
+                        <StyleChip info={info[id]} />
                         {!serverTaken.has(id) && (
                           <Loader2 className="size-3.5 shrink-0 animate-spin text-muted" aria-label="Confirmando" />
                         )}
@@ -424,6 +426,17 @@ function PickStage({
           );
         })}
       </div>
+
+      {(draft.status === "draft" || draft.status === "completed") && (
+        <TeamProfileCompare
+          teamA={draft.teamA}
+          teamB={draft.teamB}
+          info={info}
+          nameA={`Time ${name(draft.captainA)}`}
+          nameB={`Time ${name(draft.captainB)}`}
+          name={name}
+        />
+      )}
 
       {draft.status === "completed" ? (
         // Times definidos: a ordem das escolhas e o PPT viram histórico, recolhidos.

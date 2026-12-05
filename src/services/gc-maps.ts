@@ -32,6 +32,16 @@ export async function getGcCareer(since: Date | null = null): Promise<GcLine[]> 
 }
 
 /**
+ * Soma da GC da liga atual só pelo cache entre requisições (o PICK é atualizado ao vivo:
+ * nunca relê os mapas da liga a cada atualização). Sem liga ou sem cache: vazio.
+ */
+export async function getGcCareerCached(): Promise<GcLine[]> {
+  const scope = await leagueScope();
+  if (!scope || scope === "all") return [];
+  return (await cachedLeagueGcStats(scope.id, ""))?.lines ?? [];
+}
+
+/**
  * Dados da GC da liga atual (a partir de `since`): a linha somada de cada jogador e,
  * por mapa, os rounds e quantos o lado CT venceu.
  */

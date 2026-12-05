@@ -1,4 +1,5 @@
 import type { MapId } from "@/types/domain";
+import type { PickProfile } from "./pick-profile";
 
 export interface PickBadge {
   id: string;
@@ -26,4 +27,6 @@ export interface PickInfo {
   bestMaps: { mapId: MapId; name: string; winRate: number; played: number }[];
   /** Ativas, das mais relevantes para as outras. */
   badges: PickBadge[];
+  /** Perfil de jogo na liga (radar da GC); null sem mapas da GC com radar. */
+  profile?: PickProfile | null;
 }
