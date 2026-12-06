@@ -1,7 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { PeriodSelect } from "@/components/players/period-select";
 import { ProfileRadar, RadarLegend, type RadarSeries } from "@/components/stats/profile-radar";
-import { STYLE_COLOR, StyleBadge } from "@/components/stats/style-badge";
+import { STYLE_COLOR, STYLE_ICON, StyleBadge } from "@/components/stats/style-badge";
 import { formatDecimal } from "@/lib/format";
 import {
   archetypeLabel,
@@ -15,6 +15,7 @@ import {
   STYLE_LABEL,
   STYLE_MIN,
   type GcProfile,
+  type ProfileAxis,
   type PlayerProfileView,
 } from "@/lib/gc-profile";
 import type { PeriodOption } from "@/lib/player-period";
@@ -148,20 +149,22 @@ function Ready({
             {PROFILE_AXES.map((ax) => {
               const v = p[ax];
               const d = Math.round((v - 1) * 100);
+              const main = ax === top || v >= STYLE_MIN;
               return (
                 <li
                   key={ax}
                   title={AXIS_HINT[ax]}
-                  className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.75rem_3.5rem] items-center gap-2.5 text-sm"
+                  className="grid grid-cols-[5.5rem_minmax(0,1fr)_2.75rem_3.5rem] items-center gap-2.5 text-sm"
                 >
-                  <span className="font-semibold text-muted">{AXIS_LABEL[ax]}</span>
+                  <AxisName ax={ax} main={main} />
                   <span className="relative h-2 rounded-full bg-surface-3">
                     <span
-                      className={cn(
-                        "absolute inset-y-0 left-0 rounded-full",
-                        v >= STYLE_MIN ? "bg-brand" : "bg-border-strong",
-                      )}
-                      style={{ width: `${(Math.min(v, PROFILE_MAX) / PROFILE_MAX) * 100}%` }}
+                      className="absolute inset-y-0 left-0 rounded-full"
+                      style={{
+                        width: `${(Math.min(v, PROFILE_MAX) / PROFILE_MAX) * 100}%`,
+                        background: STYLE_COLOR[ax],
+                        opacity: main ? 1 : 0.4,
+                      }}
                     />
                     <span
                       aria-hidden
@@ -205,9 +208,13 @@ function Ready({
             {view.recent.length > 1 ? (
               <ul className="space-y-1.5">
                 {PROFILE_AXES.map((ax) => (
-                  <li key={ax} className="grid grid-cols-[4.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-xs">
-                    <span className="text-muted">{AXIS_LABEL[ax]}</span>
-                    <Spark values={view.recent.map((r) => r.profile[ax])} strong={ax === style.axis} />
+                  <li key={ax} className="grid grid-cols-[5.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-xs">
+                    <AxisName ax={ax} main={ax === top || p[ax] >= STYLE_MIN} />
+                    <Spark
+                      values={view.recent.map((r) => r.profile[ax])}
+                      color={STYLE_COLOR[ax]}
+                      strong={ax === top || p[ax] >= STYLE_MIN}
+                    />
                     <span className="text-right font-semibold tabular">
                       {formatDecimal(view.recent.at(-1)!.profile[ax], 2)}
                     </span>
@@ -244,8 +251,19 @@ const pct = (v: number) => {
   return d === 0 ? "na média da GC" : `${Math.abs(d)}% ${d > 0 ? "acima" : "abaixo"} da média da GC`;
 };
 
+/** Nome do eixo com o ícone do estilo dele (o eixo principal na cor do estilo). */
+function AxisName({ ax, main }: { ax: ProfileAxis; main: boolean }) {
+  const Icon = STYLE_ICON[ax];
+  return (
+    <span className="flex min-w-0 items-center gap-1.5 font-semibold text-muted">
+      <Icon className="size-3.5 shrink-0" style={{ color: STYLE_COLOR[ax], opacity: main ? 1 : 0.6 }} aria-hidden />
+      <span className={cn("truncate", main && "text-fg")}>{AXIS_LABEL[ax]}</span>
+    </span>
+  );
+}
+
 /** Linha do eixo mix a mix (tracejado: a média da GC). */
-function Spark({ values, strong }: { values: number[]; strong: boolean }) {
+function Spark({ values, color, strong }: { values: number[]; color: string; strong: boolean }) {
   // Escala do próprio eixo (com a média 1,0 sempre visível), para a variação aparecer.
   const lo = Math.min(1, ...values) - 0.1;
   const hi = Math.max(1, ...values) + 0.1;
@@ -265,8 +283,9 @@ function Spark({ values, strong }: { values: number[]; strong: boolean }) {
       <polyline
         points={pts.join(" ")}
         fill="none"
-        stroke={strong ? BRAND : "var(--color-muted)"}
-        strokeWidth={1.6}
+        stroke={color}
+        strokeOpacity={strong ? 1 : 0.5}
+        strokeWidth={strong ? 1.8 : 1.4}
         vectorEffect="non-scaling-stroke"
       />
     </svg>
