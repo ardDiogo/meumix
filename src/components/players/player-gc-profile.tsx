@@ -1,6 +1,7 @@
 import { Card } from "@/components/ui/card";
 import { PeriodSelect } from "@/components/players/period-select";
 import { ProfileRadar, RadarLegend, type RadarSeries } from "@/components/stats/profile-radar";
+import { STYLE_COLOR, StyleBadge } from "@/components/stats/style-badge";
 import { formatDecimal } from "@/lib/format";
 import {
   archetypeLabel,
@@ -9,7 +10,9 @@ import {
   MIN_PROFILE_MAPS,
   PROFILE_AXES,
   PROFILE_MAX,
+  profileLean,
   profileStyle,
+  STYLE_LABEL,
   STYLE_MIN,
   type GcProfile,
   type PlayerProfileView,
@@ -98,7 +101,7 @@ function Ready({
 }) {
   const p = view.profile!;
   const style = profileStyle(p);
-  const top = style.axis ?? PROFILE_AXES.reduce((b, ax) => (p[ax] > p[b] ? ax : b), PROFILE_AXES[0]);
+  const top = style.axis ?? profileLean(p);
   const series: RadarSeries[] = [{ profile: AVG, color: "var(--color-subtle)", dashed: true }];
   if (cmp) series.push({ profile: cmp.view.profile!, color: CMP, fill: tint(CMP, 12), dots: true });
   series.push({ profile: p, color: BRAND, fill: tint(BRAND, 20), dots: true });
@@ -117,12 +120,29 @@ function Ready({
           />
         </div>
         <div className="flex flex-col gap-4 px-4 py-4">
-          <div>
-            <div className="font-display text-3xl leading-none font-bold text-brand">{style.label}</div>
-            <p className="mt-1 text-xs text-muted">
-              {AXIS_LABEL[top]} {formatDecimal(p[top], 2)}: {pct(p[top])}
-              {style.axis ? "" : ` (nenhum eixo passou de ${formatDecimal(STYLE_MIN, 2)})`}
-            </p>
+          <div className="flex items-center gap-3">
+            <StyleBadge profile={p} variant="tile" />
+            <div className="min-w-0">
+              <div
+                className="font-display text-3xl leading-none font-bold"
+                style={{ color: style.axis ? STYLE_COLOR[style.axis] : BRAND }}
+              >
+                {style.label}
+              </div>
+              <p className="mt-1 text-xs text-muted">
+                {style.axis ? (
+                  <>
+                    {AXIS_LABEL[top]} {formatDecimal(p[top], 2)}: {pct(p[top])}
+                  </>
+                ) : (
+                  <>
+                    Nenhum eixo passou de {formatDecimal(STYLE_MIN, 2)} ·{" "}
+                    <span style={{ color: STYLE_COLOR[top] }}>puxa para {STYLE_LABEL[top]}</span> ({AXIS_LABEL[top]}{" "}
+                    {formatDecimal(p[top], 2)}: {pct(p[top])})
+                  </>
+                )}
+              </p>
+            </div>
           </div>
           <ul className="space-y-2.5">
             {PROFILE_AXES.map((ax) => {

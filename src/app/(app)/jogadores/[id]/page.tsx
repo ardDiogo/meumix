@@ -44,7 +44,8 @@ import { mapName } from "@/lib/maps";
 import { aggregatePlayer, playerResult, playerSide, seriesScore } from "@/lib/stats";
 import { getGcCareer, getGcProfileMaps } from "@/services/gc-maps";
 import { PlayerGcProfile } from "@/components/players/player-gc-profile";
-import { MIN_PROFILE_MAPS, playerProfileView, profileStyle } from "@/lib/gc-profile";
+import { MIN_PROFILE_MAPS, playerProfileView } from "@/lib/gc-profile";
+import { StyleBadge } from "@/components/stats/style-badge";
 import type { CompareSide } from "@/components/players/compare-players";
 import { mixesInPeriod, parsePlayerPeriod, playerPeriods } from "@/lib/player-period";
 import { PeriodSelect } from "@/components/players/period-select";
@@ -132,8 +133,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   const gcProfileAll = gcProfileMaps
     ? playerProfileView(gcProfileMaps.get(player.id) ?? [], newestIds(playedMixes))
     : null;
-  const gcStyle =
-    gcProfileAll?.profile && gcProfileAll.maps >= MIN_PROFILE_MAPS ? profileStyle(gcProfileAll.profile) : null;
+  const gcStyle = gcProfileAll?.profile && gcProfileAll.maps >= MIN_PROFILE_MAPS ? gcProfileAll.profile : null;
   const gcOther =
     other && gcProfileMaps
       ? {
@@ -263,12 +263,8 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="font-display text-2xl font-bold tracking-tight">{player.nickname}</h1>
               {gcStyle && (
-                <a
-                  href="#perfil"
-                  title="Estilo pelo radar da Gamers Club (todos os mixes)"
-                  className="rounded-full border border-brand/60 bg-brand/10 px-2.5 py-0.5 text-xs font-semibold text-brand hover:bg-brand/15"
-                >
-                  {gcStyle.label}
+                <a href="#perfil" className="rounded-full hover:brightness-125">
+                  <StyleBadge profile={gcStyle} title="Estilo pelo radar da Gamers Club (todos os mixes)." />
                 </a>
               )}
               <DemoBadge kind={kind} />

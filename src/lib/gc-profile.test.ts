@@ -9,6 +9,7 @@ import {
   playerProfileView,
   parseArchetype,
   parseProfile,
+  profileLean,
   profileStyle,
 } from "./gc-profile";
 
@@ -100,4 +101,13 @@ test("perfil do jogador: só os mixes escolhidos, selos e os últimos mixes em o
     ],
   );
   assert.equal(playerProfileView(maps, []).profile, null);
+});
+
+test("tendência: o eixo mais alto, mesmo abaixo de 1,15", () => {
+  const eq = { opening: 1.01, trading: 0.92, closing: 0.61, sniping: 0.8, utility: 0.81 };
+  assert.equal(profileStyle(eq).label, "Equilibrado");
+  assert.equal(profileLean(eq), "opening");
+  assert.equal(profileLean(P), "sniping");
+  // Empate: o primeiro eixo, como no estilo.
+  assert.equal(profileLean({ opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 }), "opening");
 });

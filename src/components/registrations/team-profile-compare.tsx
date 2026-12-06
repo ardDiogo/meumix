@@ -2,10 +2,10 @@
 
 import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
 import { formatDecimal } from "@/lib/format";
-import { AXIS_HINT, AXIS_LABEL, PROFILE_AXES, profileStyle } from "@/lib/gc-profile";
+import { AXIS_HINT, AXIS_LABEL, PROFILE_AXES } from "@/lib/gc-profile";
+import { StyleBadge } from "../stats/style-badge";
 import type { PickInfo } from "@/lib/pick-types";
 import { compareTeams, paceOf, teamProfile, usable, type CompareFact } from "@/lib/pick-profile";
-import { cn } from "@/lib/utils";
 
 const COLOR = { a: "var(--color-team-a)", b: "var(--color-team-b)" } as const;
 const tint = (c: string) => `color-mix(in srgb, ${c} 14%, transparent)`;
@@ -17,15 +17,12 @@ export function StyleChip({ info, className }: { info: PickInfo | undefined; cla
   const p = usable(info?.profile);
   if (!p) return null;
   return (
-    <span
-      title={`Estilo pelo radar da Gamers Club (${info!.profile!.maps} mapas na liga)`}
-      className={cn(
-        "inline-flex shrink-0 items-center rounded-full border border-border-strong px-1.5 text-[10px] leading-4 font-semibold whitespace-nowrap text-fg",
-        className,
-      )}
-    >
-      {profileStyle(p).label}
-    </span>
+    <StyleBadge
+      profile={p}
+      variant="icon"
+      className={className}
+      title={`Radar da Gamers Club: ${info!.profile!.maps} mapas na liga.`}
+    />
   );
 }
 

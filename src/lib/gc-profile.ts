@@ -96,6 +96,13 @@ export function profileStyle(p: GcProfile): { axis: ProfileAxis | null; label: s
   return p[best] >= STYLE_MIN ? { axis: best, label: STYLE_LABEL[best] } : { axis: null, label: "Equilibrado" };
 }
 
+/** Para onde o jogador puxa: o eixo mais alto, mesmo abaixo de STYLE_MIN (no empate, o primeiro). */
+export function profileLean(p: GcProfile): ProfileAxis {
+  let best: ProfileAxis = PROFILE_AXES[0];
+  for (const ax of PROFILE_AXES) if (p[ax] > p[best]) best = ax;
+  return best;
+}
+
 /** Média simples de vários perfis (ex.: os 5 de um time). */
 export function averageProfiles(list: GcProfile[]): GcProfile | null {
   if (!list.length) return null;

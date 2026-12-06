@@ -10,9 +10,9 @@ import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "../ui/dialog";
 import { ProfileRadar } from "../stats/profile-radar";
-import { profileStyle } from "@/lib/gc-profile";
 import { usable } from "@/lib/pick-profile";
 import { StyleChip } from "./team-profile-compare";
+import { StyleBadge } from "../stats/style-badge";
 
 /** Quantas insígnias aparecem direto na lista do PICK (as demais ficam nos detalhes). */
 export const PICK_BADGES_SHOWN = 3;
@@ -196,8 +196,8 @@ function PlayerDetails({ name, avatar, info }: { name: string; avatar: string | 
         if (!p) return null;
         return (
           <div>
-            <h3 className="mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
-              Perfil de jogo · {profileStyle(p).label}
+            <h3 className="mb-1 flex flex-wrap items-center gap-2 text-[11px] font-semibold tracking-wider text-muted uppercase">
+              Perfil de jogo <StyleBadge profile={p} className="tracking-normal normal-case" />
             </h3>
             <ProfileRadar
               className="mx-auto max-w-64"

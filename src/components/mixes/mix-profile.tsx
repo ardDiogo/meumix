@@ -9,7 +9,6 @@ import {
   averageProfiles,
   PROFILE_AXES,
   PROFILE_MAX,
-  profileStyle,
   STYLE_MIN,
   type GcProfile,
 } from "@/lib/gc-profile";
@@ -18,6 +17,7 @@ import type { StatRow } from "@/lib/match-highlights";
 import { shortNick } from "@/lib/auth/validation";
 import { cn } from "@/lib/utils";
 import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
+import { StyleBadge } from "../stats/style-badge";
 import { Avatar } from "../ui/avatar";
 import { TeamDot } from "./badges";
 
@@ -77,7 +77,6 @@ export function MixProfile({
   const [selKey, setSelKey] = useState(initial?.key ?? null);
   const sel = withProfile.find((i) => i.key === selKey) ?? initial;
   if (!sel || !mixAvg) return null;
-  const style = profileStyle(sel.profile!);
 
   return (
     <div>
@@ -89,7 +88,7 @@ export function MixProfile({
         <section className="flex flex-col bg-surface px-4 pt-3 pb-4">
           <h3 className="font-display text-base font-bold">{shortNick(sel.name)}</h3>
           <p className="text-xs text-muted">
-            {teamName(sel.team)} · estilo no mix: <b className="text-fg">{style.label}</b>
+            {teamName(sel.team)} · estilo no mix: <StyleBadge profile={sel.profile!} className="align-middle" />
             {sel.archetypes.length > 0 && ` · ${[...new Set(sel.archetypes)].map(archetypeLabel).join(", ")}`}
           </p>
           <ProfileRadar
@@ -167,7 +166,10 @@ export function MixProfile({
                       >
                         <Avatar name={i.name} src={i.avatarUrl} size="sm" />
                         <span className="min-w-0">
-                          <span className="block max-w-44 truncate">{shortNick(i.name)}</span>
+                          <span className="flex items-center gap-1.5">
+                            <span className="block max-w-40 truncate">{shortNick(i.name)}</span>
+                            {i.profile && <StyleBadge profile={i.profile} variant="icon" />}
+                          </span>
                           {i.archetypes.length > 0 && (
                             <span className="block text-[11px] font-semibold text-brand">
                               {[...new Set(i.archetypes)].map(archetypeLabel).join(", ")}
@@ -184,9 +186,7 @@ export function MixProfile({
                           </td>
                         ))}
                         <td className="px-2 py-2 text-center">
-                          <span className="inline-flex rounded-full border border-border-strong px-2.5 py-0.5 text-xs font-semibold whitespace-nowrap">
-                            {profileStyle(i.profile).label}
-                          </span>
+                          <StyleBadge profile={i.profile} lean={false} />
                         </td>
                       </>
                     ) : (
