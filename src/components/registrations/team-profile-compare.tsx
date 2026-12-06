@@ -3,7 +3,7 @@
 import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
 import { formatDecimal } from "@/lib/format";
 import { AXIS_HINT, AXIS_LABEL, PROFILE_AXES } from "@/lib/gc-profile";
-import { StyleBadge } from "../stats/style-badge";
+import { STYLE_COLOR, STYLE_ICON, StyleBadge } from "../stats/style-badge";
 import type { PickInfo } from "@/lib/pick-types";
 import { compareTeams, paceOf, teamProfile, usable, type CompareFact } from "@/lib/pick-profile";
 
@@ -126,9 +126,12 @@ export function TeamProfileCompare({
               <li
                 key={ax}
                 title={AXIS_HINT[ax]}
-                className="grid grid-cols-[3.75rem_minmax(0,1fr)_2.25rem_0.5rem_2.25rem] items-center gap-1.5 text-xs"
+                className="grid grid-cols-[4.75rem_minmax(0,1fr)_2.25rem_0.5rem_2.25rem] items-center gap-1.5 text-xs"
               >
-                <span className="font-semibold text-muted">{AXIS_LABEL[ax]}</span>
+                <span className="flex min-w-0 items-center gap-1 font-semibold text-muted">
+                  <AxisIcon ax={ax} />
+                  <span className="truncate">{AXIS_LABEL[ax]}</span>
+                </span>
                 <span className="flex h-1.5 overflow-hidden rounded-full bg-surface-3">
                   <span
                     className="transition-[width] duration-300"
@@ -146,6 +149,11 @@ export function TeamProfileCompare({
       </div>
     </section>
   );
+}
+
+function AxisIcon({ ax }: { ax: keyof typeof STYLE_ICON }) {
+  const Icon = STYLE_ICON[ax];
+  return <Icon className="size-3 shrink-0" style={{ color: STYLE_COLOR[ax] }} aria-hidden />;
 }
 
 function factText(f: CompareFact, team: { a: string; b: string }, name: (id: string) => string) {
