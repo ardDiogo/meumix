@@ -17,6 +17,9 @@ import { cn } from "@/lib/utils";
 import { MapIcon } from "@/components/maps/map-icon";
 import type { GcLine } from "@/lib/gc-analysis";
 import { getGcStats } from "@/services/gc-maps";
+import { LeagueProfiles } from "@/components/stats/league-profiles";
+import { MIN_PROFILE_MAPS } from "@/lib/gc-profile";
+import { playerHref } from "@/lib/player-slug";
 
 export const metadata: Metadata = { title: "Estatísticas" };
 
@@ -110,7 +113,7 @@ const BOARDS: Board[] = [
   { title: "Mais lanternas", value: (s) => s.lanterns, format: (n) => String(n), total: true },
 ];
 
-const TABS = { mapas: "Mapas", lideres: "Líderes", gc: "Dados da GC" } as const;
+const TABS = { mapas: "Mapas", lideres: "Líderes", gc: "Dados da GC", perfis: "Perfis" } as const;
 type Tab = keyof typeof TABS;
 
 export default async function StatsPage({ searchParams }: PageProps<"/estatisticas">) {
@@ -121,7 +124,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
   const perMix = sp.media === "mix";
   const [stats, session] = await Promise.all([getCommunityStats({ period }), getSession().catch(() => null)]);
   const { kind, community, totals, maps, leaders, minMixes, mapWinners, names, avatars, players, since } = stats;
-  const gc = tab === "gc" || tab === "mapas" ? await getGcStats(since) : { lines: [], sides: {} };
+  const gc = tab === "gc" || tab === "mapas" || tab === "perfis" ? await getGcStats(since) : { lines: [], sides: {} };
   const viewerId = session?.id ?? null;
 
   const href = (over: Record<string, string | null>) => {
@@ -272,7 +275,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
         </>
       )}
 
-      {tab !== "mapas" && (
+      {tab !== "mapas" && tab !== "perfis" && (
         <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-sm font-semibold tracking-wide text-muted uppercase">
             {tab === "lideres" ? "Líderes" : "Dados da GC"}{" "}
@@ -312,6 +315,33 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
           })}
         </div>
       )}
+      {tab === "perfis" &&
+        (() => {
+          // Radar da GC no período: quem tem mapas suficientes entra; os outros ficam listados.
+          const byId = new Map(players.map((p) => [p.id, p]));
+          const known = gc.lines.filter((l) => l.userId && byId.has(l.userId));
+          const items = known
+            .filter((l) => l.profile && l.profileMaps >= MIN_PROFILE_MAPS)
+            .map((l) => {
+              const p = byId.get(l.userId!)!;
+              return { id: p.id, name: p.nickname, href: playerHref(p), profile: l.profile!, maps: l.profileMaps };
+            });
+          const without = known
+            .filter((l) => !(l.profile && l.profileMaps >= MIN_PROFILE_MAPS))
+            .map((l) => byId.get(l.userId!)!.nickname)
+            .sort((a, b) => a.localeCompare(b, "pt-BR"));
+          return items.length ? (
+            <div className="mt-4">
+              <LeagueProfiles items={items} without={without} viewerId={viewerId} />
+            </div>
+          ) : (
+            <Card className="mt-4">
+              <p className="px-4 py-8 text-center text-sm text-muted">
+                Nenhum jogador com {MIN_PROFILE_MAPS} mapas da GC com radar no período.
+              </p>
+            </Card>
+          );
+        })()}
       {tab === "gc" &&
         (gc.lines.length > 0 ? (
           <GcLeaders lines={gc.lines} players={players} perMap={perMix} viewerId={viewerId} />
