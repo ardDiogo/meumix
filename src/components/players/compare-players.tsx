@@ -10,6 +10,9 @@ import { Card } from "../ui/card";
 import { Avatar } from "../ui/avatar";
 import { Table, TD, TH, THead, TR } from "../ui/table";
 import { CompareSelect } from "./compare-select";
+import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
+import { STYLE_COLOR, STYLE_ICON, StyleBadge } from "../stats/style-badge";
+import { AXIS_HINT, AXIS_LABEL, MIN_PROFILE_MAPS, PROFILE_AXES, type GcProfile } from "@/lib/gc-profile";
 
 type Better = "higher" | "lower";
 
@@ -29,6 +32,125 @@ export interface CompareExtra {
   /** Um contra o outro: mixes, vitórias de quem está no perfil e do outro. */
   against: { played: number; mine: number; theirs: number };
   maps: { mapId: MapId; a: { played: number; winRate: number }; b: { played: number; winRate: number } }[];
+  /** Radar da GC de cada um (todos os mixes) e quantos mapas entraram. */
+  profiles?: { a: GcProfile | null; aMaps: number; b: GcProfile | null; bMaps: number } | null;
+}
+
+const COLOR_A = "var(--color-brand)";
+const COLOR_B = "var(--color-team-a)";
+const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
+
+/** Os dois radares sobrepostos, o estilo de cada um e o eixo a eixo (estilo não é "melhor" ou "pior"). */
+function CompareProfiles({
+  nameA,
+  nameB,
+  p,
+}: {
+  nameA: string;
+  nameB: string;
+  p: NonNullable<CompareExtra["profiles"]>;
+}) {
+  const a = p.a && p.aMaps >= MIN_PROFILE_MAPS ? p.a : null;
+  const b = p.b && p.bMaps >= MIN_PROFILE_MAPS ? p.b : null;
+  if (!a && !b) return null;
+  const missing = [!a && nameA, !b && nameB].filter(Boolean).join(" e ");
+  return (
+    <div className="border-t border-border px-4 py-3">
+      <div className="mb-2 text-[11px] font-semibold tracking-wider text-muted uppercase">
+        Perfil de jogo (radar da GC)
+      </div>
+      <div className="grid items-center gap-4 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
+        <div>
+          <ProfileRadar
+            className="mx-auto max-w-xs"
+            label={`Perfil de jogo de ${nameA} e ${nameB}`}
+            series={[
+              {
+                profile: { opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 },
+                color: "var(--color-subtle)",
+                dashed: true,
+              },
+              ...(b ? [{ profile: b, color: COLOR_B, fill: tint(COLOR_B, 12), dots: true }] : []),
+              ...(a ? [{ profile: a, color: COLOR_A, fill: tint(COLOR_A, 18), dots: true }] : []),
+            ]}
+          />
+          <RadarLegend
+            items={[
+              ...(a ? [{ label: nameA, color: COLOR_A }] : []),
+              ...(b ? [{ label: nameB, color: COLOR_B }] : []),
+              { label: "Média da GC (1,0)", color: "var(--color-subtle)", dashed: true },
+            ]}
+          />
+        </div>
+        <div className="flex flex-col gap-3">
+          <div className="grid gap-2 text-sm sm:grid-cols-2">
+            {(
+              [
+                [nameA, a, p.aMaps, COLOR_A],
+                [nameB, b, p.bMaps, COLOR_B],
+              ] as const
+            ).map(([n, prof, maps, c]) => (
+              <div key={n} className="min-w-0 rounded-md border border-border bg-surface-2/40 px-3 py-2">
+                <div className="flex items-center gap-1.5 truncate font-semibold">
+                  <span className="size-2 shrink-0 rounded-full" style={{ background: c }} aria-hidden />
+                  <span className="truncate">{n}</span>
+                </div>
+                <div className="mt-1">
+                  {prof ? (
+                    <StyleBadge profile={prof} />
+                  ) : (
+                    <span className="text-xs text-subtle">Sem radar suficiente</span>
+                  )}
+                </div>
+                <div className="mt-1 text-[11px] text-subtle">
+                  {maps} {maps === 1 ? "mapa" : "mapas"} da GC
+                </div>
+              </div>
+            ))}
+          </div>
+          {a && b && (
+            <ul className="space-y-1.5">
+              {PROFILE_AXES.map((ax) => {
+                const Icon = STYLE_ICON[ax];
+                const max = Math.max(a[ax], b[ax], 1.2);
+                return (
+                  <li
+                    key={ax}
+                    title={AXIS_HINT[ax]}
+                    className="grid grid-cols-[5rem_2.5rem_minmax(0,1fr)_minmax(0,1fr)_2.5rem] items-center gap-1.5 text-xs"
+                  >
+                    <span className="flex min-w-0 items-center gap-1 font-semibold text-muted">
+                      <Icon className="size-3 shrink-0" style={{ color: STYLE_COLOR[ax] }} aria-hidden />
+                      <span className="truncate">{AXIS_LABEL[ax]}</span>
+                    </span>
+                    <span className="text-right font-semibold tabular">{formatDecimal(a[ax], 2)}</span>
+                    <span className="flex h-1.5 justify-end overflow-hidden rounded-l-full bg-surface-3">
+                      <span
+                        className="rounded-l-full"
+                        style={{ width: `${(a[ax] / max) * 100}%`, background: COLOR_A }}
+                      />
+                    </span>
+                    <span className="flex h-1.5 overflow-hidden rounded-r-full bg-surface-3">
+                      <span
+                        className="rounded-r-full"
+                        style={{ width: `${(b[ax] / max) * 100}%`, background: COLOR_B }}
+                      />
+                    </span>
+                    <span className="font-semibold tabular">{formatDecimal(b[ax], 2)}</span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          {missing && (
+            <p className="text-[11px] text-subtle">
+              {missing} ainda não {missing.includes(" e ") ? "têm" : "tem"} {MIN_PROFILE_MAPS} mapas da GC com radar.
+            </p>
+          )}
+        </div>
+      </div>
+    </div>
+  );
 }
 
 /** Menos que isso (de um dos dois): a comparação é só indicativa. */
@@ -266,6 +388,10 @@ export function ComparePlayers({
               })}
             </tbody>
           </Table>
+
+          {extra?.profiles && (
+            <CompareProfiles nameA={player.nickname} nameB={other.player.nickname} p={extra.profiles} />
+          )}
 
           {extra && extra.maps.length > 0 && (
             <div className="border-t border-border px-4 py-3">

@@ -126,7 +126,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   const gcProfileMaps =
     kind === "supabase"
       ? await getGcProfileMaps(other ? [player.id, other.player.id] : [player.id], [
-          ...new Set([...playedMixes.map((m) => m.id), ...otherPeriodIds]),
+          ...new Set([...playedMixes.map((m) => m.id), ...otherMixesAll.map((m) => m.id)]),
         ]).catch(() => null)
       : null;
   const gcProfile = gcProfileMaps ? playerProfileView(gcProfileMaps.get(player.id) ?? [], periodIds) : null;
@@ -227,6 +227,18 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           together,
           against,
           maps,
+          // Radar de todos os mixes de cada um (o mesmo do cabeçalho do perfil).
+          profiles: gcProfileMaps
+            ? (() => {
+                const vb = playerProfileView(gcProfileMaps.get(other.player.id) ?? [], newestIds(otherMixes));
+                return {
+                  a: gcProfileAll?.profile ?? null,
+                  aMaps: gcProfileAll?.maps ?? 0,
+                  b: vb.profile,
+                  bMaps: vb.maps,
+                };
+              })()
+            : null,
         };
       })()
     : null;

@@ -23,6 +23,9 @@ import { aggregatePlayer, playerResult } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { BadgeIcon } from "@/components/badges/badge-icon";
 import { playerBadges } from "@/services/badges";
+import { getGcCareerCached } from "@/services/gc-maps";
+import { StyleBadge } from "@/components/stats/style-badge";
+import { MIN_PROFILE_MAPS, PROFILE_AXES, profileStyle, type GcProfile } from "@/lib/gc-profile";
 
 export const metadata: Metadata = { title: "Jogadores" };
 
@@ -32,19 +35,30 @@ const INACTIVE_DAYS = 30;
 const MAX_BADGES = 3;
 
 export default async function PlayersPage({ searchParams }: PageProps<"/jogadores">) {
-  const { q, ordem, nivel } = await searchParams;
+  const { q, ordem, nivel, perfil } = await searchParams;
   const query = typeof q === "string" ? q.slice(0, 64) : "";
   const sort: PlayerSort = typeof ordem === "string" && ordem in PLAYER_SORTS ? (ordem as PlayerSort) : "elo";
   const levelFilter = typeof nivel === "string" && /^([1-9]|10)$/.test(nivel) ? Number(nivel) : null;
+  // Estilo pelo radar da GC (um eixo ou "equilibrado"); quem não tem radar suficiente sai do filtro.
+  const styleFilter =
+    typeof perfil === "string" && (perfil === "equilibrado" || (PROFILE_AXES as readonly string[]).includes(perfil))
+      ? perfil
+      : null;
   const ds = getDataSource();
-  const [all, granted, mixes, history, levels, session] = await Promise.all([
+  const [all, granted, mixes, history, levels, session, gcLines] = await Promise.all([
     searchPlayers(""),
     playerBadges(),
     ds.listMixes({ status: "finished" }),
     ds.getEloHistory().catch(() => []),
     getLevels(),
     getSession().catch(() => null),
+    ds.kind === "supabase" ? getGcCareerCached().catch(() => []) : [],
   ]);
+  // Radar da GC na liga (o mesmo do PICK): só com mapas suficientes.
+  const profileOf = new Map<string, GcProfile>();
+  for (const l of gcLines)
+    if (l.userId && l.profile && l.profileMaps >= MIN_PROFILE_MAPS) profileOf.set(l.userId, l.profile);
+  const styleKey = (p: GcProfile | undefined) => (p ? (profileStyle(p).axis ?? "equilibrado") : null);
   const badgesOf = new Map<string, typeof granted>();
   for (const b of granted) badgesOf.set(b.userId, [...(badgesOf.get(b.userId) ?? []), b]);
   const now = ds.now().getTime();
@@ -76,6 +90,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       elo30: eloChangeSince(historyOf.get(player.id) ?? [], since30),
       daysOff: last ? Math.floor((now - new Date(last).getTime()) / DAY) : null,
       level: levelForElo(elo, levels).level,
+      profile: profileOf.get(player.id),
     };
   });
 
@@ -90,15 +105,21 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
     nome: (a, b) => a.player.nickname.localeCompare(b.player.nickname, "pt-BR"),
   };
   const results = rows
-    .filter((r) => (!qn || norm(r.player.nickname).includes(qn)) && (levelFilter == null || r.level === levelFilter))
+    .filter(
+      (r) =>
+        (!qn || norm(r.player.nickname).includes(qn)) &&
+        (levelFilter == null || r.level === levelFilter) &&
+        (styleFilter == null || styleKey(r.profile) === styleFilter),
+    )
     .sort(sorters[sort]);
   const keep = Object.fromEntries(
     [
       ["ordem", sort === "elo" ? "" : sort],
       ["nivel", levelFilter ? String(levelFilter) : ""],
+      ["perfil", styleFilter ?? ""],
     ].filter(([, v]) => v),
   );
-  const filtered = !!query || levelFilter != null;
+  const filtered = !!query || levelFilter != null || styleFilter != null;
 
   return (
     <>
@@ -110,7 +131,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <PlayerSearch className="w-full sm:max-w-sm" defaultValue={query} keep={keep} />
-          <PlayerFilters sort={sort} level={levelFilter} />
+          <PlayerFilters sort={sort} level={levelFilter} style={styleFilter} />
         </div>
         <p className="text-sm text-muted" aria-live="polite">
           {filtered ? `${results.length} de ${rows.length} jogadores` : `${rows.length} jogadores`}
@@ -142,6 +163,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
                       <div className="flex min-w-0 items-center gap-1.5">
                         <span className="shrink-0 text-xs text-subtle tabular">#{r.position}</span>
                         <span className="truncate font-medium group-hover:text-brand">{player.nickname}</span>
+                        {r.profile && <StyleBadge profile={r.profile} variant="icon" />}
                         {me && (
                           <span className="shrink-0 rounded bg-brand/15 px-1 text-[10px] font-bold text-brand uppercase">
                             você
