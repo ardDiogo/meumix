@@ -98,9 +98,6 @@ async function readGcRows(scope: Awaited<ReturnType<typeof leagueScope>>, day: s
   }
 }
 
-/** Mapas importados antes disto não têm o radar da GC (o campo `profile` começou a ser guardado aqui). */
-const PROFILE_SINCE = "2026-12-05";
-
 /**
  * Mapas da GC em que estes jogadores aparecem, entre os mixes dados, só com o que o
  * perfil de jogo usa. Lê pelo cliente de quem abriu a página (vale a regra de leitura da
@@ -124,7 +121,6 @@ export async function getGcProfileMaps(
           .from("match_gc_maps")
           .select("match_id, map_order, sa:data->scoreA, sb:data->scoreB, players:data->players")
           .in("match_id", chunk)
-          .gte("created_at", PROFILE_SINCE)
           .contains("data", { players: [{ userId: playerId }] }),
       );
     } catch {
@@ -145,4 +141,31 @@ export async function getGcProfileMaps(
     }
   }
   return out;
+}
+
+/**
+ * Mapas da GC ainda sem radar e nunca conferidos (os importados antes do perfil de jogo),
+ * pelo número da partida na GC. Página do super admin; lê só colunas pequenas.
+ */
+export async function listGcProfileBackfill(): Promise<{ ids: string[]; total: number } | null> {
+  const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
+  const { needsBackfill } = await import("@/lib/gc-profile-backfill");
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  type Row = { gc_match_id: string | null; p0: unknown; checked: unknown };
+  try {
+    const rows = await allPages<Row>((from, to) =>
+      admin
+        .from("match_gc_maps")
+        .select("gc_match_id, p0:data->players->0->profile, checked:data->profileChecked")
+        .not("gc_match_id", "is", null)
+        .order("match_id")
+        .order("map_order")
+        .range(from, to),
+    );
+    const ids = [...new Set(rows.filter(needsBackfill).map((r) => r.gc_match_id!))];
+    return { ids, total: rows.length };
+  } catch {
+    return null;
+  }
 }

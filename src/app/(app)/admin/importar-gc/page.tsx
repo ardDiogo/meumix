@@ -1,11 +1,13 @@
 import { Download, LockKeyhole } from "lucide-react";
 import type { Metadata } from "next";
+import { GcProfileBackfillLink } from "@/components/admin/gc-profile-backfill";
 import { GcReceiver } from "@/components/admin/gc-receiver";
 import { PageHeader } from "@/components/page-header";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getPermissions } from "@/services/auth";
 import { isChampionshipOrganizer } from "@/services/championships";
+import { listGcProfileBackfill } from "@/services/gc-maps";
 
 export const metadata: Metadata = { title: "Importar da GC" };
 
@@ -24,6 +26,8 @@ export default async function ImportGcPage() {
       </Card>
     );
   }
+  // Mapas antigos sem o radar da GC: só o super admin vê (e a seção some quando não falta nenhum).
+  const backfill = session?.isSuperAdmin ? await listGcProfileBackfill() : null;
   return (
     <>
       <PageHeader
@@ -36,6 +40,14 @@ export default async function ImportGcPage() {
           <GcReceiver />
         </CardContent>
       </Card>
+      {backfill && backfill.ids.length > 0 && (
+        <Card className="mt-4">
+          <CardHeader title="Completar perfis antigos" description="Só o super admin vê esta seção." />
+          <CardContent>
+            <GcProfileBackfillLink ids={backfill.ids} />
+          </CardContent>
+        </Card>
+      )}
     </>
   );
 }
