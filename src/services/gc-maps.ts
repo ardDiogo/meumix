@@ -142,30 +142,3 @@ export async function getGcProfileMaps(
   }
   return out;
 }
-
-/**
- * Mapas da GC ainda sem radar e nunca conferidos (os importados antes do perfil de jogo),
- * pelo número da partida na GC. Página do super admin; lê só colunas pequenas.
- */
-export async function listGcProfileBackfill(): Promise<{ ids: string[]; total: number } | null> {
-  const { createSupabaseAdminClient } = await import("@/lib/supabase/admin");
-  const { needsBackfill } = await import("@/lib/gc-profile-backfill");
-  const admin = createSupabaseAdminClient();
-  if (!admin) return null;
-  type Row = { gc_match_id: string | null; p0: unknown; checked: unknown };
-  try {
-    const rows = await allPages<Row>((from, to) =>
-      admin
-        .from("match_gc_maps")
-        .select("gc_match_id, p0:data->players->0->profile, checked:data->profileChecked")
-        .not("gc_match_id", "is", null)
-        .order("match_id")
-        .order("map_order")
-        .range(from, to),
-    );
-    const ids = [...new Set(rows.filter(needsBackfill).map((r) => r.gc_match_id!))];
-    return { ids, total: rows.length };
-  } catch {
-    return null;
-  }
-}

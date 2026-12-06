@@ -324,8 +324,6 @@ export interface GcMapStored {
   rounds: { w: "A" | "B"; r: string; ct: "A" | "B" }[];
   players: (Omit<GcPlayer, "team" | "steamId"> & { team: "A" | "B"; userId: string | null })[];
   clips: GcClip[];
-  /** Radar já conferido na GC (mapas antigos completados pelo admin), com ou sem dados. */
-  profileChecked?: boolean;
 }
 
 /**
