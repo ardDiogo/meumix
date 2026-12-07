@@ -19,8 +19,8 @@ export interface CompareOption {
 
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 
-/** Quantos jogadores a busca sugere antes de digitar (os mais perto no ranking). */
-const NEAR = 6;
+/** Quantas linhas acima do próprio jogador a lista mostra ao abrir (ele fica perto do topo). */
+const ABOVE = 3;
 
 /**
  * Atalho "Comparar" no topo do perfil: abre uma busca de jogadores e, ao escolher,
@@ -52,20 +52,19 @@ export function CompareButton({
     document.getElementById("comparar")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }, [current]);
 
+  // Todos os jogadores, na ordem do ranking (o próprio aparece marcado, sem clique).
   const list = useMemo(() => {
     const q = normalize(query.trim());
-    const others = options.filter((o) => o.id !== playerId);
-    if (q) return others.filter((o) => normalize(o.nickname).includes(q)).slice(0, 30);
+    return q ? options.filter((o) => normalize(o.nickname).includes(q)) : options;
+  }, [options, query]);
+
+  // Ao abrir (sem busca), a lista já começa perto do jogador do perfil.
+  const scrollNearMe = (ul: HTMLUListElement | null) => {
+    if (!ul || query.trim()) return;
     const me = options.findIndex((o) => o.id === playerId);
-    if (me < 0) return others.slice(0, NEAR);
-    // Os vizinhos no ranking, do mais perto para o mais longe.
-    return others
-      .map((o) => ({ o, d: Math.abs(options.indexOf(o) - me) }))
-      .sort((a, b) => a.d - b.d)
-      .slice(0, NEAR)
-      .map((x) => x.o)
-      .sort((a, b) => a.position - b.position);
-  }, [options, playerId, query]);
+    const row = ul.children[Math.max(0, me - ABOVE)] as HTMLElement | undefined;
+    if (me > ABOVE && row) ul.scrollTop = row.offsetTop;
+  };
 
   const pick = (id: string) => {
     setOpen(false);
@@ -115,28 +114,43 @@ export function CompareButton({
             />
           </label>
           <p className="mt-3 mb-1 text-[11px] font-semibold tracking-wider text-muted uppercase">
-            {query.trim() ? "Resultados" : "Mais perto no ranking"}
+            {query.trim() ? "Resultados" : `Todos os jogadores (${options.length - 1}), pela ordem do ranking`}
           </p>
           {list.length ? (
-            <ul className="max-h-72 space-y-0.5 overflow-y-auto text-sm">
-              {list.map((o) => (
-                <li key={o.id}>
-                  <button
-                    type="button"
-                    onClick={() => pick(o.id)}
-                    className={cn(
-                      "flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-surface-2",
-                      current?.id === o.id && "bg-brand/10",
-                    )}
+            <ul ref={scrollNearMe} className="relative max-h-80 space-y-0.5 overflow-y-auto text-sm">
+              {list.map((o) =>
+                o.id === playerId ? (
+                  <li
+                    key={o.id}
+                    className="flex items-center gap-3 rounded-md border border-dashed border-border px-2 py-2 text-muted"
                   >
                     <Avatar name={o.nickname} src={o.avatarUrl} size="sm" />
-                    <span className="min-w-0 flex-1 truncate font-medium">{o.nickname}</span>
-                    <span className="shrink-0 text-xs text-muted tabular">
+                    <span className="min-w-0 flex-1 truncate font-medium">
+                      {o.nickname} <span className="text-xs font-normal">(este perfil)</span>
+                    </span>
+                    <span className="shrink-0 text-xs tabular">
                       #{o.position} · ELO {o.elo}
                     </span>
-                  </button>
-                </li>
-              ))}
+                  </li>
+                ) : (
+                  <li key={o.id}>
+                    <button
+                      type="button"
+                      onClick={() => pick(o.id)}
+                      className={cn(
+                        "flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-surface-2",
+                        current?.id === o.id && "bg-brand/10",
+                      )}
+                    >
+                      <Avatar name={o.nickname} src={o.avatarUrl} size="sm" />
+                      <span className="min-w-0 flex-1 truncate font-medium">{o.nickname}</span>
+                      <span className="shrink-0 text-xs text-muted tabular">
+                        #{o.position} · ELO {o.elo}
+                      </span>
+                    </button>
+                  </li>
+                ),
+              )}
             </ul>
           ) : (
             <p className="py-4 text-center text-sm text-muted">Nenhum jogador encontrado.</p>
