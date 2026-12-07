@@ -2,15 +2,14 @@
 
 import { AlertTriangle, Loader2, LogIn, UserMinus, UserPlus } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { joinMix, leaveMix } from "@/app/(app)/inscricoes/actions";
+import { joinMix } from "@/app/(app)/inscricoes/actions";
 import { useServerClock, useTick } from "@/hooks/use-server-clock";
-import { isLateLeave, STRIKES_TO_SUSPEND, SUSPENSION_MIXES } from "@/lib/strikes";
 import { clearRefreshUrgent, markRefreshUrgent } from "@/lib/refresh-urgency";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
-import { Dialog, DialogClose, DialogContent, DialogTrigger } from "../ui/dialog";
+import { LeaveMixDialog } from "./leave-mix-dialog";
 
 /* Regras: docs/regras-do-mix.md, seção 2. */
 const RETRY_DELAYS_S = [1, 1, 2, 2, 3, 3, 5, 5, 10, 10];
@@ -149,7 +148,6 @@ export function JoinButton({
   const { synced, now } = useServerClock();
   useTick(1000);
   const [processing, setProcessing] = useState(false);
-  const [leaving, startLeave] = useTransition();
   const [confirmLeave, setConfirmLeave] = useState(false);
   const inFlight = useRef(false);
 
@@ -285,46 +283,19 @@ export function JoinButton({
     }
     // Sair do mix pede confirmação: quem sai perde a vaga e, se voltar, entra no fim da lista.
     return (
-      <Dialog open={confirmLeave} onOpenChange={setConfirmLeave}>
-        <DialogTrigger asChild>
-          <Button variant="secondary" size="lg" className="w-full" disabled={leaving}>
-            {leaving ? <Loader2 className="animate-spin" /> : <UserMinus />} Cancelar minha inscrição
+      <LeaveMixDialog
+        scheduleId={scheduleId}
+        date={date}
+        rules={{ classified, strikes, eventAt, lateLeaveRule }}
+        now={serverNow}
+        open={confirmLeave}
+        onOpenChange={setConfirmLeave}
+        trigger={
+          <Button variant="secondary" size="lg" className="w-full">
+            <UserMinus /> Cancelar minha inscrição
           </Button>
-        </DialogTrigger>
-        <DialogContent
-          title="Deseja sair do mix?"
-          description="Você perde a sua vaga na lista. Se entrar de novo, volta para o fim da fila e pode ficar como reserva."
-        >
-          {lateLeaveRule && isLateLeave(classified, eventAt, serverNow) && (
-            <div className="flex gap-2 rounded-md border border-loss/40 bg-loss/10 px-3 py-2 text-sm text-loss">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden />
-              <p>
-                Faltam menos de 3h. Sair agora conta <strong>1 falta</strong> (você tem {strikes}/{STRIKES_TO_SUSPEND}
-                ). Com {STRIKES_TO_SUSPEND} faltas, você fica <strong>{SUSPENSION_MIXES} mixes só como reserva</strong>.
-              </p>
-            </div>
-          )}
-          <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-            <DialogClose asChild>
-              <Button variant="secondary">Continuar no mix</Button>
-            </DialogClose>
-            <Button
-              variant="danger"
-              disabled={leaving}
-              onClick={() =>
-                startLeave(async () => {
-                  const r = await leaveMix(scheduleId, date);
-                  setConfirmLeave(false);
-                  if (r.ok) toast.success(r.message);
-                  else toast.error(r.message);
-                })
-              }
-            >
-              {leaving ? <Loader2 className="animate-spin" /> : <UserMinus />} Sim, sair do mix
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
+        }
+      />
     );
   }
 

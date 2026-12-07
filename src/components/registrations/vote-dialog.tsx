@@ -1,7 +1,19 @@
 "use client";
 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, Crown, Loader2, Map as MapIcon, Scale, ThumbsDown, ThumbsUp, Vote, X } from "lucide-react";
+import {
+  Check,
+  Crown,
+  Info,
+  Loader2,
+  LogOut,
+  Map as MapIcon,
+  Scale,
+  ThumbsDown,
+  ThumbsUp,
+  Vote,
+  X,
+} from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { submitCaptainVotes, submitMapVotes } from "@/app/(app)/inscricoes/actions";
@@ -11,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { MapIcon as MapEmblem } from "@/components/maps/map-icon";
+import { LeaveMixDialog, type LeaveRules } from "./leave-mix-dialog";
 import type { MapId } from "@/types/domain";
 
 type Step = "suggestion" | "captains" | "maps" | "done";
@@ -38,6 +51,7 @@ export function VoteDialog({
   mandatory,
   mapsClosed = false,
   suggestion = null,
+  leave = null,
 }: {
   scheduleId: string;
   date: string;
@@ -52,6 +66,8 @@ export function VoteDialog({
   mapsClosed?: boolean;
   /** Sugestão de times em votação (nomes já resolvidos): é a 1ª etapa. */
   suggestion?: DialogSuggestion | null;
+  /** Regras da saída: com elas, quem não vai jogar acha o caminho para sair (depois de votar). */
+  leave?: LeaveRules | null;
 }) {
   const pendingSuggestion = !!suggestion && suggestion.myVote === null;
   // Com a sugestão em votação, capitães só se ela for recusada.
@@ -84,6 +100,7 @@ export function VoteDialog({
   const [captains, setCaptains] = useState<string[]>(myCaptains);
   const [chosenMaps, setChosenMaps] = useState<string[]>(myMaps);
   const [saving, start] = useTransition();
+  const [leaveAt, setLeaveAt] = useState<number | null>(null);
 
   const toggle = (list: string[], id: string, max: number) =>
     list.includes(id) ? list.filter((x) => x !== id) : list.length < max ? [...list, id] : list;
@@ -267,6 +284,30 @@ export function VoteDialog({
                 <p className="mt-1 text-sm text-muted">
                   Você pode alterar seus votos até a seleção de equipes começar.
                 </p>
+                {leave && (
+                  <div className="mt-4 border-t border-border pt-3 text-center text-sm">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setOpen(false);
+                        setLeaveAt(Date.now());
+                      }}
+                      className="inline-flex items-center gap-1.5 font-semibold text-loss underline decoration-loss/40 underline-offset-4 hover:decoration-loss"
+                    >
+                      <LogOut className="size-3.5" aria-hidden /> Não vou poder jogar: sair do mix
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+            {/* Com a lista fechada, o classificado só sai depois de votar (docs/regras-do-mix.md, seção 8). */}
+            {leave && locked && step !== "done" && (
+              <div className="mt-4 flex gap-2 rounded-md border border-border bg-surface-2 p-3 text-xs text-muted">
+                <Info className="mt-0.5 size-4 shrink-0 text-brand" aria-hidden />
+                <p>
+                  <b className="text-fg">Não vai poder jogar?</b> Conclua as votações primeiro. Depois a janela libera a
+                  saída do mix.
+                </p>
               </div>
             )}
           </div>
@@ -315,6 +356,16 @@ export function VoteDialog({
           </div>
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
+      {leave && (
+        <LeaveMixDialog
+          scheduleId={scheduleId}
+          date={date}
+          rules={leave}
+          now={leaveAt ?? 0}
+          open={leaveAt !== null}
+          onOpenChange={(o) => !o && setLeaveAt(null)}
+        />
+      )}
     </DialogPrimitive.Root>
   );
 }

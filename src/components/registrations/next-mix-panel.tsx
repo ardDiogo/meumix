@@ -492,6 +492,16 @@ export async function NextMixPanel() {
                   captainsLocked={!!draft}
                   mandatory={full}
                   mapsClosed={result.mix.tiebreaker.rounds.length > 0}
+                  leave={
+                    regWindow === "closed"
+                      ? null
+                      : {
+                          classified: true,
+                          strikes: result.mix.myStrikes,
+                          eventAt: occurrence.eventAt.getTime(),
+                          lateLeaveRule: result.mix.strikeRules.lateLeave,
+                        }
+                  }
                   suggestion={
                     !draft && result.mix.suggestion?.status === "pending"
                       ? {
