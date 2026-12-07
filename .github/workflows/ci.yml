@@ -40,6 +40,8 @@ jobs:
         run: npm run test:excluir-falta
       - name: Votos de capitão (quem sai do mix)
         run: npm run test:votos
+      - name: Tempo real (ritmo das recargas)
+        run: npm run test:tempo-real
       - name: Importação da GC e perfil de jogo (radar)
         run: npm run test:gc
       - name: Limite de requisições

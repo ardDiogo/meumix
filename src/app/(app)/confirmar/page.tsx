@@ -111,6 +111,7 @@ export default async function ConfirmarPage({ searchParams }: PageProps<"/confir
           finalized: !!result.mix.finalizedMatchId,
         })}
         opensAt={occurrence.opensAt.getTime()}
+        openingAt={occurrence.opensAt.getTime()}
       />
       <Card>
         <div className="space-y-4 p-5 text-center">

@@ -27,11 +27,11 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   const user = data.user;
   if (error || !user) return null;
 
-  const { data: profile } = await supabase
-    .from("profiles")
-    .select("display_name, role")
-    .eq("id", user.id)
-    .maybeSingle();
+  // Perfil e papel na liga ao mesmo tempo (cada consulta ao banco custa uma ida e volta).
+  const [{ data: profile }, communityRole] = await Promise.all([
+    supabase.from("profiles").select("display_name, role").eq("id", user.id).maybeSingle(),
+    leagueRole(supabase, user.id),
+  ]);
   const email = user.email ?? "";
 
   return {
@@ -41,7 +41,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
       profile?.display_name ?? (user.user_metadata?.display_name as string | undefined) ?? email.split("@")[0]!,
     role: profile?.role === "admin" ? "admin" : "user",
     isSuperAdmin: isSuperAdminEmail(email, !!user.email_confirmed_at),
-    communityRole: await leagueRole(supabase, user.id),
+    communityRole,
   };
 });
 
@@ -54,11 +54,15 @@ async function leagueRole(
   supabase: NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>,
   userId: string,
 ): Promise<CommunityRole | null> {
-  const { data, error } = await supabase
-    .from("league_members")
-    .select("league_id, role, active, communities(slug, sort_order, weekday)")
-    .eq("user_id", userId)
-    .eq("active", true);
+  // As ligas com mix hoje (deduplicada na requisição) vêm junto com as da pessoa.
+  const [{ data, error }, today] = await Promise.all([
+    supabase
+      .from("league_members")
+      .select("league_id, role, active, communities(slug, sort_order, weekday)")
+      .eq("user_id", userId)
+      .eq("active", true),
+    leagueIdsWithMixToday(),
+  ]);
   if (error || !data?.length) return null;
   const rows = data
     .map((r) => {
@@ -73,9 +77,8 @@ async function leagueRole(
       };
     })
     .sort((a, b) => a.order - b.order);
-  // A mesma escolha de getCurrentLeague (escolhida hoje, liga do dia, última escolhida).
-  // A mesma escolha de getCurrentLeague (inclui a liga com mix hoje pela agenda).
-  const today = await leagueIdsWithMixToday();
+  // A mesma escolha de getCurrentLeague (escolhida hoje, liga do dia, última escolhida;
+  // inclui a liga com mix hoje pela agenda).
   const slug = pickLeagueSlug(
     (await cookies()).get(LEAGUE_COOKIE)?.value,
     rows,

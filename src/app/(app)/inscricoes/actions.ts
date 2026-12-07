@@ -112,48 +112,54 @@ export async function joinMix(
     ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null,
   };
 
-  const ctx = await loadOccurrence(scheduleId, date);
+  // Tudo o que só depende de quem é e de qual mix sai ao mesmo tempo (cada consulta é uma ida e
+  // volta ao banco; em fila, a inscrição levava ~1 s com o servidor livre). As regras abaixo são
+  // aplicadas na mesma ordem de antes, sobre esses resultados.
+  const occurrenceP = loadOccurrence(scheduleId, date);
+  const [ctx, member, { data: existing }, penalties, starterDelay] = await Promise.all([
+    occurrenceP,
+    canJoinScheduleLeague(userId, scheduleId),
+    createSupabaseAdminClient()
+      ?.from("mix_registrations")
+      .select("id")
+      .eq("schedule_id", scheduleId)
+      .eq("event_date", date)
+      .eq("user_id", userId)
+      .maybeSingle() ?? Promise.resolve({ data: null }),
+    activePenalties([userId]),
+    occurrenceP.then((c) => ("error" in c ? 0 : starterDelaySeconds(c.leagueId, userId))),
+  ]);
   if ("error" in ctx) {
-    await audit({ ...base, outcome: "error", detail: { ...meta, reason: ctx.error } });
+    after(() => audit({ ...base, outcome: "error", detail: { ...meta, reason: ctx.error } }));
     return fail(ctx.error!, "retryable" in ctx ? "error" : "unavailable");
   }
 
   // 0. Só quem é da liga do mix (o convite da liga coloca a pessoa nela).
-  const member = await canJoinScheduleLeague(userId, scheduleId);
   if (!member.ok) {
-    await audit({ ...base, outcome: "denied", detail: { ...meta, reason: "not_league_member" } });
+    after(() => audit({ ...base, outcome: "denied", detail: { ...meta, reason: "not_league_member" } }));
     return fail(`Este mix é do ${member.league}. Peça o link de convite da liga ao admin.`, "denied");
   }
 
   // 1. Já inscrito → sucesso (não duplica).
-  const { data: existing } = await ctx.admin
-    .from("mix_registrations")
-    .select("id")
-    .eq("schedule_id", scheduleId)
-    .eq("event_date", date)
-    .eq("user_id", userId)
-    .maybeSingle();
   if (existing) {
-    await audit({ ...base, outcome: "already_registered", detail: meta });
+    after(() => audit({ ...base, outcome: "already_registered", detail: meta }));
     return { ok: true, message: "Você já está inscrito neste mix." };
   }
 
   // 2. Punição ativa: atraso a partir do horário de liberação (fail-open em erro).
   //    Quem não é titular da liga (com o atraso ligado) abre depois; a punição soma.
-  const [penalties, starterDelay] = await Promise.all([
-    activePenalties([userId]),
-    starterDelaySeconds(ctx.leagueId, userId),
-  ]);
   const penalty = penalties.get(userId);
   if (starterDelay > 0) {
     const releaseAt = ctx.occurrence.opensAt.getTime() + (starterDelay + (penalty?.delaySeconds ?? 0)) * 1000;
     const remaining = releaseAt - ctx.now.getTime();
     if (remaining > EARLY_TOLERANCE_MS) {
-      await audit({
-        ...base,
-        outcome: "too_early",
-        detail: { ...meta, reason: "not_starter", seconds_remaining: Math.ceil(remaining / 1000) },
-      });
+      after(() =>
+        audit({
+          ...base,
+          outcome: "too_early",
+          detail: { ...meta, reason: "not_starter", seconds_remaining: Math.ceil(remaining / 1000) },
+        }),
+      );
       const at = new Date(releaseAt).toLocaleTimeString("pt-BR", {
         hour: "2-digit",
         minute: "2-digit",
@@ -165,11 +171,13 @@ export async function joinMix(
     const releaseAt = ctx.occurrence.opensAt.getTime() + penalty.delaySeconds * 1000;
     const remaining = releaseAt - ctx.now.getTime();
     if (remaining > 0) {
-      await audit({
-        ...base,
-        outcome: "penalty",
-        detail: { ...meta, penalty_id: penalty.id, seconds_remaining: Math.ceil(remaining / 1000) },
-      });
+      after(() =>
+        audit({
+          ...base,
+          outcome: "penalty",
+          detail: { ...meta, penalty_id: penalty.id, seconds_remaining: Math.ceil(remaining / 1000) },
+        }),
+      );
       return fail(
         `Você está com uma punição ativa. Sua inscrição libera em ${Math.ceil(remaining / 1000)}s.`,
         "penalty",
@@ -180,11 +188,11 @@ export async function joinMix(
   // 3. Cedo demais (relógio do servidor, tolerância de 1s).
   const msToOpen = ctx.occurrence.opensAt.getTime() - ctx.now.getTime();
   if (msToOpen > EARLY_TOLERANCE_MS) {
-    await audit({ ...base, outcome: "too_early", detail: { ...meta, ms_to_open: msToOpen } });
+    after(() => audit({ ...base, outcome: "too_early", detail: { ...meta, ms_to_open: msToOpen } }));
     return fail(`As inscrições abrem em ${Math.ceil(msToOpen / 1000)}s.`, "too_early");
   }
   if (ctx.window === "closed") {
-    await audit({ ...base, outcome: "closed", detail: meta });
+    after(() => audit({ ...base, outcome: "closed", detail: meta }));
     return fail("As inscrições para este mix já foram encerradas.", "closed");
   }
 
@@ -200,15 +208,17 @@ export async function joinMix(
     .select("*")
     .maybeSingle();
   if (error?.code === "23505") {
-    await audit({ ...base, outcome: "already_registered", detail: meta });
+    after(() => audit({ ...base, outcome: "already_registered", detail: meta }));
     return { ok: true, message: "Você já está inscrito neste mix." };
   }
   if (error) {
-    await audit({ ...base, outcome: "error", detail: { ...meta, code: error.code, message: error.message } });
+    after(() => audit({ ...base, outcome: "error", detail: { ...meta, code: error.code, message: error.message } }));
     return fail("Falha temporária ao registrar a inscrição.", "error");
   }
 
-  await audit({ ...base, outcome: "success", detail: meta });
+  // O log é gravado depois da resposta; `ms_servidor` guarda quanto a inscrição levou aqui.
+  const msServer = Date.now() - serverTs;
+  after(() => audit({ ...base, outcome: "success", detail: { ...meta, ms_servidor: msServer } }));
   // Vaga aberta no time tirado (alguém saiu sem reserva): quem entrou ocupa a vaga.
   await afterRosterChange(ctx.admin, scheduleId, date);
   refresh();

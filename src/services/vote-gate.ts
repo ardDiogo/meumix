@@ -32,11 +32,11 @@ export async function pendingVote(userId: string | null | undefined): Promise<Pe
     if (!mine?.length) return null;
 
     const now = new Date();
-    for (const reg of mine) {
-      const pending = await pendingVoteIn(userId, reg.schedule_id as string, reg.event_date as string, now);
-      if (pending) return pending;
-    }
-    return null;
+    // Os mixes da pessoa ao mesmo tempo; vale o primeiro pendente, na mesma ordem de antes.
+    const pending = await Promise.all(
+      mine.map((reg) => pendingVoteIn(userId, reg.schedule_id as string, reg.event_date as string, now)),
+    );
+    return pending.find((p) => p) ?? null;
   } catch (e) {
     console.error("[vote-gate]", e);
     return null;
@@ -53,16 +53,17 @@ export async function pendingVoteIn(
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
   const match = { schedule_id: scheduleId, event_date: date };
-  const { data: row } = await admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle();
+  // Agenda, inscritos e partida ao mesmo tempo (cada consulta é uma ida e volta ao banco, e isto
+  // roda em toda página aberta pelos inscritos).
+  const [{ data: row }, { data: regs }, { data: done }] = await Promise.all([
+    admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle(),
+    admin.from("mix_registrations").select("*").match(match).order("created_at"),
+    admin.from("mix_matches").select("id").match(match).limit(1),
+  ]);
   if (!row || row.active === false) return null;
   const schedule = toSchedule(row as ScheduleRow);
   const occurrence = currentOccurrence(schedule, now);
   if (!occurrence || occurrence.date !== date) return null;
-
-  const [{ data: regs }, { data: done }] = await Promise.all([
-    admin.from("mix_registrations").select("*").match(match).order("created_at"),
-    admin.from("mix_matches").select("id").match(match).limit(1),
-  ]);
   if (done?.length) return null;
   const classified = queueOrder(regs ?? [])
     .slice(0, schedule.maxPlayers)

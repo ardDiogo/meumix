@@ -339,10 +339,14 @@ export async function canJoinScheduleLeague(
   if (!leagues || !admin) return { ok: true };
   const session = await getSession();
   if (session?.id === userId && isPlatformAdmin(session)) return { ok: true };
-  const { data } = await admin.from("mix_schedules").select("community_id").eq("id", scheduleId).maybeSingle();
+  // A liga do mix e as ligas da pessoa ao mesmo tempo (uma ida e volta ao banco a menos).
+  const [{ data }, ids] = await Promise.all([
+    admin.from("mix_schedules").select("community_id").eq("id", scheduleId).maybeSingle(),
+    activeLeagueIdsOf(userId),
+  ]);
   const league = leagues.find((l) => l.id === data?.community_id);
   if (!league) return { ok: true };
-  const mine = (await activeLeagueIdsOf(userId)) ?? [];
+  const mine = ids ?? [];
   return mine.includes(league.id) ? { ok: true } : { ok: false, league: league.name };
 }
 

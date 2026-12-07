@@ -442,6 +442,7 @@ export async function NextMixPanel() {
           finalized: !!result.mix.finalizedMatchId,
         })}
         opensAt={regWindow === "not_open" ? occurrence.opensAt.getTime() : null}
+        openingAt={occurrence.opensAt.getTime()}
       />
       <Card>
         <div className="flex flex-col gap-4 p-4 sm:p-5">
