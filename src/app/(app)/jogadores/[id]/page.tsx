@@ -9,6 +9,7 @@ import {
   ShieldCheck,
   Swords,
   Trophy,
+  UsersRound,
 } from "lucide-react";
 import { Lantern } from "@/components/ui/lantern";
 import type { Metadata } from "next";
@@ -21,6 +22,7 @@ import { EloChart } from "@/components/stats/elo-chart";
 import { FormStrip } from "@/components/stats/form-strip";
 import { StatCard } from "@/components/stats/stat-card";
 import { ComparePlayers } from "@/components/players/compare-players";
+import { CompareButton } from "@/components/players/compare-button";
 import { LevelBadge } from "@/components/players/level-badge";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -332,6 +334,20 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                   </a>
                 </Button>
               )}
+              {allPlayers.length > 1 && (
+                <CompareButton
+                  playerName={player.nickname}
+                  playerId={player.id}
+                  current={other ? { id: other.player.id, nickname: other.player.nickname } : null}
+                  options={allPlayers.map((p, i) => ({
+                    id: p.player.id,
+                    nickname: p.player.nickname,
+                    avatarUrl: p.player.avatarUrl,
+                    elo: p.elo,
+                    position: i + 1,
+                  }))}
+                />
+              )}
               {twitchLogin && (
                 <Button variant="outline" size="sm" asChild>
                   <a href={twitchChannelUrl(twitchLogin)} target="_blank" rel="noopener noreferrer">
@@ -383,6 +399,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           ["resumo", "Resumo"],
           ...(gcProfile ? [["perfil", "Perfil"]] : []),
           ["mapas", "Mapas"],
+          ["comparar", "Comparar"],
           ["insignias", "Insígnias"],
           ["forma", "Forma"],
           ...(clips.length > 0 || allstarUrl ? [["clipes", "Clipes"]] : []),
@@ -392,8 +409,14 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           <a
             key={id}
             href={`#${id}`}
-            className="shrink-0 rounded-md px-2.5 py-1 text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+            className={cn(
+              "shrink-0 rounded-md px-2.5 py-1 transition-colors",
+              id === "comparar"
+                ? "inline-flex items-center gap-1.5 bg-brand/10 font-semibold text-brand hover:bg-brand/20"
+                : "text-muted hover:bg-surface-2 hover:text-fg",
+            )}
           >
+            {id === "comparar" && <UsersRound className="size-4" aria-hidden />}
             {label}
           </a>
         ))}
@@ -565,15 +588,17 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
         <MapRecords records={mapRecs} />
       </div>
 
-      <ComparePlayers
-        player={player}
-        stats={stats}
-        other={other && { player: other.player, stats: other.stats }}
-        extra={compareExtra}
-        options={allPlayers
-          .filter((p) => p.player.id !== player.id)
-          .map((p) => ({ id: p.player.id, label: `${p.player.nickname} (ELO ${p.elo})` }))}
-      />
+      <div id="comparar" className="scroll-mt-32">
+        <ComparePlayers
+          player={player}
+          stats={stats}
+          other={other && { player: other.player, stats: other.stats }}
+          extra={compareExtra}
+          options={allPlayers
+            .filter((p) => p.player.id !== player.id)
+            .map((p) => ({ id: p.player.id, label: `${p.player.nickname} (ELO ${p.elo})` }))}
+        />
+      </div>
 
       {liveItems.length > 0 && <TwitchStreams className="mt-4" title="Ao vivo agora" items={liveItems} />}
 
