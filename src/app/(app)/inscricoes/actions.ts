@@ -9,7 +9,7 @@ import { headers } from "next/headers";
 import { after } from "next/server";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { currentOccurrence, registrationWindow } from "@/lib/mix-schedule";
-import { CAPTAIN_VOTES_PER_PLAYER, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
+import { CAPTAIN_VOTES_PER_PLAYER, hasValidCaptainVote, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { confirmLinkUser } from "@/services/confirm-links";
@@ -451,15 +451,20 @@ export async function submitMapVotes(scheduleId: string, date: string, mapIds: s
   if ("error" in v) return v.error!;
   // Sequencial: primeiro os capitães (enquanto a disputa não começou e sem sugestão de times).
   const occ = { schedule_id: scheduleId, event_date: date };
-  const [{ data: started }, { data: suggestion }, { count: myCaptainVotes }] = await Promise.all([
+  const [{ data: started }, { data: suggestion }, { data: myCaptainVotes }] = await Promise.all([
     v.ctx.admin.from("mix_draft_state").select("status").match(occ).maybeSingle(),
     v.ctx.admin.from("mix_team_suggestions").select("status").match(occ).eq("status", "pending").maybeSingle(),
     v.ctx.admin
       .from("captain_votes")
-      .select("voter_id", { count: "exact", head: true })
+      .select("candidate_id")
       .match({ ...occ, voter_id: v.session.id }),
   ]);
-  if (!started && !suggestion && !myCaptainVotes) return fail("Vote primeiro nos capitães.", "invalid");
+  // Voto só em quem saiu do mix não vale (a contagem ignora): vota de novo nos capitães.
+  const votedCaptain = hasValidCaptainVote(
+    (myCaptainVotes ?? []).map((c) => c.candidate_id as string),
+    v.classified,
+  );
+  if (!started && !suggestion && !votedCaptain) return fail("Vote primeiro nos capitães.", "invalid");
 
   // Desempate aberto (ou votação encerrada pelo admin): os votos de mapas não mudam mais.
   const { data: rounds } = await v.ctx.admin

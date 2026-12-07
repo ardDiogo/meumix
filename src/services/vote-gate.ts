@@ -1,6 +1,6 @@
 import "server-only";
 import { currentOccurrence } from "@/lib/mix-schedule";
-import { MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
+import { hasValidCaptainVote, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
 import { queueOrder } from "@/lib/strikes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { toSchedule, type ScheduleRow } from "./mix-events";
@@ -69,12 +69,12 @@ export async function pendingVoteIn(
     .map((r) => r.user_id as string);
   if (classified.length < schedule.maxPlayers || !classified.includes(userId)) return null;
 
-  const [{ data: draft }, { data: rounds }, { count: captainVotes }, { count: mapVotes }] = await Promise.all([
+  const [{ data: draft }, { data: rounds }, { data: captainVotes }, { count: mapVotes }] = await Promise.all([
     admin.from("mix_draft_state").select("status").match(match).maybeSingle(),
     admin.from("map_tiebreaker_rounds").select("id").match(match).limit(1),
     admin
       .from("captain_votes")
-      .select("voter_id", { count: "exact", head: true })
+      .select("candidate_id")
       .match({ ...match, voter_id: userId }),
     admin
       .from("map_votes")
@@ -82,7 +82,13 @@ export async function pendingVoteIn(
       .match({ ...match, user_id: userId }),
   ]);
   // As mesmas regras da janela de votação: capitães até a disputa começar; mapas até fechar.
-  const captains = !draft && !captainVotes;
+  // Voto só em quem saiu do mix não conta (a contagem também ignora): precisa votar de novo.
+  const captains =
+    !draft &&
+    !hasValidCaptainVote(
+      (captainVotes ?? []).map((v) => v.candidate_id as string),
+      classified,
+    );
   const maps = !rounds?.length && (mapVotes ?? 0) !== MAP_VOTES_PER_PLAYER;
   if (!captains && !maps) return null;
   const at = occurrence.eventAt;

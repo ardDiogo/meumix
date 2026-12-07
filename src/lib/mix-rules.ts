@@ -13,6 +13,13 @@ export function tally(ids: string[]) {
 }
 
 /**
+ * O voto de capitão do jogador ainda vale: pelo menos um dos escolhidos segue classificado.
+ * Voto só em quem saiu do mix (ou foi para a reserva) não conta: ele precisa votar de novo.
+ */
+export const hasValidCaptainVote = (myCandidates: string[], classified: string[]) =>
+  myCandidates.some((id) => classified.includes(id));
+
+/**
  * Todos os classificados já votaram nos capitães (1 ou 2 votos cada). Votos de
  * reservas, ou em reservas, não contam.
  */

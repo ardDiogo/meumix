@@ -355,7 +355,11 @@ export async function listRegistrations(
       captainVoters: new Set(capRows.map((v) => v.voter_id as string)).size,
       mine: {
         maps: (mapVotes.data ?? []).filter((v) => v.user_id === viewerId).map((v) => v.map_id as string),
-        captains: (captainVotes.data ?? []).filter((v) => v.voter_id === viewerId).map((v) => v.candidate_id as string),
+        // Só os candidatos que seguem classificados: quem saiu do mix some da escolha (e do 2/2),
+        // senão o voto nele trava a troca (ele não aparece na lista para ser desmarcado).
+        captains: (captainVotes.data ?? [])
+          .filter((v) => v.voter_id === viewerId && classified.has(v.candidate_id as string))
+          .map((v) => v.candidate_id as string),
       },
     },
   };
