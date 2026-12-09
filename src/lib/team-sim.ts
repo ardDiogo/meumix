@@ -87,7 +87,11 @@ export function mapRows(teamA: SimPlayer[], teamB: SimPlayer[], pool: MapId[]): 
     const a = teamMap(teamA, map);
     const b = teamMap(teamB, map);
     const edge =
-      a.rate == null || b.rate == null ? null : a.rate + b.rate ? Math.round((a.rate / (a.rate + b.rate)) * 100) - 50 : 0;
+      a.rate == null || b.rate == null
+        ? null
+        : a.rate + b.rate
+          ? Math.round((a.rate / (a.rate + b.rate)) * 100) - 50
+          : 0;
     return { map, a, b, edge, few: a.played < FEW_MAP_GAMES || b.played < FEW_MAP_GAMES };
   });
 }

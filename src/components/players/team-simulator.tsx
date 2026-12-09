@@ -131,11 +131,27 @@ export function TeamSimulator({
           </Button>
         </div>
         <div className="flex flex-col gap-3 p-3 md:flex-row md:items-center">
-          <TeamBox side="a" title={nameA} team={A} info={info} onAdd={() => setPicking("a")} onMove={move} onRemove={remove} />
+          <TeamBox
+            side="a"
+            title={nameA}
+            team={A}
+            info={info}
+            onAdd={() => setPicking("a")}
+            onMove={move}
+            onRemove={remove}
+          />
           <span className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-2 font-display text-sm font-bold text-muted">
             VS
           </span>
-          <TeamBox side="b" title={nameB} team={B} info={info} onAdd={() => setPicking("b")} onMove={move} onRemove={remove} />
+          <TeamBox
+            side="b"
+            title={nameB}
+            team={B}
+            info={info}
+            onAdd={() => setPicking("b")}
+            onMove={move}
+            onRemove={remove}
+          />
         </div>
         <p className="border-t border-border px-3 py-2 text-[11px] text-subtle">
           Toque no nome de um jogador para mudar de time. O endereço desta página guarda a simulação: dá para mandar no
@@ -146,7 +162,14 @@ export function TeamSimulator({
       {ready ? (
         <>
           <WinCard A={A} B={B} nameA={nameA} nameB={nameB} />
-          <TeamProfileCompare teamA={teams.a} teamB={teams.b} info={info} nameA={nameA} nameB={nameB} name={(id) => byId.get(id)?.name ?? ""} />
+          <TeamProfileCompare
+            teamA={teams.a}
+            teamB={teams.b}
+            info={info}
+            nameA={nameA}
+            nameB={nameB}
+            name={(id) => byId.get(id)?.name ?? ""}
+          />
           <MapsCard A={A} B={B} nameA={nameA} nameB={nameB} pool={pool} />
           <div className="grid gap-4 lg:grid-cols-2">
             <DuelsCard A={A} B={B} nameA={nameA} nameB={nameB} />
@@ -250,7 +273,10 @@ function TeamBox({
         </span>
       </div>
       {team.map((p) => (
-        <div key={p.id} className="flex h-12 items-center gap-2.5 rounded-md border border-border bg-surface-2/60 px-2.5">
+        <div
+          key={p.id}
+          className="flex h-12 items-center gap-2.5 rounded-md border border-border bg-surface-2/60 px-2.5"
+        >
           <button
             type="button"
             onClick={() => onMove(p.id)}
@@ -303,7 +329,9 @@ function Mirror({
   const best = a === b ? null : a > b ? "a" : "b";
   return (
     <div className="grid items-center gap-2 text-xs" style={{ gridTemplateColumns: "3.5rem minmax(0,1fr) 3.5rem" }}>
-      <span className={cn("text-right tabular", best === "a" ? "font-bold text-team-a" : "text-muted")}>{format(a)}</span>
+      <span className={cn("text-right tabular", best === "a" ? "font-bold text-team-a" : "text-muted")}>
+        {format(a)}
+      </span>
       <div>
         <div className="mb-0.5 text-center text-[11px] text-muted">{label}</div>
         <div className="flex h-1.5 overflow-hidden rounded-full bg-surface-3">
@@ -361,7 +389,11 @@ function WinCard({ A, B, nameA, nameB }: Teams) {
 }
 
 function MapsCard({ A, B, nameA, nameB, pool }: Teams & { pool: { id: MapId; name: string }[] }) {
-  const rows = mapRows(A, B, pool.map((m) => m.id)).filter((r) => r.a.played || r.b.played);
+  const rows = mapRows(
+    A,
+    B,
+    pool.map((m) => m.id),
+  ).filter((r) => r.a.played || r.b.played);
   const name = (id: MapId) => pool.find((m) => m.id === id)?.name ?? id;
   const veto = vetoHints(rows);
   if (!rows.length) return null;
@@ -408,7 +440,13 @@ function MapsCard({ A, B, nameA, nameB, pool }: Teams & { pool: { id: MapId; nam
                   r.edge == null ? "text-subtle" : even ? "text-win" : r.edge > 0 ? "text-team-a" : "text-team-b",
                 )}
               >
-                {r.edge == null ? "Sem dados" : even ? "⚖ Equilibrado" : r.edge > 0 ? `${nameA} +${r.edge}` : `${nameB} +${-r.edge}`}
+                {r.edge == null
+                  ? "Sem dados"
+                  : even
+                    ? "⚖ Equilibrado"
+                    : r.edge > 0
+                      ? `${nameA} +${r.edge}`
+                      : `${nameB} +${-r.edge}`}
                 {r.few && <span className="block text-[10px] font-normal text-subtle">poucos jogos</span>}
               </span>
             </li>
@@ -452,7 +490,10 @@ function DuelsCard({ A, B, nameA, nameB }: Teams) {
   const r = (n: number | null) => (n == null ? "—" : formatDecimal(n, 2));
   return (
     <Card>
-      <CardHeader title="Duelos por posição" description="O maior ELO de um time contra o maior do outro, e assim por diante." />
+      <CardHeader
+        title="Duelos por posição"
+        description="O maior ELO de um time contra o maior do outro, e assim por diante."
+      />
       <ul className="divide-y divide-border px-4 pb-2 text-sm">
         {list.map((d) => (
           <li
@@ -468,7 +509,9 @@ function DuelsCard({ A, B, nameA, nameB }: Teams) {
             <Swords className="size-3.5 text-subtle" aria-hidden />
             <span className="flex min-w-0 items-center gap-2">
               <span className="text-xs text-muted tabular">{r(d.b.rating)}</span>
-              <span className={cn("ml-auto truncate", d.winner === "b" && "font-semibold text-team-b")}>{d.b.name}</span>
+              <span className={cn("ml-auto truncate", d.winner === "b" && "font-semibold text-team-b")}>
+                {d.b.name}
+              </span>
               <LevelBadge elo={d.b.elo} />
             </span>
           </li>

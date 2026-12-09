@@ -83,6 +83,12 @@ test("entrosamento e frente a frente", () => {
 });
 
 test("média só com quem tem o dado", () => {
-  assert.equal(teamAvg([P("a", 1, {}, 1), P("b", 1, {}, null), P("c", 1, {}, 0.5)], (p) => p.rating), 0.75);
-  assert.equal(teamAvg([P("a", 1, {}, null)], (p) => p.rating), null);
+  assert.equal(
+    teamAvg([P("a", 1, {}, 1), P("b", 1, {}, null), P("c", 1, {}, 0.5)], (p) => p.rating),
+    0.75,
+  );
+  assert.equal(
+    teamAvg([P("a", 1, {}, null)], (p) => p.rating),
+    null,
+  );
 });
