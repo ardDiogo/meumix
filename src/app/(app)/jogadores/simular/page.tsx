@@ -9,14 +9,18 @@ import { ACTIVE_MAP_POOL } from "@/lib/maps";
 import { parseTeams } from "@/lib/team-sim";
 import type { MapId } from "@/types/domain";
 import { listAllMaps } from "@/services/maps";
-import { getSimData } from "@/services/team-sim";
+import { getSession } from "@/services/auth";
+import { getSimData, getSimNextMix } from "@/services/team-sim";
 
 export const metadata: Metadata = { title: "Simular times" };
 
 export default async function SimulateTeamsPage({ searchParams }: PageProps<"/jogadores/simular">) {
-  const [{ a, b }, { players, mixes }, maps] = await Promise.all([
+  const session = await getSession();
+  const nextMixP = getSimNextMix(session?.id ?? null);
+  const [{ a, b }, nextMix, { players, mixes }, maps] = await Promise.all([
     searchParams,
-    getSimData(),
+    nextMixP,
+    getSimData(nextMixP.then((m) => m?.ids ?? [])),
     listAllMaps().catch(() => []),
   ]);
   const active = maps.filter((m) => m.active);
@@ -44,7 +48,14 @@ export default async function SimulateTeamsPage({ searchParams }: PageProps<"/jo
           />
         </Card>
       ) : (
-        <TeamSimulator players={players} mixes={mixes} pool={pool} initialA={initialA} initialB={initialB} />
+        <TeamSimulator
+          players={players}
+          mixes={mixes}
+          pool={pool}
+          initialA={initialA}
+          initialB={initialB}
+          nextMix={nextMix}
+        />
       )}
     </>
   );

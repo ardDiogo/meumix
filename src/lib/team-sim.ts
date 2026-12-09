@@ -53,11 +53,23 @@ export function parseTeams(a: unknown, b: unknown, valid: Set<string>): [string[
 
 /* --------------------------------- Mapas --------------------------------- */
 
+/**
+ * Jogos "imaginários" a 50% somados a cada mapa: com poucos jogos a % fica perto de 50%
+ * e vai se aproximando da real conforme os jogos aumentam (3 de 3 → 62%; 30 de 40 → 70%).
+ */
+export const MAP_PRIOR_GAMES = 10;
+
+/** % de vitórias puxada para 50% com poucos jogos: (vitórias + 5) ÷ (jogos + 10). */
+export const shrunkRate = (won: number, played: number) =>
+  Math.round(((won + MAP_PRIOR_GAMES / 2) / (played + MAP_PRIOR_GAMES)) * 100);
+
 export interface TeamMap {
   won: number;
   played: number;
-  /** % de vitórias (0–100) ou null sem jogos. */
+  /** % de vitórias (0–100) ajustada pelos poucos jogos; null sem jogos. */
   rate: number | null;
+  /** % pura (vitórias ÷ jogos); null sem jogos. */
+  raw: number | null;
 }
 
 /** Vitórias do time no mapa: soma dos jogos dos 5 (quem jogou mais o mapa pesa mais). */
@@ -70,7 +82,9 @@ export function teamMap(team: SimPlayer[], map: MapId): TeamMap {
     won += r[0];
     played += r[1];
   }
-  return { won, played, rate: played ? Math.round((won / played) * 100) : null };
+  return played
+    ? { won, played, rate: shrunkRate(won, played), raw: Math.round((won / played) * 100) }
+    : { won, played, rate: null, raw: null };
 }
 
 export interface MapRow {

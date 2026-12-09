@@ -6,6 +6,7 @@ import {
   headToHead,
   mapRows,
   parseTeams,
+  shrunkRate,
   teamAvg,
   teamMap,
   teamPairs,
@@ -38,16 +39,24 @@ test("endereço: só quem existe, sem repetir, no máximo 5 por time", () => {
 
 test("mapa do time: soma dos jogos (quem jogou mais pesa mais)", () => {
   const t = [P("a", 1, { de_mirage: [9, 10] }), P("b", 1, { de_mirage: [0, 2] }), P("c", 1)];
-  assert.deepEqual(teamMap(t, "de_mirage"), { won: 9, played: 12, rate: 75 });
-  assert.deepEqual(teamMap(t, "de_nuke"), { won: 0, played: 0, rate: null });
+  // 9 de 12 = 75% puro; ajustado: (9 + 5) ÷ (12 + 10) = 64%.
+  assert.deepEqual(teamMap(t, "de_mirage"), { won: 9, played: 12, rate: 64, raw: 75 });
+  assert.deepEqual(teamMap(t, "de_nuke"), { won: 0, played: 0, rate: null, raw: null });
+});
+
+test("poucos jogos puxam a % para 50%", () => {
+  assert.equal(shrunkRate(3, 3), 62);
+  assert.equal(shrunkRate(30, 40), 70);
+  assert.equal(shrunkRate(0, 0), 50);
+  assert.equal(shrunkRate(500, 1000), 50);
 });
 
 test("linhas de mapa e veto", () => {
   const A = [P("a", 1, { de_mirage: [12, 20], de_nuke: [4, 20], de_inferno: [10, 20] })];
   const B = [P("b", 1, { de_mirage: [8, 20], de_nuke: [12, 20], de_inferno: [10, 20] })];
   const rows = mapRows(A, B, ["de_mirage", "de_nuke", "de_inferno", "de_train"]);
-  assert.equal(rows[0]!.edge, 10); // 60 × 40 → 60% da barra
-  assert.equal(rows[1]!.edge, -25); // 20 × 60
+  assert.equal(rows[0]!.edge, 7); // 57 × 43 (ajustados de 60 × 40)
+  assert.equal(rows[1]!.edge, -16); // 30 × 57 (ajustados de 20 × 60): 30 ÷ 87 = 34%
   assert.equal(rows[2]!.edge, 0);
   assert.equal(rows[3]!.edge, null);
   assert.deepEqual(vetoHints(rows), { banA: "de_nuke", banB: "de_mirage", fair: "de_inferno" });

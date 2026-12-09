@@ -1,6 +1,18 @@
 "use client";
 
-import { ArrowLeftRight, Eraser, Handshake, Plus, Scale, Search, Swords, UsersRound, X } from "lucide-react";
+import {
+  ArrowLeftRight,
+  CalendarClock,
+  Eraser,
+  Handshake,
+  Plus,
+  Scale,
+  Search,
+  Sparkles,
+  Swords,
+  UsersRound,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MapIcon } from "@/components/maps/map-icon";
@@ -46,17 +58,22 @@ export function TeamSimulator({
   pool,
   initialA,
   initialB,
+  nextMix = null,
 }: {
   players: SimPlayer[];
   mixes: SimMix[];
   pool: { id: MapId; name: string }[];
   initialA: string[];
   initialB: string[];
+  /** Próximo mix 5 × 5: com a lista fechada, um clique traz os classificados. */
+  nextMix?: { label: string; ids: string[]; needed: number } | null;
 }) {
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const [teams, setTeams] = useState<{ a: string[]; b: string[] }>({ a: initialA, b: initialB });
   const [picking, setPicking] = useState<Side | null>(null);
   const [query, setQuery] = useState("");
+  /** Times de antes do "Usar os 10 do próximo mix" (para o Desfazer). */
+  const [undo, setUndo] = useState<{ a: string[]; b: string[] } | null>(null);
 
   function update(next: { a: string[]; b: string[] }) {
     setTeams(next);
@@ -92,6 +109,15 @@ export function TeamSimulator({
     if (s) update({ a: s.teamA, b: s.teamB });
   };
 
+  const mixReady = !!nextMix && nextMix.ids.length >= nextMix.needed && nextMix.ids.every((id) => byId.has(id));
+  const useNextMix = () => {
+    if (!nextMix || !mixReady) return;
+    const s = suggestTeams(nextMix.ids.slice(0, nextMix.needed).map((id) => byId.get(id)!.balance));
+    if (!s) return;
+    setUndo(teams);
+    update({ a: s.teamA, b: s.teamB });
+  };
+
   const A = teams.a.map((id) => byId.get(id)!).filter(Boolean);
   const B = teams.b.map((id) => byId.get(id)!).filter(Boolean);
   const nameA = A.length ? `Time ${[...A].sort((x, y) => y.elo - x.elo)[0]!.name}` : "Time A";
@@ -112,6 +138,17 @@ export function TeamSimulator({
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center gap-2 border-b border-border p-3">
+          {nextMix &&
+            (mixReady ? (
+              <Button variant="primary" size="sm" onClick={useNextMix}>
+                <CalendarClock /> Usar os 10 do próximo mix
+              </Button>
+            ) : (
+              <Button variant="secondary" size="sm" disabled title="O botão libera quando a lista fechar">
+                <CalendarClock /> Próximo mix: {Math.min(nextMix.ids.length, nextMix.needed)} de {nextMix.needed}{" "}
+                confirmados
+              </Button>
+            ))}
           <button
             type="button"
             onClick={() => setPicking(teams.a.length < TEAM_SIZE ? "a" : teams.b.length < TEAM_SIZE ? "b" : null)}
@@ -130,6 +167,25 @@ export function TeamSimulator({
             <Eraser /> Limpar
           </Button>
         </div>
+        {undo && nextMix && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-brand/10 px-3 py-2 text-sm">
+            <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <b>Mix de {nextMix.label}</b>: os {nextMix.needed} classificados já estão nos times, divididos pela mesma
+              sugestão do site. O PICK de verdade continua com os capitães.
+            </span>
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                update(undo);
+                setUndo(null);
+              }}
+            >
+              Desfazer
+            </Button>
+          </div>
+        )}
         <div className="flex flex-col gap-3 p-3 md:flex-row md:items-center">
           <TeamBox
             side="a"
@@ -401,7 +457,7 @@ function MapsCard({ A, B, nameA, nameB, pool }: Teams & { pool: { id: MapId; nam
     <Card>
       <CardHeader
         title="Mapas"
-        description="Vitórias de cada time no mapa: soma dos jogos dos jogadores no mapa (quem jogou mais pesa mais)."
+        description="Vitórias de cada time no mapa, somando os jogos dos jogadores (quem jogou mais pesa mais). Com poucos jogos, a % fica perto de 50% até ter jogos suficientes."
       />
       <ul className="divide-y divide-border px-4 pb-2">
         {rows.map((r) => {
@@ -421,10 +477,20 @@ function MapsCard({ A, B, nameA, nameB, pool }: Teams & { pool: { id: MapId; nam
                 <div className="flex justify-between text-[11px] text-muted tabular">
                   <span>
                     <b className="text-team-a">{r.a.rate == null ? "—" : `${r.a.rate}%`}</b>{" "}
-                    <span className="hidden sm:inline">em {r.a.played} mapas</span>
+                    <span className="hidden sm:inline">
+                      em {r.a.played} mapas
+                      {r.a.raw != null && r.a.raw !== r.a.rate && (
+                        <span className="text-subtle"> (bruto {r.a.raw}%)</span>
+                      )}
+                    </span>
                   </span>
                   <span>
-                    <span className="hidden sm:inline">em {r.b.played} mapas</span>{" "}
+                    <span className="hidden sm:inline">
+                      {r.b.raw != null && r.b.raw !== r.b.rate && (
+                        <span className="text-subtle">(bruto {r.b.raw}%) </span>
+                      )}
+                      em {r.b.played} mapas
+                    </span>{" "}
                     <b className="text-team-b">{r.b.rate == null ? "—" : `${r.b.rate}%`}</b>
                   </span>
                 </div>
