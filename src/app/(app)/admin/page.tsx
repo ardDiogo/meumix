@@ -589,6 +589,9 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
                   <Button variant="outline" size="sm" asChild>
                     <Link href="/admin/simulacao">Simular mudanças na PTS →</Link>
                   </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link href="/admin/perfil-gc">Completar Fragging e Lurking →</Link>
+                  </Button>
                 </div>
               </CardContent>
             </Card>

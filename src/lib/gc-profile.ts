@@ -95,11 +95,23 @@ const axisNumber = (v: unknown): number | null => {
     ? null
     : Math.round(n * 1000) / 1000;
 };
-/** Nomes que a GC pode usar para os eixos novos. */
+/** Nomes que a GC usa para os eixos novos (o Lurking vem como `solo`). */
 const EXTRA_KEYS: Record<ExtraAxis, string[]> = {
   fragging: ["fragging", "frag"],
-  lurking: ["lurking", "lurk"],
+  lurking: ["solo", "lurking", "lurk"],
 };
+
+/** Só Fragging e Lurking do `profile` da GC (os que vierem válidos). */
+export function parseExtraAxes(raw: unknown): Partial<Record<ExtraAxis, number>> {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return {};
+  const o = raw as Record<string, unknown>;
+  const out: Partial<Record<ExtraAxis, number>> = {};
+  for (const ax of EXTRA_AXES) {
+    const key = EXTRA_KEYS[ax].find((k) => axisNumber(o[k]) !== null);
+    if (key) out[ax] = axisNumber(o[key])!;
+  }
+  return out;
+}
 
 /**
  * Lê o `profile` da GC; null se faltar um dos 5 eixos de sempre ou vier fora do esperado.
@@ -114,11 +126,7 @@ export function parseProfile(raw: unknown): GcProfile | null {
     if (n === null) return null;
     out[ax] = n;
   }
-  for (const ax of EXTRA_AXES) {
-    const key = EXTRA_KEYS[ax].find((k) => axisNumber(o[k]) !== null);
-    if (key) out[ax] = axisNumber(o[key])!;
-  }
-  return out;
+  return { ...out, ...parseExtraAxes(o) };
 }
 
 /** Selo da partida (`archetype.key`), só letras minúsculas e "_". */
