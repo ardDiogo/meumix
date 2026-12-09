@@ -2,7 +2,7 @@
 
 import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
 import { formatDecimal } from "@/lib/format";
-import { AXIS_HINT, AXIS_LABEL, PROFILE_AXES } from "@/lib/gc-profile";
+import { AXIS_HINT, AXIS_LABEL, sharedAxes } from "@/lib/gc-profile";
 import { STYLE_COLOR, STYLE_ICON, StyleBadge } from "../stats/style-badge";
 import type { PickInfo } from "@/lib/pick-types";
 import { compareTeams, paceOf, teamProfile, usable, type CompareFact } from "@/lib/pick-profile";
@@ -120,8 +120,8 @@ export function TeamProfileCompare({
         </ul>
 
         <ul className="space-y-1">
-          {PROFILE_AXES.map((ax) => {
-            const share = (pa[ax] / (pa[ax] + pb[ax])) * 100;
+          {sharedAxes([pa, pb]).map((ax) => {
+            const share = (pa[ax]! / (pa[ax]! + pb[ax]!)) * 100;
             return (
               <li
                 key={ax}
@@ -139,9 +139,9 @@ export function TeamProfileCompare({
                   />
                   <span className="flex-1" style={{ background: COLOR.b }} />
                 </span>
-                <span className="text-right tabular">{formatDecimal(pa[ax], 2)}</span>
+                <span className="text-right tabular">{formatDecimal(pa[ax]!, 2)}</span>
                 <span className="text-center text-subtle">×</span>
-                <span className="text-right tabular">{formatDecimal(pb[ax], 2)}</span>
+                <span className="text-right tabular">{formatDecimal(pb[ax]!, 2)}</span>
               </li>
             );
           })}

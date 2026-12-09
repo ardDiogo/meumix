@@ -1,4 +1,12 @@
-import { AXIS_HINT, AXIS_LABEL, PROFILE_AXES, PROFILE_MAX, type GcProfile } from "@/lib/gc-profile";
+import {
+  AXIS_HINT,
+  AXIS_LABEL,
+  CORE_AXES,
+  PROFILE_MAX,
+  sharedAxes,
+  type GcProfile,
+  type ProfileAxis,
+} from "@/lib/gc-profile";
 import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -18,22 +26,23 @@ const CX = W / 2;
 const CY = H / 2 + 6;
 const R = 102;
 
-function point(i: number, v: number): [number, number] {
-  const a = -Math.PI / 2 + (i * 2 * Math.PI) / PROFILE_AXES.length;
+function point(i: number, v: number, n: number): [number, number] {
+  const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
   const r = (R * Math.min(Math.max(v, 0), PROFILE_MAX)) / PROFILE_MAX;
   return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
 }
 const poly = (values: number[]) =>
   values
     .map((v, i) =>
-      point(i, v)
+      point(i, v, values.length)
         .map((n) => n.toFixed(1))
         .join(","),
     )
     .join(" ");
 
 /**
- * Radar do perfil de jogo da GC (5 eixos). A linha mais forte da grade é 1,0, a média
+ * Radar do perfil de jogo da GC: os eixos que todas as séries têm (5 nos mapas antigos;
+ * 7 com Fragging e Lurking). A linha mais forte da grade é 1,0, a média
  * da GC. `values` escreve os números de um perfil ao lado de cada eixo.
  */
 export function ProfileRadar({
@@ -47,21 +56,24 @@ export function ProfileRadar({
   className?: string;
   label: string;
 }) {
-  const ring = (v: number) => poly(PROFILE_AXES.map(() => v));
+  const shared = sharedAxes(series.map((s) => s.profile));
+  const axes: readonly ProfileAxis[] = shared.length >= 5 ? shared : CORE_AXES;
+  const n = axes.length;
+  const ring = (v: number) => poly(axes.map(() => v));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label} className={cn("block h-auto w-full", className)}>
       {[0.4, 0.8, 1.2, 1.6].map((v) => (
         <polygon key={v} points={ring(v)} fill="none" stroke="var(--color-border)" />
       ))}
       <polygon points={ring(1)} fill="none" stroke="var(--color-border-strong)" strokeWidth={1.5} />
-      {PROFILE_AXES.map((ax, i) => {
-        const [x, y] = point(i, PROFILE_MAX);
+      {axes.map((ax, i) => {
+        const [x, y] = point(i, PROFILE_MAX, n);
         return <line key={ax} x1={CX} y1={CY} x2={x} y2={y} stroke="var(--color-border)" />;
       })}
-      {series.map((s, n) => {
-        const v = PROFILE_AXES.map((ax) => s.profile[ax]);
+      {series.map((s, k) => {
+        const v = axes.map((ax) => s.profile[ax] ?? 0);
         return (
-          <g key={n}>
+          <g key={k}>
             <polygon
               points={poly(v)}
               fill={s.fill ?? "none"}
@@ -72,14 +84,14 @@ export function ProfileRadar({
             />
             {s.dots &&
               v.map((x, i) => {
-                const [cx, cy] = point(i, x);
+                const [cx, cy] = point(i, x, n);
                 return <circle key={i} cx={cx} cy={cy} r={3.5} fill={s.color} />;
               })}
           </g>
         );
       })}
-      {PROFILE_AXES.map((ax, i) => {
-        const [x, y] = point(i, PROFILE_MAX * 1.13);
+      {axes.map((ax, i) => {
+        const [x, y] = point(i, PROFILE_MAX * 1.13, n);
         const anchor = Math.abs(x - CX) < 8 ? "middle" : x > CX ? "start" : "end";
         return (
           <text key={ax} x={x} y={y} textAnchor={anchor} fontSize={12} fontWeight={600} fill="var(--color-muted)">
@@ -87,7 +99,7 @@ export function ProfileRadar({
             {AXIS_LABEL[ax]}
             {values && (
               <tspan x={x} dy={15} fill="var(--color-fg)" fontWeight={700}>
-                {formatDecimal(values[ax], 2)}
+                {values[ax] == null ? "—" : formatDecimal(values[ax], 2)}
               </tspan>
             )}
           </text>

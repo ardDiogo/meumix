@@ -1,14 +1,45 @@
 /**
- * Perfil de jogo da GC (o radar Opening, Trading, Closing, Sniping e Utility da página
- * da partida). A própria GC calcula as notas de cada jogador em cada mapa: 1,0 é a média
- * e 0,4 é o mínimo (nada naquele quesito). Aqui só guardamos, juntamos e lemos. Funções puras.
+ * Perfil de jogo da GC (o radar da página da partida). A própria GC calcula as notas de cada
+ * jogador em cada mapa: 1,0 é a média e 0,4 é o mínimo (nada naquele quesito). Aqui só
+ * guardamos, juntamos e lemos. Funções puras.
+ *
+ * Os 5 eixos de sempre (Opening, Trading, Closing, Sniping, Utility) são obrigatórios. Fragging
+ * e Lurking entraram no radar da GC em dez/2026: são opcionais (mapas importados antes não os
+ * têm) e só contam onde existem. Sem eles, tudo fica exatamente como era.
  */
 
-export const PROFILE_AXES = ["opening", "trading", "closing", "sniping", "utility"] as const;
+/** Ordem do radar (a mesma da GC): Fragging no topo, no sentido horário. */
+export const PROFILE_AXES = ["fragging", "opening", "trading", "closing", "lurking", "sniping", "utility"] as const;
 export type ProfileAxis = (typeof PROFILE_AXES)[number];
-export type GcProfile = Record<ProfileAxis, number>;
+/** Eixos que todo perfil tem. */
+export const CORE_AXES = ["opening", "trading", "closing", "sniping", "utility"] as const;
+export type CoreAxis = (typeof CORE_AXES)[number];
+/** Eixos novos da GC: só nos mapas importados depois da mudança. */
+export const EXTRA_AXES = ["fragging", "lurking"] as const;
+export type ExtraAxis = (typeof EXTRA_AXES)[number];
+export type GcProfile = Record<CoreAxis, number> & Partial<Record<ExtraAxis, number>>;
+
+/** Eixos que este perfil tem, na ordem do radar. */
+export const axesOf = (p: GcProfile): ProfileAxis[] => PROFILE_AXES.filter((ax) => p[ax] != null);
+/** Eixos que todos os perfis têm (para comparar lado a lado). */
+export const sharedAxes = (list: GcProfile[]): ProfileAxis[] =>
+  PROFILE_AXES.filter((ax) => list.every((p) => p[ax] != null));
+/** A média da GC (1,0 em todos os eixos): a linha tracejada dos radares. */
+export const AVG_PROFILE: GcProfile = {
+  fragging: 1,
+  opening: 1,
+  trading: 1,
+  closing: 1,
+  lurking: 1,
+  sniping: 1,
+  utility: 1,
+};
+/** Valor do eixo (0 se o perfil não o tem; use `axesOf` para saber). */
+export const axisValue = (p: GcProfile, ax: ProfileAxis): number => p[ax] ?? 0;
 
 export const AXIS_LABEL: Record<ProfileAxis, string> = {
+  fragging: "Fragging",
+  lurking: "Lurking",
   opening: "Opening",
   trading: "Trading",
   closing: "Closing",
@@ -18,6 +49,8 @@ export const AXIS_LABEL: Record<ProfileAxis, string> = {
 
 /** O que cada eixo diz sobre o jogador. */
 export const AXIS_HINT: Record<ProfileAxis, string> = {
+  fragging: "Abates: mata muito",
+  lurking: "Joga sozinho, pelas costas do adversário",
   opening: "Abre os rounds: duelos de entrada vencidos",
   trading: "Troca a morte do companheiro e é trocado",
   closing: "Fecha os rounds: clutches vencidos",
@@ -27,6 +60,8 @@ export const AXIS_HINT: Record<ProfileAxis, string> = {
 
 /** Nome do estilo quando um eixo se destaca. */
 export const STYLE_LABEL: Record<ProfileAxis, string> = {
+  fragging: "Fragger",
+  lurking: "Lurker",
   opening: "Entry",
   trading: "Trade",
   closing: "Clutcher",
@@ -54,15 +89,34 @@ export const ARCHETYPE_LABEL: Record<string, string> = {
 export const archetypeLabel = (key: string) =>
   ARCHETYPE_LABEL[key] ?? key.replace(/_/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** Lê o `profile` da GC; null se faltar algum eixo ou vier fora do esperado. */
+const axisNumber = (v: unknown): number | null => {
+  const n = Number(v);
+  return v === null || v === undefined || v === "" || !Number.isFinite(n) || n < 0 || n > 10
+    ? null
+    : Math.round(n * 1000) / 1000;
+};
+/** Nomes que a GC pode usar para os eixos novos. */
+const EXTRA_KEYS: Record<ExtraAxis, string[]> = {
+  fragging: ["fragging", "frag"],
+  lurking: ["lurking", "lurk"],
+};
+
+/**
+ * Lê o `profile` da GC; null se faltar um dos 5 eixos de sempre ou vier fora do esperado.
+ * Fragging e Lurking entram só se vierem válidos.
+ */
 export function parseProfile(raw: unknown): GcProfile | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const o = raw as Record<string, unknown>;
   const out = {} as GcProfile;
-  for (const ax of PROFILE_AXES) {
-    const n = Number(o[ax]);
-    if (o[ax] === null || o[ax] === undefined || o[ax] === "" || !Number.isFinite(n) || n < 0 || n > 10) return null;
-    out[ax] = Math.round(n * 1000) / 1000;
+  for (const ax of CORE_AXES) {
+    const n = axisNumber(o[ax]);
+    if (n === null) return null;
+    out[ax] = n;
+  }
+  for (const ax of EXTRA_AXES) {
+    const key = EXTRA_KEYS[ax].find((k) => axisNumber(o[k]) !== null);
+    if (key) out[ax] = axisNumber(o[key])!;
   }
   return out;
 }
@@ -84,30 +138,42 @@ export function mergeProfiles(parts: { profile?: GcProfile | null; rounds: numbe
   const rounds = ok.reduce((s, p) => s + p.rounds, 0);
   if (!rounds) return { profile: null, maps: 0, rounds: 0 };
   const profile = {} as GcProfile;
-  for (const ax of PROFILE_AXES)
+  for (const ax of CORE_AXES)
     profile[ax] = Math.round((ok.reduce((s, p) => s + p.profile![ax] * p.rounds, 0) / rounds) * 1000) / 1000;
+  // Eixos novos: média só dos mapas que os têm (pelos rounds deles).
+  for (const ax of EXTRA_AXES) {
+    const has = ok.filter((p) => p.profile![ax] != null);
+    const r = has.reduce((s, p) => s + p.rounds, 0);
+    if (r) profile[ax] = Math.round((has.reduce((s, p) => s + p.profile![ax]! * p.rounds, 0) / r) * 1000) / 1000;
+  }
   return { profile, maps: ok.length, rounds };
 }
 
 /** Estilo: o eixo mais alto, se passar de STYLE_MIN; senão, "Equilibrado". */
 export function profileStyle(p: GcProfile): { axis: ProfileAxis | null; label: string } {
-  let best: ProfileAxis = PROFILE_AXES[0];
-  for (const ax of PROFILE_AXES) if (p[ax] > p[best]) best = ax;
-  return p[best] >= STYLE_MIN ? { axis: best, label: STYLE_LABEL[best] } : { axis: null, label: "Equilibrado" };
+  const best = profileLean(p);
+  return p[best]! >= STYLE_MIN ? { axis: best, label: STYLE_LABEL[best] } : { axis: null, label: "Equilibrado" };
 }
 
-/** Para onde o jogador puxa: o eixo mais alto, mesmo abaixo de STYLE_MIN (no empate, o primeiro). */
+/**
+ * Para onde o jogador puxa: o eixo mais alto, mesmo abaixo de STYLE_MIN. No empate, vale a
+ * ordem de antes (Opening, Trading, Closing, Sniping, Utility) e depois Fragging e Lurking.
+ */
 export function profileLean(p: GcProfile): ProfileAxis {
-  let best: ProfileAxis = PROFILE_AXES[0];
-  for (const ax of PROFILE_AXES) if (p[ax] > p[best]) best = ax;
+  let best: ProfileAxis = CORE_AXES[0];
+  for (const ax of [...CORE_AXES, ...EXTRA_AXES]) if (p[ax] != null && p[ax]! > p[best]!) best = ax;
   return best;
 }
 
-/** Média simples de vários perfis (ex.: os 5 de um time). */
+/** Média simples de vários perfis (ex.: os 5 de um time). Eixos novos: média de quem os tem. */
 export function averageProfiles(list: GcProfile[]): GcProfile | null {
   if (!list.length) return null;
   const out = {} as GcProfile;
-  for (const ax of PROFILE_AXES) out[ax] = list.reduce((s, p) => s + p[ax], 0) / list.length;
+  for (const ax of CORE_AXES) out[ax] = list.reduce((s, p) => s + p[ax], 0) / list.length;
+  for (const ax of EXTRA_AXES) {
+    const has = list.filter((p) => p[ax] != null);
+    if (has.length) out[ax] = has.reduce((s, p) => s + p[ax]!, 0) / has.length;
+  }
   return out;
 }
 
@@ -130,6 +196,8 @@ export interface PlayerProfileView {
   profile: GcProfile | null;
   /** Mapas e mixes que entraram no radar. */
   maps: number;
+  /** Desses mapas, quantos têm Fragging/Lurking (importados depois da mudança da GC). */
+  extraMaps: number;
   mixes: number;
   archetypes: { key: string; count: number }[];
   /** Radar de cada um dos últimos mixes com perfil, do mais antigo para o mais novo. */
@@ -152,6 +220,7 @@ export function playerProfileView(maps: ProfileMap[], matchIds: string[], recent
   return {
     profile: merged.profile,
     maps: merged.maps,
+    extraMaps: chosen.filter((m) => m.rounds > 0 && EXTRA_AXES.some((ax) => m.profile?.[ax] != null)).length,
     mixes: perMix.length,
     archetypes: countArchetypes(chosen.map((m) => m.archetype)),
     recent: perMix.slice(0, recent).reverse(),

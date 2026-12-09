@@ -72,6 +72,8 @@ export function MixProfile({
   const teams = { A: teamAvg("A"), B: teamAvg("B") };
   const teamName = (t: "A" | "B") => teamNames?.[t === "A" ? 0 : 1] ?? `Time ${t}`;
   const maps = Math.max(0, ...lines.map((l) => l.profileMaps));
+  // Colunas: os eixos que alguém do mix tem (Fragging e Lurking só em mapas novos da GC).
+  const cols = PROFILE_AXES.filter((ax) => withProfile.some((i) => i.profile![ax] != null));
 
   const initial = withProfile.find((i) => viewerId && i.userId === viewerId) ?? withProfile[0];
   const [selKey, setSelKey] = useState(initial?.key ?? null);
@@ -125,7 +127,7 @@ export function MixProfile({
           <thead>
             <tr className="border-b border-border text-xs font-semibold text-muted">
               <th className="px-4 py-3 text-left">Jogador</th>
-              {PROFILE_AXES.map((ax) => (
+              {cols.map((ax) => (
                 <th key={ax} className="px-2 py-3 text-center" title={AXIS_HINT[ax]}>
                   {AXIS_LABEL[ax]}
                 </th>
@@ -136,7 +138,7 @@ export function MixProfile({
           <tbody>
             {(["A", "B"] as const).map((t) => [
               <tr key={t} className="border-b border-border bg-surface-2/60">
-                <td colSpan={7} className="px-4 py-1.5 text-xs font-bold tracking-wider uppercase">
+                <td colSpan={cols.length + 2} className="px-4 py-1.5 text-xs font-bold tracking-wider uppercase">
                   <span className="flex items-center gap-2">
                     <TeamDot side={t} />
                     {teamName(t)}
@@ -180,7 +182,7 @@ export function MixProfile({
                     </td>
                     {i.profile ? (
                       <>
-                        {PROFILE_AXES.map((ax) => (
+                        {cols.map((ax) => (
                           <td key={ax} className="px-2 py-2">
                             <AxisCell v={i.profile![ax]} />
                           </td>
@@ -190,7 +192,7 @@ export function MixProfile({
                         </td>
                       </>
                     ) : (
-                      <td colSpan={6} className="px-2 py-2 text-center text-xs text-subtle">
+                      <td colSpan={cols.length + 1} className="px-2 py-2 text-center text-xs text-subtle">
                         Sem o radar da GC neste mix
                       </td>
                     )}
@@ -208,7 +210,8 @@ export function MixProfile({
   );
 }
 
-function AxisCell({ v }: { v: number }) {
+function AxisCell({ v }: { v: number | undefined }) {
+  if (v == null) return <span className="block text-center text-subtle">—</span>;
   const high = v >= STYLE_MIN;
   return (
     <span className="flex items-center justify-center gap-1.5">

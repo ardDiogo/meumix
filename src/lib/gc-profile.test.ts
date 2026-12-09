@@ -111,3 +111,38 @@ test("tendência: o eixo mais alto, mesmo abaixo de 1,15", () => {
   // Empate: o primeiro eixo, como no estilo.
   assert.equal(profileLean({ opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 }), "opening");
 });
+
+test("Fragging e Lurking: entram quando a GC manda; sem eles, o perfil fica como antes", () => {
+  const base = { opening: 1.1, trading: 0.9, closing: 0.5, sniping: 0.4, utility: 1 };
+  assert.deepEqual(parseProfile(base), base);
+  assert.deepEqual(parseProfile({ ...base, fragging: 1.234, lurking: "0.8" }), {
+    ...base,
+    fragging: 1.234,
+    lurking: 0.8,
+  });
+  // Valor inválido num eixo novo: ignora só ele (os 5 de sempre continuam obrigatórios).
+  assert.deepEqual(parseProfile({ ...base, fragging: "x", lurking: null }), base);
+  assert.equal(parseProfile({ fragging: 1, lurking: 1, opening: 1 }), null);
+});
+
+test("Fragging e Lurking: a média usa só os mapas que os têm", () => {
+  const old = { opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 };
+  const m = mergeProfiles([
+    { profile: old, rounds: 30 },
+    { profile: { ...old, lurking: 1.4, fragging: 0.6 }, rounds: 10 },
+  ]);
+  assert.equal(m.profile!.lurking, 1.4);
+  assert.equal(m.profile!.fragging, 0.6);
+  assert.equal(m.maps, 2);
+  assert.equal(mergeProfiles([{ profile: old, rounds: 30 }]).profile!.lurking, undefined);
+});
+
+test("estilo: Lurker/Fragger só com o eixo novo mais alto; perfis antigos não mudam", () => {
+  const p = { opening: 1.2, trading: 1, closing: 0.5, sniping: 0.4, utility: 1 };
+  assert.deepEqual(profileStyle(p), { axis: "opening", label: "Entry" });
+  assert.deepEqual(profileStyle({ ...p, lurking: 1.32 }), { axis: "lurking", label: "Lurker" });
+  assert.deepEqual(profileStyle({ ...p, fragging: 1.5 }), { axis: "fragging", label: "Fragger" });
+  // Empate com um eixo de sempre: fica o de sempre.
+  assert.deepEqual(profileStyle({ ...p, lurking: 1.2 }), { axis: "opening", label: "Entry" });
+  assert.equal(profileLean({ ...p, opening: 0.9, fragging: 1.05 }), "fragging");
+});

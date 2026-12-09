@@ -12,7 +12,7 @@ import { Table, TD, TH, THead, TR } from "../ui/table";
 import { CompareSelect } from "./compare-select";
 import { ProfileRadar, RadarLegend } from "../stats/profile-radar";
 import { STYLE_COLOR, STYLE_ICON, StyleBadge } from "../stats/style-badge";
-import { AXIS_HINT, AXIS_LABEL, MIN_PROFILE_MAPS, PROFILE_AXES, type GcProfile } from "@/lib/gc-profile";
+import { AXIS_HINT, AXIS_LABEL, MIN_PROFILE_MAPS, type GcProfile, sharedAxes } from "@/lib/gc-profile";
 
 type Better = "higher" | "lower";
 
@@ -110,9 +110,11 @@ function CompareProfiles({
           </div>
           {a && b && (
             <ul className="space-y-1.5">
-              {PROFILE_AXES.map((ax) => {
+              {sharedAxes([a, b]).map((ax) => {
                 const Icon = STYLE_ICON[ax];
-                const max = Math.max(a[ax], b[ax], 1.2);
+                const av = a[ax]!;
+                const bv = b[ax]!;
+                const max = Math.max(av, bv, 1.2);
                 return (
                   <li
                     key={ax}
@@ -123,20 +125,14 @@ function CompareProfiles({
                       <Icon className="size-3 shrink-0" style={{ color: STYLE_COLOR[ax] }} aria-hidden />
                       <span className="truncate">{AXIS_LABEL[ax]}</span>
                     </span>
-                    <span className="text-right font-semibold tabular">{formatDecimal(a[ax], 2)}</span>
+                    <span className="text-right font-semibold tabular">{formatDecimal(av, 2)}</span>
                     <span className="flex h-1.5 justify-end overflow-hidden rounded-l-full bg-surface-3">
-                      <span
-                        className="rounded-l-full"
-                        style={{ width: `${(a[ax] / max) * 100}%`, background: COLOR_A }}
-                      />
+                      <span className="rounded-l-full" style={{ width: `${(av / max) * 100}%`, background: COLOR_A }} />
                     </span>
                     <span className="flex h-1.5 overflow-hidden rounded-r-full bg-surface-3">
-                      <span
-                        className="rounded-r-full"
-                        style={{ width: `${(b[ax] / max) * 100}%`, background: COLOR_B }}
-                      />
+                      <span className="rounded-r-full" style={{ width: `${(bv / max) * 100}%`, background: COLOR_B }} />
                     </span>
-                    <span className="font-semibold tabular">{formatDecimal(b[ax], 2)}</span>
+                    <span className="font-semibold tabular">{formatDecimal(bv, 2)}</span>
                   </li>
                 );
               })}

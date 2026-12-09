@@ -8,7 +8,6 @@ import {
   AXIS_HINT,
   AXIS_LABEL,
   MIN_PROFILE_MAPS,
-  PROFILE_AXES,
   PROFILE_MAX,
   profileLean,
   profileStyle,
@@ -17,13 +16,16 @@ import {
   type GcProfile,
   type ProfileAxis,
   type PlayerProfileView,
+  AVG_PROFILE,
+  axesOf,
+  CORE_AXES,
 } from "@/lib/gc-profile";
 import type { PeriodOption } from "@/lib/player-period";
 import { cn } from "@/lib/utils";
 
 const BRAND = "var(--color-brand)";
 const CMP = "var(--color-team-a)";
-const AVG: GcProfile = { opening: 1, trading: 1, closing: 1, sniping: 1, utility: 1 };
+const AVG: GcProfile = AVG_PROFILE;
 const tint = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
 
 /**
@@ -103,6 +105,8 @@ function Ready({
   const p = view.profile!;
   const style = profileStyle(p);
   const top = style.axis ?? profileLean(p);
+  const axes = axesOf(p);
+  const hasExtra = axes.length > CORE_AXES.length;
   const series: RadarSeries[] = [{ profile: AVG, color: "var(--color-subtle)", dashed: true }];
   if (cmp) series.push({ profile: cmp.view.profile!, color: CMP, fill: tint(CMP, 12), dots: true });
   series.push({ profile: p, color: BRAND, fill: tint(BRAND, 20), dots: true });
@@ -133,21 +137,22 @@ function Ready({
               <p className="mt-1 text-xs text-muted">
                 {style.axis ? (
                   <>
-                    {AXIS_LABEL[top]} {formatDecimal(p[top], 2)}: {pct(p[top])}
+                    {AXIS_LABEL[top]} {formatDecimal(p[top]!, 2)}: {pct(p[top]!)}
                   </>
                 ) : (
                   <>
                     Nenhum eixo passou de {formatDecimal(STYLE_MIN, 2)} ·{" "}
                     <span style={{ color: STYLE_COLOR[top] }}>puxa para {STYLE_LABEL[top]}</span> ({AXIS_LABEL[top]}{" "}
-                    {formatDecimal(p[top], 2)}: {pct(p[top])})
+                    {formatDecimal(p[top]!, 2)}: {pct(p[top]!)})
                   </>
                 )}
               </p>
             </div>
           </div>
           <ul className="space-y-2.5">
-            {PROFILE_AXES.map((ax) => {
-              const v = p[ax];
+            {axes.map((ax) => {
+              const v = p[ax]!;
+              const cv = cmp?.view.profile![ax];
               const d = Math.round((v - 1) * 100);
               const main = ax === top || v >= STYLE_MIN;
               return (
@@ -171,12 +176,12 @@ function Ready({
                       className="absolute -inset-y-1 w-0.5 bg-fg/50"
                       style={{ left: `${(1 / PROFILE_MAX) * 100}%` }}
                     />
-                    {cmp && (
+                    {cmp && cv != null && (
                       <span
-                        aria-label={`${cmp.name}: ${formatDecimal(cmp.view.profile![ax], 2)}`}
+                        aria-label={`${cmp.name}: ${formatDecimal(cv, 2)}`}
                         className="absolute top-0.5 -ml-1 size-1.5 rounded-full"
                         style={{
-                          left: `${(Math.min(cmp.view.profile![ax], PROFILE_MAX) / PROFILE_MAX) * 100}%`,
+                          left: `${(Math.min(cv, PROFILE_MAX) / PROFILE_MAX) * 100}%`,
                           background: CMP,
                         }}
                       />
@@ -196,6 +201,15 @@ function Ready({
               );
             })}
           </ul>
+          {hasExtra && view.extraMaps < view.maps && (
+            <p className="rounded-md border border-border bg-surface-2/40 px-3 py-2 text-xs text-muted">
+              Fragging e Lurking contam só os mapas importados depois da atualização da GC (
+              <b className="text-fg">
+                {view.extraMaps} de {view.maps}
+              </b>
+              ). Os outros eixos usam os {view.maps}.
+            </p>
+          )}
           <p className="text-xs text-subtle">
             Média pelos rounds dos mapas importados da GC. Na escala da GC, 1,0 é a média e 0,4 é o mínimo.
           </p>
@@ -207,19 +221,19 @@ function Ready({
             <h3 className="mb-2 font-display text-sm font-bold">Últimos {view.recent.length} mixes</h3>
             {view.recent.length > 1 ? (
               <ul className="space-y-1.5">
-                {PROFILE_AXES.map((ax) => (
-                  <li key={ax} className="grid grid-cols-[5.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-xs">
-                    <AxisName ax={ax} main={ax === top || p[ax] >= STYLE_MIN} />
-                    <Spark
-                      values={view.recent.map((r) => r.profile[ax])}
-                      color={STYLE_COLOR[ax]}
-                      strong={ax === top || p[ax] >= STYLE_MIN}
-                    />
-                    <span className="text-right font-semibold tabular">
-                      {formatDecimal(view.recent.at(-1)!.profile[ax], 2)}
-                    </span>
-                  </li>
-                ))}
+                {axes.map((ax) => {
+                  // Fragging/Lurking: só os mixes que os têm (a linha aparece a partir de 2).
+                  const values = view.recent.flatMap((r) => (r.profile[ax] == null ? [] : [r.profile[ax]!]));
+                  if (values.length < 2) return null;
+                  const strong = ax === top || p[ax]! >= STYLE_MIN;
+                  return (
+                    <li key={ax} className="grid grid-cols-[5.5rem_minmax(0,1fr)_2.5rem] items-center gap-2.5 text-xs">
+                      <AxisName ax={ax} main={strong} />
+                      <Spark values={values} color={STYLE_COLOR[ax]} strong={strong} />
+                      <span className="text-right font-semibold tabular">{formatDecimal(values.at(-1)!, 2)}</span>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="text-xs text-muted">Aparece a partir de 2 mixes com radar.</p>

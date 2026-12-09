@@ -1,4 +1,4 @@
-import { Bomb, Crosshair, Crown, Repeat2, Scale, Zap, type LucideIcon } from "lucide-react";
+import { Bomb, Crosshair, Crown, Footprints, Repeat2, Scale, Skull, Zap, type LucideIcon } from "lucide-react";
 import { AXIS_LABEL, profileLean, profileStyle, STYLE_LABEL, type GcProfile, type ProfileAxis } from "@/lib/gc-profile";
 import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,8 @@ export const STYLE_ICON: Record<ProfileAxis, LucideIcon> = {
   closing: Crown,
   sniping: Crosshair,
   utility: Bomb,
+  fragging: Skull,
+  lurking: Footprints,
 };
 /** Cor de cada estilo: fora do azul e do amarelo dos times A e B. */
 export const STYLE_COLOR: Record<ProfileAxis, string> = {
@@ -18,6 +20,8 @@ export const STYLE_COLOR: Record<ProfileAxis, string> = {
   closing: "#facc15",
   sniping: "#a78bfa",
   utility: "#34d399",
+  fragging: "#f472b6",
+  lurking: "#2dd4bf",
 };
 const BALANCED = "#a1a1aa";
 const mix = (c: string, pct: number) => `color-mix(in srgb, ${c} ${pct}%, transparent)`;
