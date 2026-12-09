@@ -25,7 +25,9 @@ export function gcBackfillUrl(ids: string[]) {
 
 /**
  * O botão é sempre o mesmo: a lista de partidas vem no endereço da aba da GC
- * (`#meumix=1,2,3`) ou, se a GC apagar, é colada quando ele pergunta.
+ * (`#meumix=1,2,3`) ou, se a GC apagar, é colada quando ele pergunta. A aba do
+ * MeuMix abre já no clique (depois da espera o navegador bloqueia como pop-up);
+ * se mesmo assim for bloqueada, a própria aba da GC vai para o MeuMix.
  */
 export function gcBackfillBookmarklet(origin: string) {
   const code = `(async()=>{try{
@@ -33,14 +35,15 @@ if(location.hostname.indexOf('gamersclub.com.br')<0){alert('Use este botão numa
 var h=(location.hash.match(/meumix=([\\d,]+)/)||[])[1]||prompt('Cole a lista de partidas que o MeuMix mostrou:')||'';
 var ids=h.split(',').filter(function(x){return /^\\d{1,12}$/.test(x)}).slice(0,${BACKFILL_BATCH}),out={},falhou=0;
 if(!ids.length){alert('Nenhuma partida na lista. Abra pelo link do MeuMix (Admin > Completar perfil da GC).');return}
+var w=window.open('about:blank','_blank');if(w)w.document.write('<p style="font:16px sans-serif">Lendo as partidas na GC... deixe esta aba aberta.</p>');
 for(var i=0;i<ids.length;i++){document.title='MeuMix '+(i+1)+'/'+ids.length;
 var j=await fetch('/api/lobby/match/'+ids[i]+'/stats',{credentials:'include',headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});
 var ps=j&&j.players;if(!ps){falhou++;continue}
 var o={};Object.keys(ps).forEach(function(k){var p=ps[k]&&ps[k].profile;if(p)o[k]={fragging:p.fragging,solo:p.solo}});out[ids[i]]=o;
 await new Promise(function(r){setTimeout(r,250)})}
-if(!Object.keys(out).length){alert('Não consegui ler nenhuma partida. Confira se você está logado na GC.');return}
-var w=window.open(${JSON.stringify(`${origin}${BACKFILL_PATH}`)}+'#'+encodeURIComponent(JSON.stringify({v:1,maps:out,falhou:falhou})),'_blank');
-if(!w)alert('O navegador bloqueou a janela do MeuMix. Permita pop-ups para gamersclub.com.br e clique de novo.');
+if(!Object.keys(out).length){if(w)w.close();alert('Não consegui ler nenhuma partida. Confira se você está logado na GC.');return}
+var u=${JSON.stringify(`${origin}${BACKFILL_PATH}`)}+'#'+encodeURIComponent(JSON.stringify({v:1,maps:out,falhou:falhou}));
+if(w&&!w.closed)w.location.href=u;else location.href=u;
 }catch(e){alert('Erro: '+e.message)}})()`;
   return `javascript:${encodeURIComponent(code.replace(/\n/g, ""))}`;
 }
