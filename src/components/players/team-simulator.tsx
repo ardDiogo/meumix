@@ -29,9 +29,11 @@ import {
   mapRows,
   TEAM_SIZE,
   teamAvg,
+  swapImpact,
   teamPairs,
   vetoHints,
   type SimMix,
+  type SwapChange,
   type SimPlayer,
 } from "@/lib/team-sim";
 import { cn } from "@/lib/utils";
@@ -79,8 +81,11 @@ export function TeamSimulator({
   /** Última troca: times de antes (Desfazer, diferença de ELO) e quem trocou. */
   const [lastSwap, setLastSwap] = useState<{
     prev: { a: string[]; b: string[] };
+    /** [quem saiu do time A, quem saiu do time B]. */
     ids: [string, string];
     text: string;
+    /** Time de quem foi tocado primeiro: no celular, só ele aparece aberto no quadro. */
+    focus: Side;
   } | null>(null);
 
   function update(next: { a: string[]; b: string[] }) {
@@ -115,11 +120,12 @@ export function TeamSimulator({
   };
   /** Troca dois jogadores de times diferentes; o placar de ELO mostra a diferença até a próxima mudança. */
   const swap = (x: string, y: string) => {
-    const [a, b] = sideOf(x) === "a" ? [x, y] : [y, x];
+    const focus = sideOf(x);
+    const [a, b] = focus === "a" ? [x, y] : [y, x];
     const prev = teams;
     const text = `${byId.get(a)?.name} e ${byId.get(b)?.name} trocaram de lado.`;
     update({ a: teams.a.map((id) => (id === a ? b : id)), b: teams.b.map((id) => (id === b ? a : id)) });
-    setLastSwap({ prev, ids: [a, b], text });
+    setLastSwap({ prev, ids: [a, b], text, focus });
   };
   /** Toque no nome: marca; com alguém já marcado no outro time, troca os dois. */
   const tap = (id: string) => {
@@ -213,13 +219,17 @@ export function TeamSimulator({
           </div>
         )}
         {lastSwap && (
-          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-brand/10 px-3 py-2 text-sm">
-            <ArrowLeftRight className="size-4 shrink-0 text-brand" aria-hidden />
-            <span className="min-w-0 flex-1">{lastSwap.text}</span>
-            <Button variant="ghost" size="sm" onClick={() => update(lastSwap.prev)}>
-              Desfazer
-            </Button>
-          </div>
+          <SwapPanel
+            key={lastSwap.ids.join()}
+            swap={lastSwap}
+            byId={byId}
+            A={A}
+            B={B}
+            nameA={nameA}
+            nameB={nameB}
+            pool={pool}
+            onUndo={() => update(lastSwap.prev)}
+          />
         )}
         <TeamsBoard
           A={A}
@@ -338,6 +348,143 @@ const SIDE = {
   a: { text: "text-team-a", border: "border-team-a/40" },
   b: { text: "text-team-b", border: "border-team-b/40" },
 } as const;
+
+/**
+ * Quadro depois de uma troca: para cada time, a chance de vitória antes e depois e o que mais
+ * melhorou e piorou. No celular, só o time tocado primeiro fica aberto; o outro (o espelho) num botão.
+ */
+function SwapPanel({
+  swap,
+  byId,
+  A,
+  B,
+  nameA,
+  nameB,
+  pool,
+  onUndo,
+}: {
+  swap: { prev: { a: string[]; b: string[] }; ids: [string, string]; text: string; focus: Side };
+  byId: Map<string, SimPlayer>;
+  A: SimPlayer[];
+  B: SimPlayer[];
+  nameA: string;
+  nameB: string;
+  pool: { id: MapId; name: string }[];
+  onUndo: () => void;
+}) {
+  const [showOther, setShowOther] = useState(false);
+  const of = (ids: string[]) => ids.map((id) => byId.get(id)!).filter(Boolean);
+  const before = { a: of(swap.prev.a), b: of(swap.prev.b) };
+  const mapIds = pool.map((m) => m.id);
+  const mapName = (id: MapId) => pool.find((m) => m.id === id)?.name ?? id;
+  const impact = {
+    a: swapImpact({ team: before.a, rival: before.b }, { team: A, rival: B }, mapIds, mapName),
+    b: swapImpact({ team: before.b, rival: before.a }, { team: B, rival: A }, mapIds, mapName),
+  };
+  const [outA, outB] = swap.ids;
+  const other: Side = swap.focus === "a" ? "b" : "a";
+  const sideBox = (side: Side) => {
+    const r = impact[side];
+    const inId = side === "a" ? outB : outA;
+    const outId = side === "a" ? outA : outB;
+    const d = r.win.to - r.win.from;
+    return (
+      <div
+        key={side}
+        className={cn(
+          "min-w-0 p-3 sm:px-4",
+          side === "b" && "border-t border-border md:border-t-0 md:border-l",
+          side === other && !showOther && "hidden md:block",
+        )}
+      >
+        <div className="flex flex-wrap items-baseline gap-x-2">
+          <span className={cn("font-display text-xs font-bold tracking-wider uppercase", SIDE[side].text)}>
+            {side === "a" ? nameA : nameB}
+          </span>
+          <span className="text-xs text-muted">
+            entrou <b className="text-fg">{byId.get(inId)?.name}</b> · saiu {byId.get(outId)?.name}
+          </span>
+        </div>
+        <div className="mt-2 flex items-baseline gap-2 text-sm text-muted">
+          Chance de vitória <b className="font-display text-xl text-fg tabular">{r.win.to}%</b>
+          <span>era {r.win.from}%</span>
+          {d !== 0 && (
+            <b className={cn("tabular", d > 0 ? "text-win" : "text-loss")}>
+              {d > 0 ? "+" : ""}
+              {d}
+            </b>
+          )}
+        </div>
+        <ChangeList title="Melhora" items={r.better} good />
+        <ChangeList title="Piora" items={r.worse} />
+        {!r.better.length && !r.worse.length && (
+          <p className="mt-2 text-xs text-subtle">Nenhum número mudou o bastante para destacar.</p>
+        )}
+      </div>
+    );
+  };
+  return (
+    <div className="border-b border-border">
+      <div className="flex flex-wrap items-center gap-2 border-b border-border bg-brand/10 px-3 py-2 text-sm">
+        <ArrowLeftRight className="size-4 shrink-0 text-brand" aria-hidden />
+        <span className="min-w-0 flex-1">{swap.text}</span>
+        <Button variant="ghost" size="sm" onClick={onUndo}>
+          Desfazer
+        </Button>
+      </div>
+      <div className="grid md:grid-cols-2">
+        {sideBox("a")}
+        {sideBox("b")}
+      </div>
+      {!showOther && (
+        <button
+          type="button"
+          onClick={() => setShowOther(true)}
+          className="w-full border-t border-border py-2 text-xs text-muted hover:text-fg md:hidden"
+        >
+          Ver {other === "a" ? nameA : nameB}
+        </button>
+      )}
+    </div>
+  );
+}
+
+function ChangeList({ title, items, good = false }: { title: string; items: SwapChange[]; good?: boolean }) {
+  if (!items.length) return null;
+  const fmt = (c: SwapChange, n: number) =>
+    c.format === "dec" ? formatDecimal(n, 2) : c.format === "pct" ? pct(n) : int(n);
+  const diff = (c: SwapChange) => {
+    const d = c.to - c.from;
+    const sign = d > 0 ? "+" : "−";
+    const abs = Math.abs(d);
+    return `${sign}${c.format === "dec" ? formatDecimal(abs, 2) : Math.round(abs)}`;
+  };
+  return (
+    <div className="mt-2">
+      <div className="text-[10px] tracking-wider text-subtle uppercase">{title}</div>
+      <ul className="mt-0.5 space-y-0.5">
+        {items.map((c) => (
+          <li key={c.key} className="flex items-center gap-2 text-sm">
+            <span
+              aria-hidden
+              className={cn(
+                "flex size-4 shrink-0 items-center justify-center rounded text-[9px]",
+                good ? "bg-win/15 text-win" : "bg-loss/15 text-loss",
+              )}
+            >
+              {good ? "▲" : "▼"}
+            </span>
+            <span className="min-w-0 flex-1 truncate">{c.label}</span>
+            <span className="text-xs text-muted tabular">
+              {fmt(c, c.from)} → {fmt(c, c.to)}
+            </span>
+            <b className={cn("w-12 text-right text-xs tabular", good ? "text-win" : "text-loss")}>{diff(c)}</b>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
 
 const byElo = (t: SimPlayer[]) => [...t].sort((x, y) => y.elo - x.elo);
 

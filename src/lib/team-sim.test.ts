@@ -7,6 +7,7 @@ import {
   mapRows,
   parseTeams,
   shrunkRate,
+  swapImpact,
   teamAvg,
   teamMap,
   teamPairs,
@@ -100,4 +101,37 @@ test("média só com quem tem o dado", () => {
     teamAvg([P("a", 1, {}, null)], (p) => p.rating),
     null,
   );
+});
+
+test("troca: chance de vitória, melhora e piora ordenadas pela régua de cada número", () => {
+  const prof = (opening: number, closing: number) => ({
+    maps: 50,
+    profile: { opening, trading: 1, closing, sniping: 0.5, utility: 1 },
+  });
+  const strong = { ...P("s", 1000, { de_mirage: [5, 20] }), adr: 90, profile: prof(1.3, 0.8) };
+  const weak = { ...P("w", 400, { de_mirage: [15, 20] }), adr: 70, profile: prof(0.7, 1.2) };
+  const mate = { ...P("m", 800), adr: 80, profile: prof(1, 1) };
+  const rival = P("r", 800);
+  const r = swapImpact(
+    { team: [mate, weak], rival: [rival, strong] },
+    { team: [mate, strong], rival: [rival, weak] },
+    ["de_mirage", "de_nuke"],
+    (id) => (id === "de_mirage" ? "Mirage" : id),
+  );
+  assert.ok(r.win.to > r.win.from);
+  // ELO +300 (30 réguas) > Opening +0,30 (6) > ADR +10 (5); Mirage cai 67% → 33%, Closing cai 0,2.
+  assert.deepEqual(
+    r.better.map((c) => c.key),
+    ["elo", "axis:opening", "adr"],
+  );
+  assert.deepEqual(
+    r.worse.map((c) => [c.key, c.from, c.to]),
+    [
+      ["map:de_mirage", 67, 33],
+      ["axis:closing", 1.1, 0.9],
+    ],
+  );
+  // Sem mudança que passe da régua: listas vazias.
+  const same = swapImpact({ team: [mate], rival: [rival] }, { team: [mate], rival: [rival] }, []);
+  assert.deepEqual([same.better, same.worse, same.win.from === same.win.to], [[], [], true]);
 });

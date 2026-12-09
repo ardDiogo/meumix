@@ -2,8 +2,9 @@
  * "Simular times" (Jogadores): contas puras sobre dois times montados à mão.
  * Só informação: nada aqui muda ELO, ranking ou pontuação.
  */
-import type { PickProfile } from "./pick-profile";
-import type { BalancePlayer } from "./team-balance";
+import { AXIS_LABEL, PROFILE_AXES } from "./gc-profile";
+import { teamProfile, type PickProfile } from "./pick-profile";
+import { winProbability, type BalancePlayer } from "./team-balance";
 import type { MapId } from "@/types/domain";
 
 export const TEAM_SIZE = 5;
@@ -208,4 +209,97 @@ export function headToHead(x: string, y: string, mixes: SimMix[]) {
 export function teamAvg(team: SimPlayer[], f: (p: SimPlayer) => number | null): number | null {
   const v = team.map(f).filter((x): x is number => x != null);
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
+}
+
+/** Um número do time antes e depois de uma troca. */
+export interface SwapChange {
+  key: string;
+  label: string;
+  from: number;
+  to: number;
+  /** Como mostrar: inteiro, porcentagem, duas casas (rating/perfil). */
+  format: "int" | "pct" | "dec";
+}
+
+export interface SwapImpact {
+  /** Chance de vitória do time (0–100), antes e depois. */
+  win: { from: number; to: number };
+  better: SwapChange[];
+  worse: SwapChange[];
+}
+
+/** Menor mudança que vale mostrar, por número; também serve de régua para ordenar mudanças de escalas diferentes. */
+export const SWAP_STEP = { elo: 10, winRate: 2, rating: 0.03, adr: 2, kast: 2, axis: 0.05, map: 3 } as const;
+/** Quantos itens de "melhora" e de "piora" mostrar. */
+export const SWAP_TOP = 3;
+
+/**
+ * O que um time ganha e perde com uma troca: compara o time antes e depois (médias, perfil da GC e
+ * % ajustada de cada mapa) e devolve as maiores mudanças, da mais forte para a mais fraca.
+ * Só leitura dos mesmos números que os cartões já mostram.
+ */
+export function swapImpact(
+  before: { team: SimPlayer[]; rival: SimPlayer[] },
+  after: { team: SimPlayer[]; rival: SimPlayer[] },
+  pool: MapId[],
+  mapName: (id: MapId) => string = (id) => id,
+): SwapImpact {
+  const chance = (t: { team: SimPlayer[]; rival: SimPlayer[] }) =>
+    Math.round(
+      winProbability(
+        t.team.map((p) => p.balance),
+        t.rival.map((p) => p.balance),
+      ) * 100,
+    );
+  const all: (SwapChange & { score: number })[] = [];
+  const push = (
+    key: string,
+    label: string,
+    from: number | null,
+    to: number | null,
+    step: number,
+    format: SwapChange["format"],
+  ) => {
+    if (from == null || to == null) return;
+    const score = (to - from) / step;
+    if (Math.abs(score) >= 1) all.push({ key, label, from, to, format, score });
+  };
+  const avgOf = (f: (p: SimPlayer) => number | null) => [teamAvg(before.team, f), teamAvg(after.team, f)] as const;
+  push("elo", "ELO médio", ...avgOf((p) => p.elo), SWAP_STEP.elo, "int");
+  push("winRate", "Vitórias na liga", ...avgOf((p) => p.winRate), SWAP_STEP.winRate, "pct");
+  push("rating", "Rating GC", ...avgOf((p) => p.rating), SWAP_STEP.rating, "dec");
+  push("adr", "ADR", ...avgOf((p) => p.adr), SWAP_STEP.adr, "int");
+  push("kast", "KAST", ...avgOf((p) => p.kast), SWAP_STEP.kast, "pct");
+
+  const prof = (t: SimPlayer[]) => {
+    const by = new Map(t.map((p) => [p.id, p.profile]));
+    return teamProfile([...by.keys()], (id) => by.get(id)).profile;
+  };
+  const pa = prof(before.team);
+  const pb = prof(after.team);
+  if (pa && pb)
+    for (const ax of PROFILE_AXES)
+      push(`axis:${ax}`, AXIS_LABEL[ax], pa[ax] ?? null, pb[ax] ?? null, SWAP_STEP.axis, "dec");
+
+  for (const map of pool)
+    push(
+      `map:${map}`,
+      mapName(map),
+      teamMap(before.team, map).rate,
+      teamMap(after.team, map).rate,
+      SWAP_STEP.map,
+      "pct",
+    );
+
+  const pick = (f: (x: { score: number }) => boolean, dir: 1 | -1) =>
+    all
+      .filter(f)
+      .sort((x, y) => dir * (y.score - x.score))
+      .slice(0, SWAP_TOP)
+      .map((c): SwapChange => ({ key: c.key, label: c.label, from: c.from, to: c.to, format: c.format }));
+  return {
+    win: { from: chance(before), to: chance(after) },
+    better: pick((x) => x.score > 0, 1),
+    worse: pick((x) => x.score < 0, -1),
+  };
 }
