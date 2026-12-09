@@ -7,6 +7,7 @@ import {
   mapRows,
   parseTeams,
   shrunkRate,
+  suggestSwaps,
   swapImpact,
   teamAvg,
   teamMap,
@@ -119,19 +120,43 @@ test("troca: chance de vitória, melhora e piora ordenadas pela régua de cada n
     (id) => (id === "de_mirage" ? "Mirage" : id),
   );
   assert.ok(r.win.to > r.win.from);
-  // ELO +300 (30 réguas) > Opening +0,30 (6) > ADR +10 (5); Mirage cai 67% → 33%, Closing cai 0,2.
+  // Força: ELO +300 (30 réguas) antes de ADR +10 (5). Estilo: Opening +0,30 antes de Closing −0,20.
   assert.deepEqual(
-    r.better.map((c) => c.key),
-    ["elo", "axis:opening", "adr"],
+    r.groups.forca.map((c) => [c.key, c.out, c.in]),
+    [
+      ["elo", 400, 1000],
+      ["adr", 70, 90],
+    ],
   );
   assert.deepEqual(
-    r.worse.map((c) => [c.key, c.from, c.to]),
+    r.groups.estilo.map((c) => [c.key, c.from, c.to]),
     [
-      ["map:de_mirage", 67, 33],
+      ["axis:opening", 0.85, 1.15],
       ["axis:closing", 1.1, 0.9],
     ],
   );
-  // Sem mudança que passe da régua: listas vazias.
+  // Mapa: % ajustada do time (67% → 33%) e % pura de quem saiu (75%) e entrou (25%).
+  assert.deepEqual(
+    r.groups.mapas.map((c) => [c.label, c.from, c.to, c.out, c.in, c.games, c.few]),
+    [["Mirage", 67, 33, 75, 25, { out: 20, in: 20 }, false]],
+  );
+  // Sem mudança que passe da régua: grupos vazios.
   const same = swapImpact({ team: [mate], rival: [rival] }, { team: [mate], rival: [rival] }, []);
-  assert.deepEqual([same.better, same.worse, same.win.from === same.win.to], [[], [], true]);
+  assert.deepEqual([same.groups, same.win.from === same.win.to], [{ forca: [], estilo: [], mapas: [] }, true]);
+});
+
+test("sugerir troca: só as que aproximam a chance de 50%, da melhor para a pior", () => {
+  const A = [P("a1", 1200), P("a2", 1000)];
+  const B = [P("b1", 1100), P("b2", 600)];
+  const s = suggestSwaps(A, B);
+  assert.ok(s.length > 0);
+  const gaps = s.map((x) => Math.abs(x.probA - 50));
+  assert.deepEqual(
+    gaps,
+    [...gaps].sort((x, y) => x - y),
+  );
+  // a1 (o mais forte) por b2 (o mais fraco) só piora: não entra.
+  assert.ok(!s.some((x) => x.a === "a1" && x.b === "b2"));
+  // Times já iguais: nada a sugerir.
+  assert.deepEqual(suggestSwaps([P("x", 800)], [P("y", 800)]), []);
 });

@@ -3,7 +3,7 @@
  * Só informação: nada aqui muda ELO, ranking ou pontuação.
  */
 import { AXIS_LABEL, PROFILE_AXES } from "./gc-profile";
-import { teamProfile, type PickProfile } from "./pick-profile";
+import { teamProfile, usable, type PickProfile } from "./pick-profile";
 import { winProbability, type BalancePlayer } from "./team-balance";
 import type { MapId } from "@/types/domain";
 
@@ -211,7 +211,7 @@ export function teamAvg(team: SimPlayer[], f: (p: SimPlayer) => number | null): 
   return v.length ? v.reduce((s, x) => s + x, 0) / v.length : null;
 }
 
-/** Um número do time antes e depois de uma troca. */
+/** Um número do time antes e depois de uma troca, com o valor de quem saiu e de quem entrou. */
 export interface SwapChange {
   key: string;
   label: string;
@@ -219,57 +219,84 @@ export interface SwapChange {
   to: number;
   /** Como mostrar: inteiro, porcentagem, duas casas (rating/perfil). */
   format: "int" | "pct" | "dec";
+  /** Valor de quem saiu e de quem entrou (no mapa: % pura de vitórias). */
+  out: number | null;
+  in: number | null;
+  /** Só mapas: jogos de quem saiu e de quem entrou, e se o time tem poucos jogos nele. */
+  games?: { out: number; in: number };
+  few?: boolean;
 }
+
+export type SwapGroup = "forca" | "estilo" | "mapas";
 
 export interface SwapImpact {
   /** Chance de vitória do time (0–100), antes e depois. */
   win: { from: number; to: number };
-  better: SwapChange[];
-  worse: SwapChange[];
+  /** Maiores mudanças de cada grupo, da mais forte para a mais fraca (melhoras e pioras juntas). */
+  groups: Record<SwapGroup, SwapChange[]>;
 }
 
 /** Menor mudança que vale mostrar, por número; também serve de régua para ordenar mudanças de escalas diferentes. */
-export const SWAP_STEP = { elo: 10, winRate: 2, rating: 0.03, adr: 2, kast: 2, axis: 0.05, map: 3 } as const;
-/** Quantos itens de "melhora" e de "piora" mostrar. */
-export const SWAP_TOP = 3;
+export const SWAP_STEP = { elo: 10, winRate: 2, rating: 0.03, adr: 2, kast: 2, axis: 0.08, map: 3 } as const;
+/** Quantos itens mostrar em cada grupo. */
+export const SWAP_TOP: Record<SwapGroup, number> = { forca: 3, estilo: 3, mapas: 2 };
+
+type Side2 = { team: SimPlayer[]; rival: SimPlayer[] };
+const chanceOf = (t: Side2) =>
+  winProbability(
+    t.team.map((p) => p.balance),
+    t.rival.map((p) => p.balance),
+  );
 
 /**
  * O que um time ganha e perde com uma troca: compara o time antes e depois (médias, perfil da GC e
- * % ajustada de cada mapa) e devolve as maiores mudanças, da mais forte para a mais fraca.
- * Só leitura dos mesmos números que os cartões já mostram.
+ * % ajustada de cada mapa) e devolve as maiores mudanças de cada grupo. Só leitura dos mesmos
+ * números que os cartões já mostram.
  */
 export function swapImpact(
-  before: { team: SimPlayer[]; rival: SimPlayer[] },
-  after: { team: SimPlayer[]; rival: SimPlayer[] },
+  before: Side2,
+  after: Side2,
   pool: MapId[],
   mapName: (id: MapId) => string = (id) => id,
 ): SwapImpact {
-  const chance = (t: { team: SimPlayer[]; rival: SimPlayer[] }) =>
-    Math.round(
-      winProbability(
-        t.team.map((p) => p.balance),
-        t.rival.map((p) => p.balance),
-      ) * 100,
-    );
-  const all: (SwapChange & { score: number })[] = [];
+  const ids = new Set(after.team.map((p) => p.id));
+  const out = before.team.find((p) => !ids.has(p.id)) ?? null;
+  const inn = after.team.find((p) => !before.team.some((q) => q.id === p.id)) ?? null;
+  const all: Record<SwapGroup, (SwapChange & { score: number })[]> = { forca: [], estilo: [], mapas: [] };
   const push = (
+    group: SwapGroup,
+    c: Omit<SwapChange, "from" | "to"> & { from: number | null; to: number | null },
+    step: number,
+  ) => {
+    if (c.from == null || c.to == null) return;
+    const score = (c.to - c.from) / step;
+    if (Math.abs(score) >= 1) all[group].push({ ...c, from: c.from, to: c.to, score });
+  };
+  const stat = (
     key: string,
     label: string,
-    from: number | null,
-    to: number | null,
+    f: (p: SimPlayer) => number | null,
     step: number,
     format: SwapChange["format"],
-  ) => {
-    if (from == null || to == null) return;
-    const score = (to - from) / step;
-    if (Math.abs(score) >= 1) all.push({ key, label, from, to, format, score });
-  };
-  const avgOf = (f: (p: SimPlayer) => number | null) => [teamAvg(before.team, f), teamAvg(after.team, f)] as const;
-  push("elo", "ELO médio", ...avgOf((p) => p.elo), SWAP_STEP.elo, "int");
-  push("winRate", "Vitórias na liga", ...avgOf((p) => p.winRate), SWAP_STEP.winRate, "pct");
-  push("rating", "Rating GC", ...avgOf((p) => p.rating), SWAP_STEP.rating, "dec");
-  push("adr", "ADR", ...avgOf((p) => p.adr), SWAP_STEP.adr, "int");
-  push("kast", "KAST", ...avgOf((p) => p.kast), SWAP_STEP.kast, "pct");
+  ) =>
+    push(
+      "forca",
+      {
+        key,
+        label,
+        format,
+        from: teamAvg(before.team, f),
+        to: teamAvg(after.team, f),
+        out: out && f(out),
+        in: inn && f(inn),
+      },
+      step,
+    );
+  stat("elo", "ELO médio", (p) => p.elo, SWAP_STEP.elo, "int");
+  stat("winRate", "Vitórias na liga", (p) => p.winRate, SWAP_STEP.winRate, "pct");
+  stat("rating", "Rating GC", (p) => p.rating, SWAP_STEP.rating, "dec");
+  stat("adr", "ADR", (p) => p.adr, SWAP_STEP.adr, "int");
+  stat("kast", "KAST", (p) => p.kast, SWAP_STEP.kast, "pct");
 
   const prof = (t: SimPlayer[]) => {
     const by = new Map(t.map((p) => [p.id, p.profile]));
@@ -277,29 +304,81 @@ export function swapImpact(
   };
   const pa = prof(before.team);
   const pb = prof(after.team);
+  const own = (p: SimPlayer | null) => (p ? usable(p.profile) : null);
   if (pa && pb)
     for (const ax of PROFILE_AXES)
-      push(`axis:${ax}`, AXIS_LABEL[ax], pa[ax] ?? null, pb[ax] ?? null, SWAP_STEP.axis, "dec");
+      push(
+        "estilo",
+        {
+          key: `axis:${ax}`,
+          label: AXIS_LABEL[ax],
+          format: "dec",
+          from: pa[ax] ?? null,
+          to: pb[ax] ?? null,
+          out: own(out)?.[ax] ?? null,
+          in: own(inn)?.[ax] ?? null,
+        },
+        SWAP_STEP.axis,
+      );
 
-  for (const map of pool)
-    push(
-      `map:${map}`,
-      mapName(map),
-      teamMap(before.team, map).rate,
-      teamMap(after.team, map).rate,
-      SWAP_STEP.map,
-      "pct",
-    );
-
-  const pick = (f: (x: { score: number }) => boolean, dir: 1 | -1) =>
-    all
-      .filter(f)
-      .sort((x, y) => dir * (y.score - x.score))
-      .slice(0, SWAP_TOP)
-      .map((c): SwapChange => ({ key: c.key, label: c.label, from: c.from, to: c.to, format: c.format }));
-  return {
-    win: { from: chance(before), to: chance(after) },
-    better: pick((x) => x.score > 0, 1),
-    worse: pick((x) => x.score < 0, -1),
+  const rec = (p: SimPlayer | null, map: MapId) => {
+    const r = p?.maps[map];
+    return r && r[1] ? { rate: Math.round((r[0] / r[1]) * 100), games: r[1] } : { rate: null, games: 0 };
   };
+  for (const map of pool) {
+    const b = teamMap(before.team, map);
+    const a = teamMap(after.team, map);
+    const o = rec(out, map);
+    const n = rec(inn, map);
+    push(
+      "mapas",
+      {
+        key: `map:${map}`,
+        label: mapName(map),
+        format: "pct",
+        from: b.rate,
+        to: a.rate,
+        out: o.rate,
+        in: n.rate,
+        games: { out: o.games, in: n.games },
+        few: Math.min(b.played, a.played) < FEW_MAP_GAMES,
+      },
+      SWAP_STEP.map,
+    );
+  }
+
+  const top = (g: SwapGroup): SwapChange[] =>
+    all[g]
+      .sort((x, y) => Math.abs(y.score) - Math.abs(x.score))
+      .slice(0, SWAP_TOP[g])
+      .map(({ score, ...c }) => (void score, c));
+  return {
+    win: { from: Math.round(chanceOf(before) * 100), to: Math.round(chanceOf(after) * 100) },
+    groups: { forca: top("forca"), estilo: top("estilo"), mapas: top("mapas") },
+  };
+}
+
+/** Uma troca sugerida: quem sai de A, quem sai de B e a chance de A (0–100) depois dela. */
+export interface SwapSuggestion {
+  a: string;
+  b: string;
+  probA: number;
+}
+
+/**
+ * Testa todas as trocas de um jogador de A por um de B (25 num 5 × 5) e devolve as que deixam a
+ * chance de vitória mais perto de 50% do que está hoje, da melhor para a pior. Mesma conta do sorteio.
+ */
+export function suggestSwaps(A: SimPlayer[], B: SimPlayer[]): SwapSuggestion[] {
+  const gap = (p: number) => Math.abs(p - 50);
+  const now = gap(Math.round(chanceOf({ team: A, rival: B }) * 100));
+  const list: SwapSuggestion[] = [];
+  for (const x of A)
+    for (const y of B) {
+      const a2 = A.map((p) => (p.id === x.id ? y : p));
+      const b2 = B.map((p) => (p.id === y.id ? x : p));
+      const probA = Math.round(chanceOf({ team: a2, rival: b2 }) * 100);
+      if (gap(probA) < now) list.push({ a: x.id, b: y.id, probA });
+    }
+  return list.sort((x, y) => gap(x.probA) - gap(y.probA));
 }

@@ -5,6 +5,7 @@ import {
   CalendarClock,
   Eraser,
   Handshake,
+  Lightbulb,
   Plus,
   Scale,
   Search,
@@ -29,11 +30,13 @@ import {
   mapRows,
   TEAM_SIZE,
   teamAvg,
+  suggestSwaps,
   swapImpact,
   teamPairs,
   vetoHints,
   type SimMix,
   type SwapChange,
+  type SwapSuggestion,
   type SimPlayer,
 } from "@/lib/team-sim";
 import { cn } from "@/lib/utils";
@@ -87,11 +90,14 @@ export function TeamSimulator({
     /** Time de quem foi tocado primeiro: no celular, só ele aparece aberto no quadro. */
     focus: Side;
   } | null>(null);
+  /** Trocas que aproximam a chance de 50% (botão "Sugerir troca") e qual delas está na faixa. */
+  const [sug, setSug] = useState<{ list: SwapSuggestion[]; i: number } | null>(null);
 
   function update(next: { a: string[]; b: string[] }) {
     setTeams(next);
     setSelected(null);
     setLastSwap(null);
+    setSug(null);
     // Vírgulas sem escapar: o link fica legível para mandar no grupo (os ids não precisam de escape).
     const s = [next.a.length && `a=${next.a.join(",")}`, next.b.length && `b=${next.b.join(",")}`]
       .filter(Boolean)
@@ -133,6 +139,12 @@ export function TeamSimulator({
     if (selected === id) return setSelected(null);
     if (sideOf(selected) === sideOf(id)) return setSelected(id);
     swap(selected, id);
+  };
+  const suggest = () => {
+    const list = suggestSwaps(A, B);
+    if (!list.length)
+      return toast.info("Nenhuma troca de um jogador deixa os times mais equilibrados do que já estão.");
+    setSug({ list, i: 0 });
   };
   const balance = () => {
     const all = [...teams.a, ...teams.b];
@@ -192,6 +204,16 @@ export function TeamSimulator({
           <Button variant="outline" size="sm" onClick={balance} title="Mesma divisão que o site sugere no mix">
             <Scale /> Equilibrar automático
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={suggest}
+            disabled={!ready}
+            className="border-win/50 text-win hover:border-win"
+            title="Testa todas as trocas de um jogador por outro e mostra a que deixa a chance mais perto de 50%"
+          >
+            <Lightbulb /> Sugerir troca
+          </Button>
           <Button variant="ghost" size="sm" onClick={() => update({ a: teams.b, b: teams.a })}>
             <ArrowLeftRight /> Trocar lados
           </Button>
@@ -231,6 +253,60 @@ export function TeamSimulator({
             onUndo={() => update(lastSwap.prev)}
           />
         )}
+        {sug &&
+          (() => {
+            const s = sug.list[sug.i]!;
+            const probNow = Math.round(
+              winProbability(
+                A.map((p) => p.balance),
+                B.map((p) => p.balance),
+              ) * 100,
+            );
+            return (
+              <div className="flex flex-wrap items-center gap-2 border-b border-border bg-win/10 px-3 py-2 text-sm">
+                <Lightbulb className="size-4 shrink-0 text-win" aria-hidden />
+                <span className="min-w-0 flex-1">
+                  <b>Para equilibrar:</b> trocar{" "}
+                  <b>
+                    {byId.get(s.a)?.name} ⇄ {byId.get(s.b)?.name}
+                  </b>{" "}
+                  deixa{" "}
+                  <b className="tabular">
+                    {s.probA}% × {100 - s.probA}%
+                  </b>{" "}
+                  <span className="text-muted">
+                    (hoje {probNow}% × {100 - probNow}%)
+                  </span>
+                  .
+                </span>
+                <Button
+                  variant="primary"
+                  size="sm"
+                  className="bg-win text-bg hover:bg-win/90"
+                  onClick={() => swap(s.a, s.b)}
+                >
+                  Aplicar
+                </Button>
+                {sug.list.length > 1 && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setSug({ ...sug, i: (sug.i + 1) % sug.list.length })}
+                  >
+                    Outra opção
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setSug(null)}
+                  aria-label="Fechar sugestão"
+                  className="rounded p-0.5 text-subtle hover:text-fg"
+                >
+                  <X className="size-4" />
+                </button>
+              </div>
+            );
+          })()}
         <TeamsBoard
           A={A}
           B={B}
@@ -350,8 +426,9 @@ const SIDE = {
 } as const;
 
 /**
- * Quadro depois de uma troca: para cada time, a chance de vitória antes e depois e o que mais
- * melhorou e piorou. No celular, só o time tocado primeiro fica aberto; o outro (o espelho) num botão.
+ * Quadro depois de uma troca: uma frase de resumo e, para cada time, a chance de vitória antes e
+ * depois e as maiores mudanças (Força, Estilo, Mapas) com o valor de quem saiu e de quem entrou.
+ * No celular, só o time tocado primeiro fica aberto; o outro (o espelho) num botão.
  */
 function SwapPanel({
   swap,
@@ -383,11 +460,23 @@ function SwapPanel({
   };
   const [outA, outB] = swap.ids;
   const other: Side = swap.focus === "a" ? "b" : "a";
+  const name = (id: string) => byId.get(id)?.name ?? "";
+
+  // Resumo: quem ficou mais forte, ou "neutra" quando a chance não mexe.
+  const dA = impact.a.win.to - impact.a.win.from;
+  const stronger: Side | null = dA > 0 ? "a" : dA < 0 ? "b" : null;
+  const fairer = stronger != null && Math.abs(impact.a.win.to - 50) < Math.abs(impact.a.win.from - 50);
+  const touched = (["estilo", "mapas"] as const).filter((g) => impact.a.groups[g].length || impact.b.groups[g].length);
+  const extra = touched.length
+    ? ` Muda ${touched.map((g) => (g === "estilo" ? "o estilo" : "alguns mapas")).join(" e ")}.`
+    : "";
+
   const sideBox = (side: Side) => {
     const r = impact[side];
     const inId = side === "a" ? outB : outA;
     const outId = side === "a" ? outA : outB;
     const d = r.win.to - r.win.from;
+    const empty = !r.groups.forca.length && !r.groups.estilo.length && !r.groups.mapas.length;
     return (
       <div
         key={side}
@@ -402,7 +491,7 @@ function SwapPanel({
             {side === "a" ? nameA : nameB}
           </span>
           <span className="text-xs text-muted">
-            entrou <b className="text-fg">{byId.get(inId)?.name}</b> · saiu {byId.get(outId)?.name}
+            entrou <b className="text-fg">{name(inId)}</b> · saiu {name(outId)}
           </span>
         </div>
         <div className="mt-2 flex items-baseline gap-2 text-sm text-muted">
@@ -415,11 +504,10 @@ function SwapPanel({
             </b>
           )}
         </div>
-        <ChangeList title="Melhora" items={r.better} good />
-        <ChangeList title="Piora" items={r.worse} />
-        {!r.better.length && !r.worse.length && (
-          <p className="mt-2 text-xs text-subtle">Nenhum número mudou o bastante para destacar.</p>
-        )}
+        <ChangeList title="Força" items={r.groups.forca} outName={name(outId)} inName={name(inId)} />
+        <ChangeList title="Estilo" items={r.groups.estilo} outName={name(outId)} inName={name(inId)} />
+        <ChangeList title="Mapas" items={r.groups.mapas} outName={name(outId)} inName={name(inId)} />
+        {empty && <p className="mt-2 text-xs text-subtle">Nenhum número mudou o bastante para destacar.</p>}
       </div>
     );
   };
@@ -432,6 +520,53 @@ function SwapPanel({
           Desfazer
         </Button>
       </div>
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-border px-3 py-2 text-sm sm:px-4">
+        {fairer ? (
+          <>
+            <span className="rounded-full bg-win/15 px-2 py-0.5 text-[11px] font-bold tracking-wide text-win uppercase">
+              Mais equilibrado
+            </span>
+            <span>
+              Os times ficam mais equilibrados:{" "}
+              <b className="tabular">
+                {impact.a.win.from}% × {impact.b.win.from}% → {impact.a.win.to}% × {impact.b.win.to}%
+              </b>
+              .{extra}
+            </span>
+          </>
+        ) : stronger ? (
+          <>
+            <span
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase",
+                stronger === "a" ? "bg-team-a/15 text-team-a" : "bg-team-b/15 text-team-b",
+              )}
+            >
+              +{Math.abs(dA)} para o {stronger === "a" ? nameA : nameB}
+            </span>
+            <span>
+              {stronger === "a" ? nameA : nameB} fica mais forte:{" "}
+              <b className="tabular">
+                {impact[stronger].win.from}% → {impact[stronger].win.to}%
+              </b>
+              .{extra}
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="rounded-full bg-surface-3 px-2 py-0.5 text-[11px] font-bold tracking-wide uppercase">
+              Troca neutra
+            </span>
+            <span>
+              A chance de vitória não muda:{" "}
+              <b className="tabular">
+                {impact.a.win.to}% × {impact.b.win.to}%
+              </b>
+              .{extra}
+            </span>
+          </>
+        )}
+      </div>
       <div className="grid md:grid-cols-2">
         {sideBox("a")}
         {sideBox("b")}
@@ -442,45 +577,74 @@ function SwapPanel({
           onClick={() => setShowOther(true)}
           className="w-full border-t border-border py-2 text-xs text-muted hover:text-fg md:hidden"
         >
-          Ver {other === "a" ? nameA : nameB}
+          Ver {other === "a" ? nameA : nameB} (espelho)
         </button>
       )}
     </div>
   );
 }
 
-function ChangeList({ title, items, good = false }: { title: string; items: SwapChange[]; good?: boolean }) {
+function ChangeList({
+  title,
+  items,
+  outName,
+  inName,
+}: {
+  title: string;
+  items: SwapChange[];
+  outName: string;
+  inName: string;
+}) {
   if (!items.length) return null;
   const fmt = (c: SwapChange, n: number) =>
     c.format === "dec" ? formatDecimal(n, 2) : c.format === "pct" ? pct(n) : int(n);
   const diff = (c: SwapChange) => {
     const d = c.to - c.from;
-    const sign = d > 0 ? "+" : "−";
     const abs = Math.abs(d);
-    return `${sign}${c.format === "dec" ? formatDecimal(abs, 2) : Math.round(abs)}`;
+    return `${d > 0 ? "+" : "−"}${c.format === "dec" ? formatDecimal(abs, 2) : Math.round(abs)}`;
   };
+  const who = (c: SwapChange, n: number | null, games: number | undefined) =>
+    n == null ? "—" : `${fmt(c, n)}${games ? ` (${games} ${games === 1 ? "jogo" : "jogos"})` : ""}`;
   return (
-    <div className="mt-2">
+    <div className="mt-2.5">
       <div className="text-[10px] tracking-wider text-subtle uppercase">{title}</div>
-      <ul className="mt-0.5 space-y-0.5">
-        {items.map((c) => (
-          <li key={c.key} className="flex items-center gap-2 text-sm">
-            <span
-              aria-hidden
-              className={cn(
-                "flex size-4 shrink-0 items-center justify-center rounded text-[9px]",
-                good ? "bg-win/15 text-win" : "bg-loss/15 text-loss",
+      <ul className="mt-0.5 space-y-1">
+        {items.map((c) => {
+          const good = c.to > c.from;
+          return (
+            <li key={c.key} className="text-sm">
+              <div className="flex items-center gap-2">
+                <span
+                  aria-hidden
+                  className={cn(
+                    "flex size-4 shrink-0 items-center justify-center rounded text-[9px]",
+                    good ? "bg-win/15 text-win" : "bg-loss/15 text-loss",
+                  )}
+                >
+                  {good ? "▲" : "▼"}
+                </span>
+                <span className="min-w-0 flex-1 truncate">
+                  {c.label}
+                  {c.few && (
+                    <span className="ml-1.5 rounded border border-team-b/40 px-1 text-[10px] text-team-b">
+                      poucos jogos
+                    </span>
+                  )}
+                </span>
+                <span className="text-xs text-muted tabular">
+                  {fmt(c, c.from)} → {fmt(c, c.to)}
+                </span>
+                <b className={cn("w-12 text-right text-xs tabular", good ? "text-win" : "text-loss")}>{diff(c)}</b>
+              </div>
+              {(c.out != null || c.in != null) && (
+                <div className="pl-6 text-[11px] text-subtle">
+                  sai <b className="font-semibold text-muted">{outName}</b> {who(c, c.out, c.games?.out)} · entra{" "}
+                  <b className="font-semibold text-muted">{inName}</b> {who(c, c.in, c.games?.in)}
+                </div>
               )}
-            >
-              {good ? "▲" : "▼"}
-            </span>
-            <span className="min-w-0 flex-1 truncate">{c.label}</span>
-            <span className="text-xs text-muted tabular">
-              {fmt(c, c.from)} → {fmt(c, c.to)}
-            </span>
-            <b className={cn("w-12 text-right text-xs tabular", good ? "text-win" : "text-loss")}>{diff(c)}</b>
-          </li>
-        ))}
+            </li>
+          );
+        })}
       </ul>
     </div>
   );
