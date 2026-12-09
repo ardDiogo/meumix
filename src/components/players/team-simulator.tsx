@@ -910,6 +910,7 @@ function WinCard({ A, B, nameA, nameB }: Teams) {
       />
       <div className="space-y-4 p-4">
         <WinProbability
+          size="lg"
           probA={probA}
           nameA={nameA}
           nameB={nameB}
