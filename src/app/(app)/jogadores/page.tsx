@@ -1,4 +1,4 @@
-import { SearchX } from "lucide-react";
+import { Scale, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoBadge } from "@/components/demo-notice";
@@ -9,6 +9,7 @@ import { PlayerFilters } from "@/components/players/player-filters";
 import { PLAYER_SORTS, type PlayerSort } from "@/lib/player-sorts";
 import { FormStrip } from "@/components/stats/form-strip";
 import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { getDataSource } from "@/services";
@@ -126,7 +127,16 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       <PageHeader
         title="Jogadores"
         description="Perfis, ELO e desempenho dos jogadores da comunidade."
-        actions={<DemoBadge kind={ds.kind} />}
+        actions={
+          <div className="flex items-center gap-2">
+            <DemoBadge kind={ds.kind} />
+            <Button variant="primary" size="sm" asChild>
+              <Link href="/jogadores/simular">
+                <Scale /> Simular times
+              </Link>
+            </Button>
+          </div>
+        }
       />
       <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
