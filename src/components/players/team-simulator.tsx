@@ -13,7 +13,7 @@ import {
   UsersRound,
   X,
 } from "lucide-react";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { MapIcon } from "@/components/maps/map-icon";
 import { StyleChip, TeamProfileCompare } from "@/components/registrations/team-profile-compare";
@@ -74,9 +74,19 @@ export function TeamSimulator({
   const [query, setQuery] = useState("");
   /** Times de antes do "Usar os 10 do próximo mix" (para o Desfazer). */
   const [undo, setUndo] = useState<{ a: string[]; b: string[] } | null>(null);
+  /** Jogador marcado para troca (primeiro toque); o segundo toque decide. */
+  const [selected, setSelected] = useState<string | null>(null);
+  /** Última troca: times de antes (Desfazer, diferença de ELO) e quem trocou. */
+  const [lastSwap, setLastSwap] = useState<{
+    prev: { a: string[]; b: string[] };
+    ids: [string, string];
+    text: string;
+  } | null>(null);
 
   function update(next: { a: string[]; b: string[] }) {
     setTeams(next);
+    setSelected(null);
+    setLastSwap(null);
     // Vírgulas sem escapar: o link fica legível para mandar no grupo (os ids não precisam de escape).
     const s = [next.a.length && `a=${next.a.join(",")}`, next.b.length && `b=${next.b.join(",")}`]
       .filter(Boolean)
@@ -96,11 +106,27 @@ export function TeamSimulator({
     }
   };
   const remove = (id: string) => update({ a: teams.a.filter((x) => x !== id), b: teams.b.filter((x) => x !== id) });
+  const sideOf = (id: string): Side => (teams.a.includes(id) ? "a" : "b");
   const move = (id: string) => {
-    const from: Side = teams.a.includes(id) ? "a" : "b";
+    const from = sideOf(id);
     const to: Side = from === "a" ? "b" : "a";
     if (teams[to].length >= TEAM_SIZE) return toast.info("O outro time já tem 5. Tire alguém de lá antes.");
     update({ [from]: teams[from].filter((x) => x !== id), [to]: [...teams[to], id] } as { a: string[]; b: string[] });
+  };
+  /** Troca dois jogadores de times diferentes; o placar de ELO mostra a diferença até a próxima mudança. */
+  const swap = (x: string, y: string) => {
+    const [a, b] = sideOf(x) === "a" ? [x, y] : [y, x];
+    const prev = teams;
+    const text = `${byId.get(a)?.name} e ${byId.get(b)?.name} trocaram de lado.`;
+    update({ a: teams.a.map((id) => (id === a ? b : id)), b: teams.b.map((id) => (id === b ? a : id)) });
+    setLastSwap({ prev, ids: [a, b], text });
+  };
+  /** Toque no nome: marca; com alguém já marcado no outro time, troca os dois. */
+  const tap = (id: string) => {
+    if (!selected) return setSelected(id);
+    if (selected === id) return setSelected(null);
+    if (sideOf(selected) === sideOf(id)) return setSelected(id);
+    swap(selected, id);
   };
   const balance = () => {
     const all = [...teams.a, ...teams.b];
@@ -186,32 +212,50 @@ export function TeamSimulator({
             </Button>
           </div>
         )}
-        <div className="flex flex-col gap-3 p-3 md:flex-row md:items-center">
-          <TeamBox
-            side="a"
-            title={nameA}
-            team={A}
-            info={info}
-            onAdd={() => setPicking("a")}
-            onMove={move}
-            onRemove={remove}
-          />
-          <span className="mx-auto flex size-10 shrink-0 items-center justify-center rounded-full border border-border bg-surface-2 font-display text-sm font-bold text-muted">
-            VS
-          </span>
-          <TeamBox
-            side="b"
-            title={nameB}
-            team={B}
-            info={info}
-            onAdd={() => setPicking("b")}
-            onMove={move}
-            onRemove={remove}
-          />
-        </div>
+        {lastSwap && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-border bg-brand/10 px-3 py-2 text-sm">
+            <ArrowLeftRight className="size-4 shrink-0 text-brand" aria-hidden />
+            <span className="min-w-0 flex-1">{lastSwap.text}</span>
+            <Button variant="ghost" size="sm" onClick={() => update(lastSwap.prev)}>
+              Desfazer
+            </Button>
+          </div>
+        )}
+        <TeamsBoard
+          A={A}
+          B={B}
+          nameA={nameA}
+          nameB={nameB}
+          info={info}
+          selected={selected}
+          swapped={lastSwap?.ids ?? null}
+          prevAvg={
+            lastSwap && {
+              a: teamAvg(lastSwap.prev.a.map((id) => byId.get(id)!).filter(Boolean), (p) => p.elo),
+              b: teamAvg(lastSwap.prev.b.map((id) => byId.get(id)!).filter(Boolean), (p) => p.elo),
+            }
+          }
+          onTap={tap}
+          onSwap={swap}
+          onMoveHere={() => selected && move(selected)}
+          onAdd={setPicking}
+          onRemove={remove}
+        />
         <p className="border-t border-border px-3 py-2 text-[11px] text-subtle">
-          Toque no nome de um jogador para mudar de time. O endereço desta página guarda a simulação: dá para mandar no
-          grupo.
+          {selected ? (
+            <>
+              <b className="text-brand">{byId.get(selected)?.name} marcado.</b> Toque em um jogador do outro time para
+              trocar os dois
+              {teams[sideOf(selected) === "a" ? "b" : "a"].length < TEAM_SIZE &&
+                " ou no espaço vazio para só mudar de time"}
+              . Toque nele de novo para cancelar.
+            </>
+          ) : (
+            <>
+              ⇄ troca os dois jogadores da mesma linha. Toque em um nome e depois em outro do time adversário para
+              trocar quaisquer dois. O endereço desta página guarda a simulação: dá para mandar no grupo.
+            </>
+          )}
         </p>
       </Card>
 
@@ -295,76 +339,203 @@ const SIDE = {
   b: { text: "text-team-b", border: "border-team-b/40" },
 } as const;
 
-function TeamBox({
-  side,
-  title,
-  team,
+const byElo = (t: SimPlayer[]) => [...t].sort((x, y) => y.elo - x.elo);
+
+/**
+ * Os dois times lado a lado (também no celular), cada um do mais forte para o mais fraco,
+ * com ⇄ entre as linhas para trocar os dois jogadores da mesma posição. A ordem é só de exibição.
+ */
+function TeamsBoard({
+  A,
+  B,
+  nameA,
+  nameB,
   info,
+  selected,
+  swapped,
+  prevAvg,
+  onTap,
+  onSwap,
+  onMoveHere,
   onAdd,
-  onMove,
   onRemove,
 }: {
-  side: Side;
-  title: string;
-  team: SimPlayer[];
+  A: SimPlayer[];
+  B: SimPlayer[];
+  nameA: string;
+  nameB: string;
   info: Record<string, PickInfo>;
-  onAdd: () => void;
-  onMove: (id: string) => void;
+  selected: string | null;
+  swapped: [string, string] | null;
+  prevAvg: { a: number | null; b: number | null } | null;
+  onTap: (id: string) => void;
+  onSwap: (x: string, y: string) => void;
+  onMoveHere: () => void;
+  onAdd: (side: Side) => void;
   onRemove: (id: string) => void;
 }) {
-  const avg = teamAvg(team, (p) => p.elo);
-  return (
-    <section aria-label={title} className={cn("min-w-0 flex-1 space-y-2 rounded-lg border p-3", SIDE[side].border)}>
-      <div className="flex items-center justify-between gap-2">
+  const sorted = { a: byElo(A), b: byElo(B) };
+  const selSide: Side | null = selected ? (A.some((p) => p.id === selected) ? "a" : "b") : null;
+  // Grade de 3 colunas: as caixas dos times ficam atrás (mesmas linhas), e as linhas se alinham com o ⇄.
+  const box = (col: number): React.CSSProperties => ({ gridColumn: col, gridRow: `1 / span ${TEAM_SIZE + 1}` });
+  const cell = (col: number, row: number): React.CSSProperties => ({ gridColumn: col, gridRow: row });
+
+  function slot(side: Side, i: number) {
+    const p = sorted[side][i];
+    const team = sorted[side];
+    if (!p) {
+      if (i !== team.length) return null;
+      const moveHere = selSide != null && selSide !== side;
+      return (
+        <button
+          type="button"
+          onClick={moveHere ? onMoveHere : () => onAdd(side)}
+          className={cn(
+            "flex h-11 w-full items-center justify-center gap-1.5 rounded-md border border-dashed text-xs text-muted sm:h-12 sm:text-sm",
+            moveHere ? "border-brand text-brand" : "border-border-strong hover:border-brand hover:text-brand",
+          )}
+        >
+          {moveHere ? (
+            <>
+              <ArrowLeftRight className="size-4" /> Mover para cá
+            </>
+          ) : (
+            <>
+              <Plus className="size-4" /> Escolher<span className="hidden sm:inline"> jogador</span>
+            </>
+          )}
+        </button>
+      );
+    }
+    const isSel = selected === p.id;
+    const target = selSide != null && selSide !== side;
+    return (
+      <div
+        className={cn(
+          "flex h-11 items-center gap-1.5 rounded-md border bg-surface-2/60 px-1.5 sm:h-12 sm:gap-2.5 sm:px-2.5",
+          isSel
+            ? "border-brand bg-brand/10 ring-1 ring-brand"
+            : swapped?.includes(p.id)
+              ? "border-brand/60 bg-brand/10"
+              : target
+                ? "border-dashed border-brand/60"
+                : "border-border",
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => onTap(p.id)}
+          title={target ? `Trocar com ${p.name}` : isSel ? "Cancelar" : "Marcar para trocar"}
+          aria-pressed={isSel}
+          className="flex min-w-0 flex-1 items-center gap-1.5 text-left sm:gap-2.5"
+        >
+          <Avatar name={p.name} src={p.avatarUrl} size="sm" />
+          <span className="min-w-0 flex-1 truncate text-sm font-medium sm:text-base">{p.name}</span>
+          {target && <span className="hidden text-[11px] text-brand md:inline">trocar</span>}
+        </button>
+        <span className="hidden sm:contents">
+          <StyleChip info={info[p.id]} />
+          <LevelBadge elo={p.elo} />
+        </span>
+        <span
+          className={cn("w-8 text-right text-[11px] text-muted tabular sm:block sm:w-10 sm:text-xs", isSel && "hidden")}
+        >
+          {p.elo}
+        </span>
+        <button
+          type="button"
+          onClick={() => onRemove(p.id)}
+          aria-label={`Tirar ${p.name}`}
+          className={cn("rounded p-0.5 text-subtle hover:text-fg", !isSel && "hidden sm:block")}
+        >
+          <X className="size-4" />
+        </button>
+      </div>
+    );
+  }
+
+  function header(side: Side, title: string, team: SimPlayer[]) {
+    const avg = teamAvg(team, (p) => p.elo);
+    const before = prevAvg?.[side];
+    const diff = avg != null && before != null ? Math.round(avg) - Math.round(before) : 0;
+    return (
+      <div className="flex h-10 flex-col justify-center gap-0 sm:h-6 sm:flex-row sm:items-center sm:justify-between sm:gap-2">
         <span className={cn("truncate font-display text-sm font-bold tracking-wider uppercase", SIDE[side].text)}>
           {title}
         </span>
-        <span className="shrink-0 text-xs text-muted">
+        <span className="shrink-0 truncate text-[11px] text-muted sm:text-xs">
           {avg != null && (
             <>
-              ELO médio <b className="text-fg tabular">{int(avg)}</b> ·{" "}
+              <span className="hidden sm:inline">ELO médio </span>
+              <span className="sm:hidden">média </span>
+              <b className="text-fg tabular">{int(avg)}</b>
+              {diff !== 0 && (
+                <span className={cn("ml-1 tabular", diff > 0 ? "text-win" : "text-loss")}>
+                  {diff > 0 ? "+" : ""}
+                  {diff}
+                </span>
+              )}{" "}
+              ·{" "}
             </>
           )}
           {team.length}/{TEAM_SIZE}
         </span>
       </div>
-      {team.map((p) => (
-        <div
-          key={p.id}
-          className="flex h-12 items-center gap-2.5 rounded-md border border-border bg-surface-2/60 px-2.5"
-        >
-          <button
-            type="button"
-            onClick={() => onMove(p.id)}
-            title="Mudar de time"
-            className="flex min-w-0 flex-1 items-center gap-2.5 text-left"
-          >
-            <Avatar name={p.name} src={p.avatarUrl} size="sm" />
-            <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
-          </button>
-          <StyleChip info={info[p.id]} />
-          <LevelBadge elo={p.elo} />
-          <span className="w-10 text-right text-xs text-muted tabular">{p.elo}</span>
-          <button
-            type="button"
-            onClick={() => onRemove(p.id)}
-            aria-label={`Tirar ${p.name}`}
-            className="rounded p-0.5 text-subtle hover:text-fg"
-          >
-            <X className="size-4" />
-          </button>
-        </div>
-      ))}
-      {team.length < TEAM_SIZE && (
-        <button
-          type="button"
-          onClick={onAdd}
-          className="flex h-12 w-full items-center justify-center gap-2 rounded-md border border-dashed border-border-strong text-sm text-muted hover:border-brand hover:text-brand"
-        >
-          <Plus className="size-4" /> Escolher jogador
-        </button>
-      )}
-    </section>
+    );
+  }
+
+  return (
+    <div
+      className="grid gap-x-2 gap-y-2 p-3 sm:gap-x-4 sm:p-4"
+      style={{
+        gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)",
+        gridTemplateRows: `auto repeat(${TEAM_SIZE}, auto)`,
+      }}
+    >
+      <div aria-hidden className={cn("-m-1.5 rounded-lg border sm:-m-2", SIDE.a.border)} style={box(1)} />
+      <div aria-hidden className={cn("-m-1.5 rounded-lg border sm:-m-2", SIDE.b.border)} style={box(3)} />
+      <div style={cell(1, 1)}>{header("a", nameA, A)}</div>
+      <span
+        className="flex h-10 items-center justify-center font-display text-[11px] font-bold text-subtle sm:h-6 sm:text-xs"
+        style={cell(2, 1)}
+      >
+        VS
+      </span>
+      <div style={cell(3, 1)}>{header("b", nameB, B)}</div>
+      {Array.from({ length: TEAM_SIZE }, (_, i) => {
+        const a = sorted.a[i];
+        const b = sorted.b[i];
+        const hot = !!swapped && !!a && !!b && swapped.includes(a.id) && swapped.includes(b.id);
+        return (
+          <Fragment key={i}>
+            <div className="relative min-w-0" style={cell(1, i + 2)}>
+              {slot("a", i)}
+            </div>
+            <div className="flex items-center justify-center" style={cell(2, i + 2)}>
+              {a && b && (
+                <button
+                  type="button"
+                  onClick={() => onSwap(a.id, b.id)}
+                  title={`Trocar ${a.name} e ${b.name} de lado`}
+                  aria-label={`Trocar ${a.name} e ${b.name} de lado`}
+                  className={cn(
+                    "flex size-7 items-center justify-center rounded-full border bg-surface-2 sm:size-8",
+                    hot
+                      ? "border-brand bg-brand/10 text-brand"
+                      : "border-border-strong text-muted hover:border-brand hover:text-brand",
+                  )}
+                >
+                  <ArrowLeftRight className="size-3.5 sm:size-4" />
+                </button>
+              )}
+            </div>
+            <div className="relative min-w-0" style={cell(3, i + 2)}>
+              {slot("b", i)}
+            </div>
+          </Fragment>
+        );
+      })}
+    </div>
   );
 }
 
