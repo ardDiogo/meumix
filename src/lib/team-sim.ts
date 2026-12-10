@@ -415,33 +415,3 @@ export function strengthParts(p: BalancePlayer): StrengthParts {
     csrep: p.hltv != null ? (p.hltv - 1) * 15 : 0,
   };
 }
-
-/** Taxa de MVP e de lanterna "média" para quem tem poucos jogos (1 de 10 jogadores por mix). */
-export const PROPOSAL_RATE_PRIOR = 0.1;
-
-/**
- * PROPOSTA (só conferência, não usada em nenhuma conta do site): a mesma força de hoje com
- * 1) vitórias = séries vencidas ÷ mixes na liga (a "Vitórias na liga" do site), e não mapas ÷ mixes;
- * 2) MVP e lanterna puxados para a média com poucos jogos, como já se faz com as vitórias.
- */
-export function proposedStrengthParts(p: BalancePlayer, league: { winRate: number; mixes: number }): StrengthParts {
-  const today = strengthParts(p);
-  const prior = 30;
-  const lg = Math.max(0, league.mixes);
-  const wr = lg ? league.winRate / 100 : 0.5;
-  const adjusted = lg < prior ? (wr * lg + 0.5 * prior) / (lg + prior) : wr;
-  const g = Math.max(0, p.games);
-  const shrink = (n: number) => (n + PROPOSAL_RATE_PRIOR * prior) / (g + prior);
-  return {
-    ...today,
-    winRate: adjusted * 40,
-    mvp: shrink(p.mvps) * 30,
-    lantern: -(shrink(p.lanterns) * 20) || 0,
-  };
-}
-
-export const sumParts = (x: StrengthParts) =>
-  Math.max(
-    1,
-    Object.values(x).reduce((s, v) => s + v, 0),
-  );
