@@ -22,7 +22,7 @@ import { StyleChip, TeamProfileCompare } from "@/components/registrations/team-p
 import { WinProbability } from "@/components/registrations/win-probability";
 import { formatDecimal } from "@/lib/format";
 import type { PickInfo } from "@/lib/pick-types";
-import { playerStrength, suggestTeams, winProbability } from "@/lib/team-balance";
+import { playerStrength, winProbability } from "@/lib/team-balance";
 import {
   duels,
   EVEN_MAP_DIFF,
@@ -32,6 +32,7 @@ import {
   TEAM_SIZE,
   teamAvg,
   strengthParts,
+  evenSplit,
   suggestSwaps,
   swapImpact,
   teamPairs,
@@ -43,6 +44,7 @@ import {
 } from "@/lib/team-sim";
 import { cn } from "@/lib/utils";
 import type { MapId } from "@/types/domain";
+import type { SimNextMix } from "@/services/team-sim";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Card, CardHeader } from "../ui/card";
@@ -74,7 +76,7 @@ export function TeamSimulator({
   initialA: string[];
   initialB: string[];
   /** Próximo mix 5 × 5: com a lista fechada, um clique traz os classificados. */
-  nextMix?: { label: string; ids: string[]; needed: number } | null;
+  nextMix?: SimNextMix | null;
   /** Admins da liga: botão "Ver força" com a força de cada jogador aberta em partes (conferência). */
   showStrength?: boolean;
 }) {
@@ -155,14 +157,18 @@ export function TeamSimulator({
   const balance = () => {
     const all = [...teams.a, ...teams.b];
     if (all.length !== 2 * TEAM_SIZE) return toast.info("Escolha os 10 jogadores para equilibrar.");
-    const s = suggestTeams(all.map((id) => byId.get(id)!.balance));
+    const s = evenSplit(all.map((id) => byId.get(id)!.balance));
     if (s) update({ a: s.teamA, b: s.teamB });
   };
 
   const mixReady = !!nextMix && nextMix.ids.length >= nextMix.needed && nextMix.ids.every((id) => byId.has(id));
   const useNextMix = () => {
     if (!nextMix || !mixReady) return;
-    const s = suggestTeams(nextMix.ids.slice(0, nextMix.needed).map((id) => byId.get(id)!.balance));
+    // Times já propostos/definidos no mix: os mesmos; senão, a divisão mais perto de 50% × 50%.
+    const fixed = nextMix.teams && [...nextMix.teams.a, ...nextMix.teams.b].every((id) => byId.has(id));
+    const s = fixed
+      ? { teamA: nextMix.teams!.a, teamB: nextMix.teams!.b }
+      : evenSplit(nextMix.ids.slice(0, nextMix.needed).map((id) => byId.get(id)!.balance));
     if (!s) return;
     setUndo(teams);
     update({ a: s.teamA, b: s.teamB });
@@ -207,7 +213,7 @@ export function TeamSimulator({
           >
             <Search className="size-4 shrink-0" aria-hidden /> Buscar jogador para adicionar…
           </button>
-          <Button variant="outline" size="sm" onClick={balance} title="Mesma divisão que o site sugere no mix">
+          <Button variant="outline" size="sm" onClick={balance} title="Divisão mais perto de 50% × 50%">
             <Scale /> Equilibrar automático
           </Button>
           <Button
@@ -241,8 +247,12 @@ export function TeamSimulator({
           <div className="flex flex-wrap items-center gap-2 border-b border-border bg-brand/10 px-3 py-2 text-sm">
             <Sparkles className="size-4 shrink-0 text-brand" aria-hidden />
             <span className="min-w-0 flex-1">
-              <b>Mix de {nextMix.label}</b>: os {nextMix.needed} classificados já estão nos times, divididos pela mesma
-              sugestão do site. O PICK de verdade continua com os capitães.
+              <b>Mix de {nextMix.label}</b>: os {nextMix.needed} classificados já estão nos times,{" "}
+              {nextMix.teams?.source === "draft"
+                ? "como ficaram na seleção de equipes."
+                : nextMix.teams?.source === "proposal"
+                  ? "como na proposta de times para os capitães."
+                  : "na divisão mais perto de 50% × 50%. O PICK de verdade continua com os capitães."}
             </span>
             <Button
               variant="ghost"

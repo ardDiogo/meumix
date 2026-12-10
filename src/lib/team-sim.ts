@@ -452,3 +452,28 @@ export function captainSplit(players: BalancePlayer[], captainA: string, captain
   }
   return best;
 }
+
+/**
+ * Divisão mais perto de 50% × 50% (winProbability sem mudança) entre as 126 divisões
+ * dos 10 jogadores, sem capitão fixo. No empate, a primeira encontrada.
+ */
+export function evenSplit(players: BalancePlayer[]): CaptainSplit | null {
+  if (players.length !== TEAM_SIZE * 2) return null;
+  const [first, ...rest] = players;
+  let best: CaptainSplit | null = null;
+  let bestGap = Infinity;
+  for (let mask = 0; mask < 1 << rest.length; mask++) {
+    let bits = 0;
+    for (let m = mask; m; m &= m - 1) bits++;
+    if (bits !== TEAM_SIZE - 1) continue;
+    const a = [first!, ...rest.filter((_, i) => mask & (1 << i))];
+    const b = rest.filter((_, i) => !(mask & (1 << i)));
+    const probA = winProbability(a, b);
+    const gap = Math.abs(probA - 0.5);
+    if (gap < bestGap - 1e-12) {
+      bestGap = gap;
+      best = { teamA: a.map((p) => p.id), teamB: b.map((p) => p.id), probA };
+    }
+  }
+  return best;
+}

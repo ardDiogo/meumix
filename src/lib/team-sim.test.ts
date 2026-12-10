@@ -9,6 +9,7 @@ import {
   parseTeams,
   shrunkRate,
   captainSplit,
+  evenSplit,
   strengthParts,
   suggestSwaps,
   swapImpact,
@@ -226,4 +227,34 @@ test("captainSplit: capitães em lados opostos e a divisão mais perto de 50%", 
   assert.deepEqual(captainSplit(players, "p1", "p6"), s);
   assert.equal(captainSplit(players, "p1", "p1"), null);
   assert.equal(captainSplit(players.slice(0, 9), "p1", "p6"), null);
+});
+
+test("evenSplit: nenhuma das 252 divisões fica mais perto de 50%", () => {
+  const bp = (id: string, elo: number, games: number, wins: number): BalancePlayer => ({
+    id,
+    elo,
+    level: 5,
+    games,
+    wins,
+    mvps: 1,
+    lanterns: 1,
+    adr: null,
+    kast: null,
+    hltv: null,
+  });
+  const players = [1382, 962, 738, 686, 440, 1181, 685, 577, 540, 521].map((e, i) =>
+    bp(`p${i}`, e, 10 + i, 5 + (i % 4)),
+  );
+  const s = evenSplit(players)!;
+  assert.equal(s.teamA.length, 5);
+  assert.equal(new Set([...s.teamA, ...s.teamB]).size, 10);
+  for (let mask = 0; mask < 1024; mask++) {
+    const a = players.filter((_, i) => mask & (1 << i));
+    if (a.length !== 5) continue;
+    const b = players.filter((p) => !a.includes(p));
+    assert.ok(Math.abs(winProbability(a, b) - 0.5) >= Math.abs(s.probA - 0.5) - 1e-12);
+  }
+  // Mesmo critério da proposta para os capitães: com os capitães do evenSplit, dá a mesma chance.
+  const c = captainSplit(players, s.teamA[0]!, s.teamB[0]!)!;
+  assert.ok(Math.abs(Math.abs(c.probA - 0.5) - Math.abs(s.probA - 0.5)) < 1e-12);
 });

@@ -93,6 +93,8 @@ export interface SimNextMix {
   /** Classificados, na ordem da lista. */
   ids: string[];
   needed: number;
+  /** Times já propostos ou definidos no mix (proposta para os capitães ou seleção feita). */
+  teams: { a: string[]; b: string[]; source: "proposal" | "draft" } | null;
 }
 
 /** Próximo mix 5 × 5 com os classificados (null sem mix, sem banco ou fora do 5 × 5). */
@@ -105,5 +107,11 @@ export async function getSimNextMix(viewerId: string | null): Promise<SimNextMix
     label: `${weekdayFmt.format(occurrence.eventAt)}, ${hourFmt.format(occurrence.eventAt)}`,
     ids: registrations.filter((x) => x.status === "classified").map((x) => x.userId),
     needed: schedule.maxPlayers,
+    teams:
+      r.mix.draft?.status === "completed"
+        ? { a: r.mix.draft.teamA, b: r.mix.draft.teamB, source: "draft" }
+        : r.mix.captainProposal
+          ? { a: r.mix.captainProposal.teamA, b: r.mix.captainProposal.teamB, source: "proposal" }
+          : null,
   };
 }
