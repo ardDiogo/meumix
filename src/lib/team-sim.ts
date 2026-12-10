@@ -382,3 +382,36 @@ export function suggestSwaps(A: SimPlayer[], B: SimPlayer[]): SwapSuggestion[] {
     }
   return list.sort((x, y) => gap(x.probA) - gap(y.probA));
 }
+
+/** Cada parte da força de um jogador (conferência); a soma é igual a playerStrength (ver teste). */
+export interface StrengthParts {
+  elo: number;
+  winRate: number;
+  mvp: number;
+  lantern: number;
+  experience: number;
+  adr: number;
+  kast: number;
+  csrep: number;
+}
+
+/**
+ * Abre a força do jogador nas mesmas parcelas de playerStrength (team-balance), só para mostrar.
+ * A chance de vitória continua usando playerStrength; o teste garante que as duas batem.
+ */
+export function strengthParts(p: BalancePlayer): StrengthParts {
+  const g = Math.max(0, p.games);
+  const wr = g ? p.wins / g : 0.5;
+  const prior = 30;
+  const adjusted = g < prior ? (wr * g + 0.5 * prior) / (g + prior) : wr;
+  return {
+    elo: p.elo / 15,
+    winRate: adjusted * 40,
+    mvp: (g ? p.mvps / g : 0) * 30,
+    lantern: -((g ? p.lanterns / g : 0) * 20) || 0,
+    experience: Math.min(g, prior) / 3,
+    adr: (p.adr ?? 70) * 0.1,
+    kast: (p.kast ?? 65) * 0.1,
+    csrep: p.hltv != null ? (p.hltv - 1) * 15 : 0,
+  };
+}

@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { playerStrength, type BalancePlayer } from "./team-balance";
 import {
   duels,
   fullTeamRecord,
@@ -7,6 +8,7 @@ import {
   mapRows,
   parseTeams,
   shrunkRate,
+  strengthParts,
   suggestSwaps,
   swapImpact,
   teamAvg,
@@ -159,4 +161,28 @@ test("sugerir troca: só as que aproximam a chance de 50%, da melhor para a pior
   assert.ok(!s.some((x) => x.a === "a1" && x.b === "b2"));
   // Times já iguais: nada a sugerir.
   assert.deepEqual(suggestSwaps([P("x", 800)], [P("y", 800)]), []);
+});
+
+test("força aberta em partes: a soma bate com a força usada na chance de vitória", () => {
+  const base: BalancePlayer = {
+    id: "x",
+    elo: 1000,
+    level: 8,
+    games: 0,
+    wins: 0,
+    mvps: 0,
+    lanterns: 0,
+    adr: null,
+    kast: null,
+  };
+  const cases: BalancePlayer[] = [
+    base,
+    { ...base, games: 12, wins: 9, mvps: 3, lanterns: 1, adr: 84.2, kast: 71.5 },
+    { ...base, elo: 400, games: 30, wins: 10, mvps: 0, lanterns: 6, adr: 60, kast: 58, hltv: 0.85 },
+    { ...base, elo: 1500, games: 80, wins: 55, mvps: 20, lanterns: 2, adr: 95, kast: 80, hltv: 1.32 },
+  ];
+  for (const p of cases) {
+    const sum = Object.values(strengthParts(p)).reduce((s, v) => s + v, 0);
+    assert.ok(Math.abs(Math.max(1, sum) - playerStrength(p)) < 1e-9, `${p.elo}/${p.games}`);
+  }
 });

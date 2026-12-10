@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/page-header";
 import { TeamSimulator } from "@/components/players/team-simulator";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { canManageMixes } from "@/lib/auth/permissions";
 import { ACTIVE_MAP_POOL } from "@/lib/maps";
 import { parseTeams } from "@/lib/team-sim";
 import type { MapId } from "@/types/domain";
@@ -55,6 +56,7 @@ export default async function SimulateTeamsPage({ searchParams }: PageProps<"/jo
           initialA={initialA}
           initialB={initialB}
           nextMix={nextMix}
+          showStrength={canManageMixes(session)}
         />
       )}
     </>

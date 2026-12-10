@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   CalendarClock,
   Eraser,
+  Gauge,
   Handshake,
   Lightbulb,
   Plus,
@@ -21,7 +22,7 @@ import { StyleChip, TeamProfileCompare } from "@/components/registrations/team-p
 import { WinProbability } from "@/components/registrations/win-probability";
 import { formatDecimal } from "@/lib/format";
 import type { PickInfo } from "@/lib/pick-types";
-import { suggestTeams, winProbability } from "@/lib/team-balance";
+import { playerStrength, suggestTeams, winProbability } from "@/lib/team-balance";
 import {
   duels,
   EVEN_MAP_DIFF,
@@ -30,6 +31,7 @@ import {
   mapRows,
   TEAM_SIZE,
   teamAvg,
+  strengthParts,
   suggestSwaps,
   swapImpact,
   teamPairs,
@@ -64,6 +66,7 @@ export function TeamSimulator({
   initialA,
   initialB,
   nextMix = null,
+  showStrength = false,
 }: {
   players: SimPlayer[];
   mixes: SimMix[];
@@ -72,6 +75,8 @@ export function TeamSimulator({
   initialB: string[];
   /** Próximo mix 5 × 5: com a lista fechada, um clique traz os classificados. */
   nextMix?: { label: string; ids: string[]; needed: number } | null;
+  /** Admins da liga: botão "Ver força" com a força de cada jogador aberta em partes (conferência). */
+  showStrength?: boolean;
 }) {
   const byId = useMemo(() => new Map(players.map((p) => [p.id, p])), [players]);
   const [teams, setTeams] = useState<{ a: string[]; b: string[] }>({ a: initialA, b: initialB });
@@ -91,6 +96,7 @@ export function TeamSimulator({
     focus: Side;
   } | null>(null);
   /** Trocas que aproximam a chance de 50% (botão "Sugerir troca") e qual delas está na faixa. */
+  const [strengthOpen, setStrengthOpen] = useState(false);
   const [sug, setSug] = useState<{ list: SwapSuggestion[]; i: number } | null>(null);
 
   function update(next: { a: string[]; b: string[] }) {
@@ -214,6 +220,16 @@ export function TeamSimulator({
           >
             <Lightbulb /> Sugerir troca
           </Button>
+          {showStrength && (
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => setStrengthOpen(true)}
+              title="Força de cada jogador na conta da chance de vitória (só admins veem)"
+            >
+              <Gauge /> Ver força
+            </Button>
+          )}
           <Button variant="ghost" size="sm" onClick={() => update({ a: teams.b, b: teams.a })}>
             <ArrowLeftRight /> Trocar lados
           </Button>
@@ -369,6 +385,9 @@ export function TeamSimulator({
         </Card>
       )}
 
+      {showStrength && (
+        <StrengthDialog open={strengthOpen} onOpenChange={setStrengthOpen} players={players} teams={teams} />
+      )}
       <Dialog
         open={picking != null}
         onOpenChange={(o) => {
@@ -424,6 +443,130 @@ const SIDE = {
   a: { text: "text-team-a", border: "border-team-a/40" },
   b: { text: "text-team-b", border: "border-team-b/40" },
 } as const;
+
+/**
+ * Conferência (admins): a força de cada jogador na conta da chance de vitória, aberta em partes.
+ * O total vem de playerStrength; as partes, de strengthParts (o teste garante que somam o mesmo).
+ */
+function StrengthDialog({
+  open,
+  onOpenChange,
+  players,
+  teams,
+}: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  players: SimPlayer[];
+  teams: { a: string[]; b: string[] };
+}) {
+  const inTeams = teams.a.length + teams.b.length > 0;
+  const [onlyTeams, setOnlyTeams] = useState(true);
+  const filter = inTeams && onlyTeams;
+  const rows = useMemo(
+    () =>
+      players
+        .filter((p) => !filter || teams.a.includes(p.id) || teams.b.includes(p.id))
+        .map((p) => ({ p, total: playerStrength(p.balance), parts: strengthParts(p.balance) }))
+        .sort((x, y) => y.total - x.total),
+    [players, teams, filter],
+  );
+  const d1 = (n: number) => formatDecimal(n, 1);
+  const cols: [string, (r: (typeof rows)[number]) => string][] = [
+    ["ELO ÷ 15", (r) => d1(r.parts.elo)],
+    ["Vitórias", (r) => d1(r.parts.winRate)],
+    ["MVP", (r) => d1(r.parts.mvp)],
+    ["Lanterna", (r) => d1(r.parts.lantern)],
+    ["Experiência", (r) => d1(r.parts.experience)],
+    ["ADR", (r) => d1(r.parts.adr)],
+    ["KAST", (r) => d1(r.parts.kast)],
+    ["CSRep", (r) => d1(r.parts.csrep)],
+  ];
+  const raw: [string, (r: (typeof rows)[number]) => string][] = [
+    ["ELO", (r) => int(r.p.balance.elo)],
+    ["Jogos", (r) => int(r.p.balance.games)],
+    ["% vit.", (r) => (r.p.balance.games ? pct((r.p.balance.wins / r.p.balance.games) * 100) : "—")],
+    ["ADR real", (r) => (r.p.balance.adr == null ? "— (70)" : formatDecimal(r.p.balance.adr, 1))],
+    ["KAST real", (r) => (r.p.balance.kast == null ? "— (65)" : pct(r.p.balance.kast))],
+    ["HLTV", (r) => (r.p.balance.hltv == null ? "—" : formatDecimal(r.p.balance.hltv, 2))],
+  ];
+  const th = "px-2 py-1.5 text-right font-medium whitespace-nowrap text-muted";
+  const td = "px-2 py-1.5 text-right whitespace-nowrap tabular";
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        className="max-w-5xl"
+        title="Força de cada jogador"
+        description="Mesma conta da chance de vitória: a chance de um time é a soma das forças dele dividida pela soma das forças dos dois times. Só admins veem esta tabela."
+      >
+        {inTeams && (
+          <label className="mb-2 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={onlyTeams} onChange={(e) => setOnlyTeams(e.target.checked)} />
+            Só os jogadores dos times montados
+          </label>
+        )}
+        <div className="max-h-[65vh] overflow-auto rounded-md border border-border">
+          <table className="w-full border-collapse text-xs">
+            <thead className="sticky top-0 bg-surface-2">
+              <tr>
+                <th className={th}>#</th>
+                <th className={cn(th, "text-left")}>Jogador</th>
+                <th className={cn(th, "text-brand")}>Força</th>
+                {cols.map(([h]) => (
+                  <th key={h} className={th}>
+                    {h}
+                  </th>
+                ))}
+                {raw.map(([h], i) => (
+                  <th key={h} className={cn(th, i === 0 && "border-l border-border")}>
+                    {h}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r, i) => {
+                const side = teams.a.includes(r.p.id) ? "a" : teams.b.includes(r.p.id) ? "b" : null;
+                return (
+                  <tr key={r.p.id} className="border-t border-border">
+                    <td className={cn(td, "text-subtle")}>{i + 1}</td>
+                    <td className="px-2 py-1.5 text-left font-medium whitespace-nowrap">
+                      {side && (
+                        <span
+                          aria-hidden
+                          className={cn(
+                            "mr-1.5 inline-block size-2 rounded-full",
+                            side === "a" ? "bg-team-a" : "bg-team-b",
+                          )}
+                        />
+                      )}
+                      {r.p.name}
+                    </td>
+                    <td className={cn(td, "font-bold text-brand")}>{d1(r.total)}</td>
+                    {cols.map(([h, f]) => (
+                      <td key={h} className={td}>
+                        {f(r)}
+                      </td>
+                    ))}
+                    {raw.map(([h, f], j) => (
+                      <td key={h} className={cn(td, "text-muted", j === 0 && "border-l border-border")}>
+                        {f(r)}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <p className="mt-2 text-[11px] text-subtle">
+          Força = ELO ÷ 15 + vitórias × 40 + MVPs por jogo × 30 − lanternas por jogo × 20 + jogos ÷ 3 (até 10) + ADR ×
+          0,1 + KAST × 0,1 + (HLTV − 1) × 15. Com menos de 30 jogos, a % de vitórias é puxada para 50%. Sem ADR/KAST,
+          conta 70/65.
+        </p>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 /**
  * Quadro depois de uma troca: uma frase de resumo e, para cada time, a chance de vitória antes e
