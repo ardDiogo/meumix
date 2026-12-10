@@ -99,6 +99,17 @@ export function VoteDialog({
   const [step, setStep] = useState<Step>(firstStep);
   const [captains, setCaptains] = useState<string[]>(myCaptains);
   const [chosenMaps, setChosenMaps] = useState<string[]>(myMaps);
+  // Sequencial (capitães antes de mapas): o que falta votar mudou com a página aberta (ex.: a
+  // janela abriu sem ninguém para votar e a lista encheu depois): volta para a 1ª etapa pendente.
+  const pendingKey = `${pendingSuggestion}|${pendingCaptains}|${pendingMaps}|${captainsOff}`;
+  const [seenKey, setSeenKey] = useState(pendingKey);
+  if (pendingKey !== seenKey) {
+    setSeenKey(pendingKey);
+    if (pendingSuggestion || pendingCaptains || pendingMaps) {
+      setStep(firstStep);
+      if (pendingCaptains) setCaptains(myCaptains);
+    }
+  }
   const [saving, start] = useTransition();
   const [leaveAt, setLeaveAt] = useState<number | null>(null);
 
@@ -122,6 +133,11 @@ export function VoteDialog({
         setStep(pendingMaps ? "maps" : "done");
       } else if (step === "maps") {
         const r = await submitMapVotes(scheduleId, date, chosenMaps);
+        // O servidor pede os capitães antes dos mapas: leva direto para a etapa de capitães.
+        if (!r.ok && !captainsOff && r.message.startsWith("Vote primeiro nos capitães")) {
+          toast.error(r.message);
+          return void setStep("captains");
+        }
         if (!r.ok) return void toast.error(r.message);
         toast.success(r.message);
         setStep("done");
