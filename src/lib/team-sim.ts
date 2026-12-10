@@ -415,3 +415,40 @@ export function strengthParts(p: BalancePlayer): StrengthParts {
     csrep: p.hltv != null ? (p.hltv - 1) * 15 : 0,
   };
 }
+
+export interface CaptainSplit {
+  /** Capitão em 1º nos dois times. */
+  teamA: string[];
+  teamB: string[];
+  /** Chance do time A (0–1), com a fórmula de winProbability sem mudança. */
+  probA: number;
+}
+
+/**
+ * Proposta para os capitães: entre as 70 divisões com cada capitão de um lado,
+ * a de chance mais perto de 50% × 50%. No empate, fica a primeira encontrada
+ * (ordem fixa: o mesmo grupo sempre gera a mesma proposta).
+ */
+export function captainSplit(players: BalancePlayer[], captainA: string, captainB: string): CaptainSplit | null {
+  const capA = players.find((p) => p.id === captainA);
+  const capB = players.find((p) => p.id === captainB);
+  if (!capA || !capB || captainA === captainB || players.length !== TEAM_SIZE * 2) return null;
+  const rest = players.filter((p) => p.id !== captainA && p.id !== captainB);
+  let best: CaptainSplit | null = null;
+  let bestGap = Infinity;
+  const n = rest.length;
+  for (let mask = 0; mask < 1 << n; mask++) {
+    let bits = 0;
+    for (let m = mask; m; m &= m - 1) bits++;
+    if (bits !== TEAM_SIZE - 1) continue;
+    const a = [capA, ...rest.filter((_, i) => mask & (1 << i))];
+    const b = [capB, ...rest.filter((_, i) => !(mask & (1 << i)))];
+    const probA = winProbability(a, b);
+    const gap = Math.abs(probA - 0.5);
+    if (gap < bestGap - 1e-12) {
+      bestGap = gap;
+      best = { teamA: a.map((p) => p.id), teamB: b.map((p) => p.id), probA };
+    }
+  }
+  return best;
+}

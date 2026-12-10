@@ -7,9 +7,12 @@ import { canManageMixes } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
+import { getFeatures } from "@/services/features";
+import { syncCaptainProposal } from "@/services/team-suggestion";
 import {
   notifyCaptains,
   notifyPicked,
+  notifyProposalRejected,
   notifyPickTurn,
   notifyRepick,
   notifyTeamsDefined,
@@ -56,6 +59,7 @@ export async function startDraft(scheduleId: string, date: string): Promise<Draf
     .update({ status: "rejected", decided_at: new Date().toISOString() })
     .match({ schedule_id: scheduleId, event_date: date })
     .eq("status", "pending");
+  if ((await getFeatures()).captain_proposal) await syncCaptainProposal(scheduleId, date, admin);
   after(() => notifyCaptains(scheduleId, date));
   await audit({
     action: "admin.force_start_draft",
@@ -74,6 +78,12 @@ export async function submitPpt(scheduleId: string, date: string, choice: string
   if (!session) return fail("Entre na sua conta.");
   const admin = createSupabaseAdminClient();
   if (!admin) return fail("Servidor não configurado.");
+  // Proposta para os capitães em aberto: o PPT espera as respostas.
+  if ((await getFeatures()).captain_proposal) {
+    await syncCaptainProposal(scheduleId, date, admin);
+    if (await proposalPendingFor(admin, scheduleId, date))
+      return fail("Antes do pedra, papel ou tesoura, os capitães respondem a proposta de times.");
+  }
   const { data, error } = await admin.rpc("draft_ppt_submit", {
     p_schedule: scheduleId,
     p_date: date,
@@ -90,6 +100,113 @@ export async function submitPpt(scheduleId: string, date: string, choice: string
     win: "Disputa encerrada!",
   };
   return { ok: true, message: messages[data as string] ?? "Jogada registrada." };
+}
+
+type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+
+/** A proposta pendente é da dupla de capitães atual (seleção no PPT)? */
+async function proposalPendingFor(admin: Admin, scheduleId: string, date: string) {
+  const match = { schedule_id: scheduleId, event_date: date };
+  const [{ data: draft }, { data: p }] = await Promise.all([
+    admin.from("mix_draft_state").select("status, captain_a, captain_b").match(match).maybeSingle(),
+    admin.from("mix_team_suggestions").select("team_a, team_b").match(match).eq("status", "pending").maybeSingle(),
+  ]);
+  return (
+    !!draft &&
+    !!p &&
+    draft.status === "ppt" &&
+    (p.team_a as string[])[0] === draft.captain_a &&
+    (p.team_b as string[])[0] === draft.captain_b
+  );
+}
+
+/**
+ * Proposta de times para os capitães (regras, 7.1): cada capitão aceita ou recusa.
+ * Os dois aceitando, os times da proposta ficam (sem PPT e sem PICK); um recusando,
+ * segue o pedra, papel ou tesoura. Sem prazo: espera os dois.
+ */
+export async function answerCaptainProposal(scheduleId: string, date: string, agree: boolean): Promise<DraftResult> {
+  const session = await getSession();
+  if (!session) return fail("Entre na sua conta.");
+  const admin = createSupabaseAdminClient();
+  if (!admin) return fail("Servidor não configurado.");
+  const match = { schedule_id: scheduleId, event_date: date };
+  const [{ data: draft }, { data: proposal }] = await Promise.all([
+    admin.from("mix_draft_state").select("status, captain_a, captain_b").match(match).maybeSingle(),
+    admin.from("mix_team_suggestions").select("team_a, team_b, status").match(match).maybeSingle(),
+  ]);
+  if (!draft || draft.status !== "ppt") return fail("A proposta de times já foi encerrada.");
+  if (session.id !== draft.captain_a && session.id !== draft.captain_b) return fail(DB_ERRORS.NOT_CAPTAIN!);
+  const teamA = (proposal?.team_a as string[] | undefined) ?? [];
+  const teamB = (proposal?.team_b as string[] | undefined) ?? [];
+  if (!proposal || teamA[0] !== draft.captain_a || teamB[0] !== draft.captain_b)
+    return fail("Não há proposta de times para estes capitães.");
+  if (proposal.status !== "pending") return fail("A proposta de times já foi encerrada.");
+
+  const { error } = await admin
+    .from("mix_team_suggestion_votes")
+    .upsert({ ...match, user_id: session.id, agree }, { onConflict: "schedule_id,event_date,user_id" });
+  if (error) return fail("Não foi possível registrar sua resposta.");
+  await audit({
+    action: "vote.captain_proposal",
+    outcome: "success",
+    actorId: session.id,
+    scheduleId,
+    eventDate: date,
+    detail: { agree },
+  });
+
+  if (!agree) {
+    // Um recusou: segue o PPT (só a pendente vira recusada; corrida com o aceite não desfaz).
+    const { data: closed } = await admin
+      .from("mix_team_suggestions")
+      .update({ status: "rejected", decided_at: new Date().toISOString() })
+      .match(match)
+      .eq("status", "pending")
+      .select("schedule_id");
+    if (closed?.length) after(() => notifyProposalRejected(scheduleId, date, session.id));
+    refresh();
+    return { ok: true, message: "Proposta recusada. Agora é o pedra, papel ou tesoura." };
+  }
+
+  const other = session.id === draft.captain_a ? (draft.captain_b as string) : (draft.captain_a as string);
+  const { data: theirs } = await admin
+    .from("mix_team_suggestion_votes")
+    .select("agree")
+    .match({ ...match, user_id: other })
+    .maybeSingle();
+  if (theirs?.agree !== true) {
+    refresh();
+    return { ok: true, message: "Proposta aceita! Aguardando o outro capitão." };
+  }
+
+  // Os dois aceitaram: os times da proposta viram a seleção concluída (só sai do PPT uma vez).
+  const { data: done, error: doneError } = await admin
+    .from("mix_draft_state")
+    .update({
+      status: "completed",
+      a_ready: true,
+      b_ready: true,
+      team_a: teamA,
+      team_b: teamB,
+      current_turn: null,
+      updated_at: new Date().toISOString(),
+    })
+    .match({ ...match, status: "ppt", captain_a: draft.captain_a, captain_b: draft.captain_b })
+    .select("schedule_id");
+  if (doneError) return fail("Não foi possível fechar os times.");
+  if (!done?.length) return fail("A proposta de times já foi encerrada.");
+  await admin
+    .from("mix_team_suggestions")
+    .update({ status: "accepted", decided_at: new Date().toISOString() })
+    .match(match);
+  await detectTiebreaker(scheduleId, date);
+  after(async () => {
+    await notifyTeamsDefined(scheduleId, date);
+    await notifyTiebreaker(scheduleId, date);
+  });
+  refresh();
+  return { ok: true, message: "Os dois capitães aceitaram! Os times estão definidos." };
 }
 
 /** Capitão escolhe um jogador; o banco relê o estado travado e valida a vez. */
@@ -234,6 +351,8 @@ export async function setCaptains(
     .from("mix_draft_state")
     .insert({ ...match, captain_a: captainA, captain_b: captainB });
   if (insertError) return fail("Não foi possível definir os capitães.");
+  // Proposta para os capitães: refeita para a dupla nova.
+  if ((await getFeatures()).captain_proposal) await syncCaptainProposal(scheduleId, date, admin);
 
   after(() => notifyCaptains(scheduleId, date));
   await audit({

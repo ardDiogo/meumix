@@ -203,19 +203,25 @@ export async function deactivatePenalty(penaltyId: string): Promise<RoleChangeRe
 
 /** Liga/desliga uma funcionalidade (admin). */
 export async function setFeature(
-  key: "map_tiebreaker" | "team_suggestion" | "strike_late_leave" | "strike_no_show",
+  key: "map_tiebreaker" | "team_suggestion" | "captain_proposal" | "strike_late_leave" | "strike_no_show",
   enabled: boolean,
 ): Promise<RoleChangeResult> {
   const session = await getSession();
   if (!isPlatformAdmin(session)) return { ok: false, message: "Apenas administradores podem alterar funcionalidades." };
-  if (!["map_tiebreaker", "team_suggestion", "strike_late_leave", "strike_no_show"].includes(key)) {
+  if (!["map_tiebreaker", "team_suggestion", "captain_proposal", "strike_late_leave", "strike_no_show"].includes(key)) {
     return { ok: false, message: "Funcionalidade ainda não disponível." };
   }
   const admin = createSupabaseAdminClient();
   if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
+  const stamp = { updated_by: session!.id, updated_at: new Date().toISOString() };
+  // Sugestão (votação dos 10) e proposta para os capitães não andam juntas: ligar uma desliga a outra.
+  const rival = key === "team_suggestion" ? "captain_proposal" : key === "captain_proposal" ? "team_suggestion" : null;
   const { error } = await admin
     .from("feature_settings")
-    .upsert({ feature_key: key, enabled, updated_by: session!.id, updated_at: new Date().toISOString() });
+    .upsert([
+      { feature_key: key, enabled, ...stamp },
+      ...(enabled && rival ? [{ feature_key: rival, enabled: false, ...stamp }] : []),
+    ]);
   if (error) return { ok: false, message: "Não foi possível salvar." };
   await audit({ action: "admin.feature_toggle", outcome: "success", actorId: session!.id, detail: { key, enabled } });
   revalidatePath("/admin");

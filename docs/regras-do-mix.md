@@ -138,6 +138,15 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 - Testa **todas as 252 combinações** de 5×5 e escolhe a de menor diferença de pontos, desempatando pelo melhor equilíbrio jogador a jogador.
 - Os 10 votam "Concordo / Não concordo". Com **80% ou mais** de concordância os times são aceitos; senão, segue para capitães.
 
+**Proposta de times para os capitães** (pode ser ligada/desligada no admin; ligar esta desliga a sugestão automática acima, e vice-versa)
+
+- Depois da votação de capitães (com os mapas definidos), antes do pedra, papel ou tesoura.
+- Testa as **70 divisões** com cada capitão de um lado e escolhe a de chance de vitória mais perto de **50% × 50%** (a mesma probabilidade de vitória abaixo, sem mudança na fórmula).
+- Só os 2 capitães respondem, **sem prazo**: os dois aceitando, os times da proposta ficam (sem PPT e sem PICK); um recusando, segue o pedra, papel ou tesoura normal.
+- Os capitães recebem o aviso no celular; os outros 8 veem a proposta e "Aguardando os capitães".
+- Se um capitão sumir, o admin troca o capitão e a proposta é refeita para a dupla nova. Se a lista mudar antes do PPT, a proposta também é refeita.
+- Com a proposta aceita não há perdedor do PPT: no desempate de mapas com discordância entre os capitães, o admin fecha o round (como na sugestão automática).
+
 **Probabilidade de vitória**
 
 - Calculada quando os dois times estão completos, combinando ELO, taxa de vitória (ajustada para quem tem menos de 30 jogos), taxa de MVP, penalidade de lanterna, experiência, ADR e KAST. Mostrada em %.

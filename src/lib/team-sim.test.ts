@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { playerStrength, type BalancePlayer } from "./team-balance";
+import { playerStrength, winProbability, type BalancePlayer } from "./team-balance";
 import {
   duels,
   fullTeamRecord,
@@ -8,6 +8,7 @@ import {
   mapRows,
   parseTeams,
   shrunkRate,
+  captainSplit,
   strengthParts,
   suggestSwaps,
   swapImpact,
@@ -185,4 +186,44 @@ test("força aberta em partes: a soma bate com a força usada na chance de vitó
     const sum = Object.values(strengthParts(p)).reduce((s, v) => s + v, 0);
     assert.ok(Math.abs(Math.max(1, sum) - playerStrength(p)) < 1e-9, `${p.elo}/${p.games}`);
   }
+});
+
+test("captainSplit: capitães em lados opostos e a divisão mais perto de 50%", () => {
+  const bp = (id: string, elo: number): BalancePlayer => ({
+    id,
+    elo,
+    level: 5,
+    games: 20,
+    wins: 10,
+    mvps: 2,
+    lanterns: 2,
+    adr: 75,
+    kast: 70,
+    hltv: null,
+  });
+  const players = [900, 1500, 1100, 1300, 1000, 1200, 1400, 950, 1250, 1050].map((e, i) => bp(`p${i}`, e));
+  const s = captainSplit(players, "p1", "p6")!;
+  assert.equal(s.teamA[0], "p1");
+  assert.equal(s.teamB[0], "p6");
+  assert.equal(s.teamA.length, 5);
+  assert.equal(new Set([...s.teamA, ...s.teamB]).size, 10);
+  const by = new Map(players.map((p) => [p.id, p]));
+  const prob = (a: string[], b: string[]) =>
+    winProbability(
+      a.map((id) => by.get(id)!),
+      b.map((id) => by.get(id)!),
+    );
+  assert.ok(Math.abs(s.probA - prob(s.teamA, s.teamB)) < 1e-12);
+  // Nenhuma das 70 divisões fica mais perto de 50%.
+  const rest = players.map((p) => p.id).filter((id) => id !== "p1" && id !== "p6");
+  for (let mask = 0; mask < 256; mask++) {
+    const a = rest.filter((_, i) => mask & (1 << i));
+    if (a.length !== 4) continue;
+    const b = rest.filter((id) => !a.includes(id));
+    assert.ok(Math.abs(prob(["p1", ...a], ["p6", ...b]) - 0.5) >= Math.abs(s.probA - 0.5) - 1e-12);
+  }
+  // Mesmo grupo, mesma proposta.
+  assert.deepEqual(captainSplit(players, "p1", "p6"), s);
+  assert.equal(captainSplit(players, "p1", "p1"), null);
+  assert.equal(captainSplit(players.slice(0, 9), "p1", "p6"), null);
 });

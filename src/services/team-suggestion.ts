@@ -1,6 +1,7 @@
 import "server-only";
 import { eloInLeague, getCurrentLeague, leagueOfSchedule } from "./league";
-import { ACCEPT_RATIO, suggestTeams, winProbability, type BalancePlayer } from "@/lib/team-balance";
+import { ACCEPT_RATIO, playerStrength, suggestTeams, winProbability, type BalancePlayer } from "@/lib/team-balance";
+import { captainSplit } from "@/lib/team-sim";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readClient } from "./read-client";
@@ -164,5 +165,113 @@ export async function loadSuggestion(
     needed: Math.ceil(classified.length * ACCEPT_RATIO),
     myVote: viewerId ? ((counted.find((v) => v.user_id === viewerId)?.agree as boolean | undefined) ?? null) : null,
     usesCsrep: players.some((p) => p.hltv != null),
+  };
+}
+
+/* ----------------- Proposta de times para os capitães (7.1) ---------------- */
+
+/** Proposta para os capitães, como a tela mostra. */
+export interface CaptainProposalView {
+  teamA: string[];
+  teamB: string[];
+  /** Chance do time A (0–1). */
+  probA: number;
+  status: "pending" | "accepted" | "rejected";
+  /** Resposta de cada capitão (null: ainda não respondeu). */
+  answerA: boolean | null;
+  answerB: boolean | null;
+}
+
+type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
+
+/**
+ * Com a proposta para os capitães ligada: quando os capitães saem da votação
+ * (seleção em "ppt", ninguém jogou ainda), cria a proposta mais perto de 50% × 50%
+ * com cada capitão de um lado. Capitães ou classificados trocados antes do PPT
+ * refazem a proposta; sem seleção, uma proposta pendente sobrando sai.
+ * Devolve true se criou uma proposta nova. Falha aberta (sem a 0014, nada acontece).
+ */
+export async function syncCaptainProposal(scheduleId: string, date: string, client: Admin | null = null) {
+  const admin = client ?? createSupabaseAdminClient();
+  if (!admin) return false;
+  const match = { schedule_id: scheduleId, event_date: date };
+  const [{ data: draft }, { data: current, error }] = await Promise.all([
+    admin
+      .from("mix_draft_state")
+      .select("status, captain_a, captain_b, a_ready, b_ready, tie_count")
+      .match(match)
+      .maybeSingle(),
+    admin.from("mix_team_suggestions").select("team_a, team_b, status").match(match).maybeSingle(),
+  ]);
+  if (error) return false;
+  if (!draft) {
+    // Seleção desfeita: a proposta pendente não vale mais.
+    if (current?.status === "pending") await admin.from("mix_team_suggestions").delete().match(match);
+    return false;
+  }
+  // Só antes do PPT começar.
+  if (draft.status !== "ppt" || draft.a_ready || draft.b_ready || Number(draft.tie_count ?? 0) > 0) return false;
+  const capA = draft.captain_a as string;
+  const capB = draft.captain_b as string;
+  const { data: list } = await admin.rpc("mix_classified", { p_schedule: scheduleId, p_date: date });
+  const classified = (list as string[] | null) ?? [];
+  if (classified.length !== 10 || !classified.includes(capA) || !classified.includes(capB)) return false;
+  if (current) {
+    const teamA = current.team_a as string[];
+    const teamB = current.team_b as string[];
+    const same = teamA[0] === capA && teamB[0] === capB && sameSet([...teamA, ...teamB], classified);
+    // Mesma dupla e mesma lista: fica como está (inclusive recusada: segue o PPT).
+    if (same) return false;
+    await admin.from("mix_team_suggestions").delete().match(match);
+  }
+  const players = await loadBalancePlayers(admin, classified, scheduleId);
+  const split = captainSplit(players, capA, capB);
+  if (!split) return false;
+  const by = new Map(players.map((p) => [p.id, p]));
+  const sum = (ids: string[]) => Math.round(ids.reduce((s, id) => s + playerStrength(by.get(id)!), 0) * 10) / 10;
+  const { data: inserted } = await admin
+    .from("mix_team_suggestions")
+    .upsert(
+      {
+        ...match,
+        team_a: split.teamA,
+        team_b: split.teamB,
+        score_a: sum(split.teamA),
+        score_b: sum(split.teamB),
+        win_prob_a: split.probA,
+        status: "pending",
+      },
+      { onConflict: "schedule_id,event_date", ignoreDuplicates: true },
+    )
+    .select("schedule_id");
+  return !!inserted?.length;
+}
+
+/** A proposta da dupla de capitães atual (null se não houver). */
+export async function loadCaptainProposal(
+  scheduleId: string,
+  date: string,
+  captainA: string,
+  captainB: string,
+): Promise<CaptainProposalView | null> {
+  const client = await readClient();
+  if (!client) return null;
+  const match = { schedule_id: scheduleId, event_date: date };
+  const [{ data: s, error }, { data: votes }] = await Promise.all([
+    client.from("mix_team_suggestions").select("*").match(match).maybeSingle(),
+    client.from("mix_team_suggestion_votes").select("user_id, agree").match(match),
+  ]);
+  if (error || !s) return null;
+  const teamA = s.team_a as string[];
+  const teamB = s.team_b as string[];
+  if (teamA[0] !== captainA || teamB[0] !== captainB) return null;
+  const answer = (id: string) => ((votes ?? []).find((v) => v.user_id === id)?.agree as boolean | undefined) ?? null;
+  return {
+    teamA,
+    teamB,
+    probA: Number(s.win_prob_a ?? 0.5),
+    status: s.status as CaptainProposalView["status"],
+    answerA: answer(captainA),
+    answerB: answer(captainB),
   };
 }

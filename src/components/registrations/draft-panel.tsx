@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 import type { DraftView, PptChoice } from "@/services/mix-events";
 import type { DraftReviewView } from "@/services/draft-review";
 import { DraftReviewBanner } from "./draft-review-banner";
+import { CaptainProposalStage } from "./captain-proposal-stage";
+import type { CaptainProposalView } from "@/services/team-suggestion";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -62,6 +64,7 @@ export function DraftPanel({
   review = null,
   info = {},
   mapsPending = false,
+  proposal = null,
 }: {
   scheduleId: string;
   date: string;
@@ -79,11 +82,14 @@ export function DraftPanel({
   info?: Record<string, PickInfo>;
   /** Desempate de mapas em aberto: o PICK espera os mapas. */
   mapsPending?: boolean;
+  /** Proposta de times para os capitães (regras, 7.1). */
+  proposal?: CaptainProposalView | null;
 }) {
   const [pending, run] = useRun();
   const name = (id: string | null) => (id ? (names[id] ?? "Jogador") : "—");
   const avatar = (id: string | null) => (id ? (avatars[id] ?? null) : null);
   const mySide = viewerId === draft.captainA ? "a" : viewerId === draft.captainB ? "b" : null;
+  const proposing = draft.status === "ppt" && proposal?.status === "pending";
 
   return (
     <Card>
@@ -91,7 +97,8 @@ export function DraftPanel({
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Swords className="size-4 text-brand" aria-hidden />
           <h2 className="font-display text-sm font-semibold tracking-wide uppercase">Seleção de equipes</h2>
-          {draft.status === "ppt" && <Badge variant="brand">Pedra, papel ou tesoura</Badge>}
+          {proposing && <Badge variant="brand">Proposta de times</Badge>}
+          {draft.status === "ppt" && !proposing && <Badge variant="brand">Pedra, papel ou tesoura</Badge>}
           {draft.status === "draft" && <Badge variant="brand">Escolha dos times</Badge>}
           {draft.status === "completed" && <Badge variant="win">Times definidos</Badge>}
         </div>
@@ -148,7 +155,16 @@ export function DraftPanel({
           className="border-b border-border px-4 py-3"
         />
       )}
-      {draft.status === "ppt" ? (
+      {proposing && proposal ? (
+        <CaptainProposalStage
+          scheduleId={scheduleId}
+          date={date}
+          proposal={proposal}
+          name={name}
+          avatar={avatar}
+          mySide={mySide}
+        />
+      ) : draft.status === "ppt" ? (
         // Cada rodada (depois de um empate) começa do zero: sem a jogada da rodada anterior marcada.
         <PptStage
           key={`ppt-${draft.tieCount}`}

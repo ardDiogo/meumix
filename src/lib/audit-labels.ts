@@ -6,6 +6,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "vote.captains": "Votou nos capitães",
   "vote.map_tiebreaker": "Votou no desempate de mapas",
   "vote.team_suggestion": "Votou na sugestão de times",
+  "vote.captain_proposal": "Respondeu a proposta de times (capitão)",
   "vote.bolao": "Palpitou no bolão",
   "admin.remove_registration": "Removeu inscrição",
   "admin.reset_mix": "Reiniciou o mix",

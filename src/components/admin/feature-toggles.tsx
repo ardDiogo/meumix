@@ -19,6 +19,13 @@ const FEATURES = [
       "Quando ativada, sugere times automaticamente quando 10 jogadores são classificados. Os jogadores votam se concordam ou não com a divisão (aceita com 80%).",
     available: true,
   },
+  {
+    key: "captain_proposal" as const,
+    name: "Proposta de times para os capitães",
+    description:
+      "Depois da votação de capitães, propõe a divisão mais perto de 50% × 50%. Se os dois capitães aceitarem, os times estão fechados; se um recusar, segue para o pedra, papel ou tesoura. Ligar esta desliga a sugestão de times balanceados (e vice-versa).",
+    available: true,
+  },
 ];
 
 export function FeatureToggles({ values }: { values: Record<string, boolean> }) {

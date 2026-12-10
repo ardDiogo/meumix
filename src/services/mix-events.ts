@@ -16,7 +16,15 @@ import { detectTiebreaker, finalMaps, mapsReady, type RoundRow } from "./tiebrea
 import type { MixRecurrence, Weekday } from "@/types/domain";
 import { profileAvatars } from "./avatars";
 import { listAllMaps } from "./maps";
-import { loadSuggestion, syncSuggestion, teamWinProbability, type SuggestionView } from "./team-suggestion";
+import {
+  loadCaptainProposal,
+  loadSuggestion,
+  syncCaptainProposal,
+  syncSuggestion,
+  teamWinProbability,
+  type CaptainProposalView,
+  type SuggestionView,
+} from "./team-suggestion";
 import { getCurrentLeague } from "./league";
 
 export const DEFAULT_COMMUNITY_SLUG = "principal";
@@ -200,6 +208,8 @@ export interface NextMix {
   suggestion: SuggestionView | null;
   /** Chance do time A vencer, com os times completos. */
   draftProbA: number | null;
+  /** Proposta de times para os capitães (regras, 7.1), com a função ligada e a seleção no PPT. */
+  captainProposal: CaptainProposalView | null;
   /** Troca no time tirado aguardando (ou decidida pelos) capitães. */
   review: DraftReviewView | null;
 }
@@ -396,6 +406,8 @@ export async function startDraftIfReady(scheduleId: string, date: string, classi
   if (!(await mapsReady(scheduleId, date))) return false;
   const { error: startError } = await admin.rpc("draft_start", { p_schedule: scheduleId, p_date: date });
   if (startError) return false;
+  // Proposta para os capitães: nasce antes do aviso (o aviso já fala da proposta).
+  if ((await getFeatures()).captain_proposal) await syncCaptainProposal(scheduleId, date, admin);
   after(() =>
     import("./notify").then(async (m) => {
       await m.notifyCaptains(scheduleId, date);
@@ -443,6 +455,16 @@ export async function getNextMix(
     enabled: features.team_suggestion,
     draftStarted: !!firstDraft,
   });
+  // Proposta para os capitães: refaz se a dupla ou a lista mudou antes do PPT; sem seleção, limpa.
+  const { id: scheduleId } = next.schedule;
+  const { date } = next.occurrence;
+  if (
+    features.captain_proposal &&
+    (!firstDraft || firstDraft.status === "ppt") &&
+    (await syncCaptainProposal(scheduleId, date))
+  ) {
+    after(() => import("./notify").then((m) => m.notifyCaptains(scheduleId, date)));
+  }
   // Lista fechada e todos os classificados já votaram (ou capitães garantidos), mas a
   // seleção não começou (ex.: um reserva subiu depois dos votos): começa agora.
   const draft =
@@ -453,34 +475,38 @@ export async function getNextMix(
       : firstDraft;
   const ids = [...new Set([...registrations.map((r) => r.userId), ...(viewerId ? [viewerId] : [])])];
   const reviewClient = await readClient();
-  const [penalties, tiebreaker, finalizedMatchId, suggestion, draftProbA, review, discipline] = await Promise.all([
-    activePenalties(ids),
-    loadTiebreaker(
-      next.schedule.id,
-      next.occurrence.date,
-      votes,
-      draft,
-      features.map_tiebreaker,
-      viewerId,
-      {
-        voted: registrations.filter((r) => r.status === "classified" && r.mapVoted).length,
-        total: classified.length,
-        max: next.schedule.maxPlayers,
-      },
-      new Map(
-        registrations
-          .filter((r) => r.status === "classified")
-          .map((r) => [r.userId, { name: r.displayName, avatarUrl: r.avatarUrl }]),
+  const [penalties, tiebreaker, finalizedMatchId, suggestion, draftProbA, review, discipline, captainProposal] =
+    await Promise.all([
+      activePenalties(ids),
+      loadTiebreaker(
+        next.schedule.id,
+        next.occurrence.date,
+        votes,
+        draft,
+        features.map_tiebreaker,
+        viewerId,
+        {
+          voted: registrations.filter((r) => r.status === "classified" && r.mapVoted).length,
+          total: classified.length,
+          max: next.schedule.maxPlayers,
+        },
+        new Map(
+          registrations
+            .filter((r) => r.status === "classified")
+            .map((r) => [r.userId, { name: r.displayName, avatarUrl: r.avatarUrl }]),
+        ),
       ),
-    ),
-    loadFinalizedMatch(next.schedule.id, next.occurrence.date),
-    loadSuggestion(next.schedule.id, next.occurrence.date, viewerId, classified),
-    draft?.status === "completed" ? teamWinProbability(draft.teamA, draft.teamB, next.schedule.id) : null,
-    draft?.status === "completed" && reviewClient
-      ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
-      : null,
-    viewerDiscipline(viewerId, next.schedule.id),
-  ]);
+      loadFinalizedMatch(next.schedule.id, next.occurrence.date),
+      loadSuggestion(next.schedule.id, next.occurrence.date, viewerId, classified),
+      draft?.status === "completed" ? teamWinProbability(draft.teamA, draft.teamB, next.schedule.id) : null,
+      draft?.status === "completed" && reviewClient
+        ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
+        : null,
+      viewerDiscipline(viewerId, next.schedule.id),
+      features.captain_proposal && draft?.status === "ppt"
+        ? loadCaptainProposal(next.schedule.id, next.occurrence.date, draft.captainA, draft.captainB)
+        : null,
+    ]);
   for (const r of registrations) {
     const p = penalties.get(r.userId);
     r.penalty = p ? { reason: p.reason, delaySeconds: p.delaySeconds } : null;
@@ -503,6 +529,7 @@ export async function getNextMix(
       finalizedMatchId,
       suggestion,
       draftProbA,
+      captainProposal,
       review,
     },
   };

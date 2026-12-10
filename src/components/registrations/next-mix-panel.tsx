@@ -652,6 +652,7 @@ export async function NextMixPanel() {
           review={result.mix.review}
           info={pickInfo}
           mapsPending={result.mix.tiebreaker.rounds.some((r) => r.status === "voting")}
+          proposal={result.mix.captainProposal}
         />
       )}
 

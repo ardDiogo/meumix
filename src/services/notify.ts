@@ -126,6 +126,34 @@ export async function notifyCaptains(scheduleId: string, date: string) {
   const names = await nameMap([draft.captain_a, draft.captain_b]);
   // Capitães trocados (super admin): avisa de novo com a dupla nova.
   const pair = [draft.captain_a, draft.captain_b].sort().join(":");
+  if (draft.status === "ppt" && (await proposalPending(scheduleId, date, draft.captain_a, draft.captain_b))) {
+    // Proposta de times (regras, 7.1): os 2 capitães respondem antes do PPT.
+    await Promise.all(
+      [
+        [draft.captain_a, draft.captain_b],
+        [draft.captain_b, draft.captain_a],
+      ].map(([me, rival]) =>
+        sendPush(
+          { topic: "pick", userIds: [me!], once: `proposta:${scheduleId}:${date}:${me}:${pair}` },
+          {
+            title: "Você é capitão! 👑 Proposta de times",
+            body: `Há uma proposta de times equilibrada contra ${names.get(rival!) ?? "o outro capitão"}. Aceita? Se um de vocês recusar, vai para o pedra, papel ou tesoura.`,
+            tag: `pick:${date}`,
+          },
+        ),
+      ),
+    );
+    const rest = (await classifiedOf(scheduleId, date)).filter((u) => u !== draft.captain_a && u !== draft.captain_b);
+    await sendPush(
+      { topic: "pick", userIds: rest, once: `capitaes:${scheduleId}:${date}:${pair}` },
+      {
+        title: "Capitães definidos 👑",
+        body: `${names.get(draft.captain_a) ?? "Capitão A"} × ${names.get(draft.captain_b) ?? "Capitão B"}. Aguardando os capitães responderem a proposta de times.`,
+        tag: `pick:${date}`,
+      },
+    );
+    return;
+  }
   await Promise.all(
     [
       [draft.captain_a, draft.captain_b],
@@ -147,6 +175,39 @@ export async function notifyCaptains(scheduleId: string, date: string) {
     {
       title: "Capitães definidos 👑",
       body: `${names.get(draft.captain_a) ?? "Capitão A"} × ${names.get(draft.captain_b) ?? "Capitão B"}. Agora é o pedra, papel ou tesoura e o PICK.`,
+      tag: `pick:${date}`,
+    },
+  );
+}
+
+/** Há proposta de times pendente para esta dupla de capitães? */
+async function proposalPending(scheduleId: string, date: string, captainA: string, captainB: string) {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return false;
+  const { data } = await admin
+    .from("mix_team_suggestions")
+    .select("team_a, team_b")
+    .match({ schedule_id: scheduleId, event_date: date })
+    .eq("status", "pending")
+    .maybeSingle();
+  return !!data && (data.team_a as string[])[0] === captainA && (data.team_b as string[])[0] === captainB;
+}
+
+/** Um capitão recusou a proposta: os 2 vão para o pedra, papel ou tesoura. */
+export async function notifyProposalRejected(scheduleId: string, date: string, by: string) {
+  const draft = await draftOf(scheduleId, date);
+  if (!draft || draft.status !== "ppt") return;
+  const names = await nameMap([by]);
+  const pair = [draft.captain_a, draft.captain_b].sort().join(":");
+  await sendPush(
+    {
+      topic: "pick",
+      userIds: [draft.captain_a, draft.captain_b].filter((u) => u !== by),
+      once: `proposta-recusada:${scheduleId}:${date}:${pair}`,
+    },
+    {
+      title: "Proposta recusada ✊✋✌️",
+      body: `${names.get(by) ?? "O outro capitão"} não aceitou a proposta de times. Agora é o pedra, papel ou tesoura.`,
       tag: `pick:${date}`,
     },
   );
