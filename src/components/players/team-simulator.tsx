@@ -31,8 +31,10 @@ import {
   mapRows,
   TEAM_SIZE,
   teamAvg,
+  proposedStrengthParts,
   strengthParts,
   suggestSwaps,
+  sumParts,
   swapImpact,
   teamPairs,
   vetoHints,
@@ -447,6 +449,8 @@ const SIDE = {
 /**
  * Conferência (admins): a força de cada jogador na conta da chance de vitória, aberta em partes.
  * O total vem de playerStrength; as partes, de strengthParts (o teste garante que somam o mesmo).
+ * A aba "Comparar com a proposta" mostra a força recalculada com a proposta, só para conferir:
+ * nenhuma conta do site usa a proposta.
  */
 function StrengthDialog({
   open,
@@ -461,17 +465,26 @@ function StrengthDialog({
 }) {
   const inTeams = teams.a.length + teams.b.length > 0;
   const [onlyTeams, setOnlyTeams] = useState(true);
+  const [compare, setCompare] = useState(false);
   const filter = inTeams && onlyTeams;
-  const rows = useMemo(
-    () =>
-      players
-        .filter((p) => !filter || teams.a.includes(p.id) || teams.b.includes(p.id))
-        .map((p) => ({ p, total: playerStrength(p.balance), parts: strengthParts(p.balance) }))
-        .sort((x, y) => y.total - x.total),
-    [players, teams, filter],
-  );
+  const all = useMemo(() => {
+    const list = players.map((p) => {
+      const parts = strengthParts(p.balance);
+      const prop = proposedStrengthParts(p.balance, { winRate: p.winRate, mixes: p.mixes });
+      return { p, total: playerStrength(p.balance), parts, prop, propTotal: sumParts(prop) };
+    });
+    const rankBy = (f: (r: (typeof list)[number]) => number) =>
+      new Map([...list].sort((x, y) => f(y) - f(x)).map((r, i) => [r.p.id, i + 1]));
+    const now = rankBy((r) => r.total);
+    const next = rankBy((r) => r.propTotal);
+    return list.map((r) => ({ ...r, rankNow: now.get(r.p.id)!, rankNext: next.get(r.p.id)! }));
+  }, [players]);
+  const rows = all
+    .filter((r) => !filter || teams.a.includes(r.p.id) || teams.b.includes(r.p.id))
+    .sort((x, y) => (compare ? y.propTotal - x.propTotal : y.total - x.total));
+  type Row = (typeof rows)[number];
   const d1 = (n: number) => formatDecimal(n, 1);
-  const cols: [string, (r: (typeof rows)[number]) => string][] = [
+  const cols: [string, (r: Row) => string][] = [
     ["ELO ÷ 15", (r) => d1(r.parts.elo)],
     ["Vitórias", (r) => d1(r.parts.winRate)],
     ["MVP", (r) => d1(r.parts.mvp)],
@@ -481,7 +494,7 @@ function StrengthDialog({
     ["KAST", (r) => d1(r.parts.kast)],
     ["CSRep", (r) => d1(r.parts.csrep)],
   ];
-  const raw: [string, (r: (typeof rows)[number]) => string][] = [
+  const raw: [string, (r: Row) => string][] = [
     ["ELO", (r) => int(r.p.balance.elo)],
     ["Jogos", (r) => int(r.p.balance.games)],
     ["% vit.", (r) => (r.p.balance.games ? pct((r.p.balance.wins / r.p.balance.games) * 100) : "—")],
@@ -489,43 +502,114 @@ function StrengthDialog({
     ["KAST real", (r) => (r.p.balance.kast == null ? "— (65)" : pct(r.p.balance.kast))],
     ["HLTV", (r) => (r.p.balance.hltv == null ? "—" : formatDecimal(r.p.balance.hltv, 2))],
   ];
+  const pair = (a: number, b: number) => `${d1(a)} → ${d1(b)}`;
+  const cmp: [string, (r: Row) => React.ReactNode][] = [
+    ["Vitórias (hoje → proposta)", (r) => pair(r.parts.winRate, r.prop.winRate)],
+    [
+      "% usada (hoje → proposta)",
+      (r) =>
+        `${r.p.balance.games ? pct((r.p.balance.wins / r.p.balance.games) * 100) : "—"} → ${r.p.mixes ? pct(r.p.winRate) : "—"}`,
+    ],
+    ["MVP (hoje → proposta)", (r) => pair(r.parts.mvp, r.prop.mvp)],
+    ["Lanterna (hoje → proposta)", (r) => pair(r.parts.lantern, r.prop.lantern)],
+    ["Mixes na liga", (r) => int(r.p.mixes)],
+  ];
+  // Chance dos times montados, hoje e com a proposta.
+  const sumSide = (ids: string[], f: (r: (typeof all)[number]) => number) =>
+    all.filter((r) => ids.includes(r.p.id)).reduce((s, r) => s + f(r), 0);
+  const chance = (f: (r: (typeof all)[number]) => number) => {
+    const a = sumSide(teams.a, f);
+    const b = sumSide(teams.b, f);
+    return a + b > 0 ? Math.round((a / (a + b)) * 100) : null;
+  };
+  const chanceNow = teams.a.length && teams.b.length ? chance((r) => r.total) : null;
+  const chanceProp = teams.a.length && teams.b.length ? chance((r) => r.propTotal) : null;
   const th = "px-2 py-1.5 text-right font-medium whitespace-nowrap text-muted";
   const td = "px-2 py-1.5 text-right whitespace-nowrap tabular";
+  const tab = (on: boolean) =>
+    cn("rounded-md px-3 py-1.5 text-sm font-medium", on ? "bg-surface-3 text-fg" : "text-muted hover:text-fg");
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
-        className="max-w-5xl"
+        className="max-w-6xl"
         title="Força de cada jogador"
         description="Mesma conta da chance de vitória: a chance de um time é a soma das forças dele dividida pela soma das forças dos dois times. Só admins veem esta tabela."
       >
-        {inTeams && (
-          <label className="mb-2 flex items-center gap-2 text-sm">
-            <input type="checkbox" checked={onlyTeams} onChange={(e) => setOnlyTeams(e.target.checked)} />
-            Só os jogadores dos times montados
-          </label>
+        <div className="mb-2 flex flex-wrap items-center gap-2">
+          <div className="flex gap-1 rounded-lg border border-border p-0.5">
+            <button type="button" className={tab(!compare)} onClick={() => setCompare(false)}>
+              Força de hoje
+            </button>
+            <button type="button" className={tab(compare)} onClick={() => setCompare(true)}>
+              Comparar com a proposta
+            </button>
+          </div>
+          {inTeams && (
+            <label className="ml-auto flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={onlyTeams} onChange={(e) => setOnlyTeams(e.target.checked)} />
+              Só os jogadores dos times montados
+            </label>
+          )}
+        </div>
+        {compare && (
+          <div className="mb-2 rounded-md border border-brand/40 bg-brand/10 px-3 py-2 text-xs">
+            <b>Proposta, só para conferência</b> (o site continua usando a força de hoje): 1) vitórias = séries vencidas
+            ÷ mixes na liga, a mesma &quot;Vitórias na liga&quot; do site, no lugar de mapas vencidos ÷ mixes; 2) MVP e
+            lanterna puxados para a média (1 em 10) com poucos jogos, como já é feito com as vitórias. O resto não muda.
+            {chanceNow != null && chanceProp != null && (
+              <span className="mt-1 block">
+                Chance dos times montados: hoje{" "}
+                <b className="tabular">
+                  {chanceNow}% × {100 - chanceNow}%
+                </b>{" "}
+                · com a proposta{" "}
+                <b className="tabular">
+                  {chanceProp}% × {100 - chanceProp}%
+                </b>
+              </span>
+            )}
+          </div>
         )}
-        <div className="max-h-[65vh] overflow-auto rounded-md border border-border">
+        <div className="max-h-[60vh] overflow-auto rounded-md border border-border">
           <table className="w-full border-collapse text-xs">
             <thead className="sticky top-0 bg-surface-2">
               <tr>
                 <th className={th}>#</th>
                 <th className={cn(th, "text-left")}>Jogador</th>
-                <th className={cn(th, "text-brand")}>Força</th>
-                {cols.map(([h]) => (
-                  <th key={h} className={th}>
-                    {h}
-                  </th>
-                ))}
-                {raw.map(([h], i) => (
-                  <th key={h} className={cn(th, i === 0 && "border-l border-border")}>
-                    {h}
-                  </th>
-                ))}
+                {compare ? (
+                  <>
+                    <th className={th}>Hoje</th>
+                    <th className={cn(th, "text-brand")}>Proposta</th>
+                    <th className={th}>Dif.</th>
+                    <th className={th}>Posição</th>
+                    {cmp.map(([h], i) => (
+                      <th key={h} className={cn(th, i === 0 && "border-l border-border")}>
+                        {h}
+                      </th>
+                    ))}
+                  </>
+                ) : (
+                  <>
+                    <th className={cn(th, "text-brand")}>Força</th>
+                    {cols.map(([h]) => (
+                      <th key={h} className={th}>
+                        {h}
+                      </th>
+                    ))}
+                    {raw.map(([h], i) => (
+                      <th key={h} className={cn(th, i === 0 && "border-l border-border")}>
+                        {h}
+                      </th>
+                    ))}
+                  </>
+                )}
               </tr>
             </thead>
             <tbody>
               {rows.map((r, i) => {
                 const side = teams.a.includes(r.p.id) ? "a" : teams.b.includes(r.p.id) ? "b" : null;
+                const diff = r.propTotal - r.total;
+                const moved = r.rankNow - r.rankNext;
                 return (
                   <tr key={r.p.id} className="border-t border-border">
                     <td className={cn(td, "text-subtle")}>{i + 1}</td>
@@ -541,17 +625,44 @@ function StrengthDialog({
                       )}
                       {r.p.name}
                     </td>
-                    <td className={cn(td, "font-bold text-brand")}>{d1(r.total)}</td>
-                    {cols.map(([h, f]) => (
-                      <td key={h} className={td}>
-                        {f(r)}
-                      </td>
-                    ))}
-                    {raw.map(([h, f], j) => (
-                      <td key={h} className={cn(td, "text-muted", j === 0 && "border-l border-border")}>
-                        {f(r)}
-                      </td>
-                    ))}
+                    {compare ? (
+                      <>
+                        <td className={cn(td, "text-muted")}>{d1(r.total)}</td>
+                        <td className={cn(td, "font-bold text-brand")}>{d1(r.propTotal)}</td>
+                        <td
+                          className={cn(
+                            td,
+                            "font-semibold",
+                            diff > 0.05 ? "text-win" : diff < -0.05 ? "text-loss" : "text-muted",
+                          )}
+                        >
+                          {diff > 0 ? "+" : diff < 0 ? "−" : ""}
+                          {d1(Math.abs(diff))}
+                        </td>
+                        <td className={cn(td, moved > 0 ? "text-win" : moved < 0 ? "text-loss" : "text-muted")}>
+                          {r.rankNow}º → {r.rankNext}º
+                        </td>
+                        {cmp.map(([h, f], j) => (
+                          <td key={h} className={cn(td, "text-muted", j === 0 && "border-l border-border")}>
+                            {f(r)}
+                          </td>
+                        ))}
+                      </>
+                    ) : (
+                      <>
+                        <td className={cn(td, "font-bold text-brand")}>{d1(r.total)}</td>
+                        {cols.map(([h, f]) => (
+                          <td key={h} className={td}>
+                            {f(r)}
+                          </td>
+                        ))}
+                        {raw.map(([h, f], j) => (
+                          <td key={h} className={cn(td, "text-muted", j === 0 && "border-l border-border")}>
+                            {f(r)}
+                          </td>
+                        ))}
+                      </>
+                    )}
                   </tr>
                 );
               })}
@@ -561,7 +672,7 @@ function StrengthDialog({
         <p className="mt-2 text-[11px] text-subtle">
           Força = ELO ÷ 15 + vitórias × 40 + MVPs por jogo × 30 − lanternas por jogo × 20 + jogos ÷ 3 (até 10) + ADR ×
           0,1 + KAST × 0,1 + (HLTV − 1) × 15. Com menos de 30 jogos, a % de vitórias é puxada para 50%. Sem ADR/KAST,
-          conta 70/65.
+          conta 70/65. A posição é entre todos os jogadores da liga.
         </p>
       </DialogContent>
     </Dialog>

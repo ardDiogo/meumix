@@ -8,7 +8,9 @@ import {
   mapRows,
   parseTeams,
   shrunkRate,
+  proposedStrengthParts,
   strengthParts,
+  sumParts,
   suggestSwaps,
   swapImpact,
   teamAvg,
@@ -185,4 +187,22 @@ test("força aberta em partes: a soma bate com a força usada na chance de vitó
     const sum = Object.values(strengthParts(p)).reduce((s, v) => s + v, 0);
     assert.ok(Math.abs(Math.max(1, sum) - playerStrength(p)) < 1e-9, `${p.elo}/${p.games}`);
   }
+});
+
+test("proposta (conferência): vitórias por série da liga e MVP/lanterna puxados para a média", () => {
+  const p: BalancePlayer = { id: "x", elo: 900, level: 7, games: 2, wins: 4, mvps: 1, lanterns: 0, adr: 80, kast: 70 };
+  const today = strengthParts(p);
+  const prop = proposedStrengthParts(p, { winRate: 50, mixes: 2 });
+  // Hoje: 4 mapas ÷ 2 mixes = 200% → (2×2 + 15) ÷ 32 × 40 = 23,75. Proposta: 50% → 20.
+  assert.ok(Math.abs(today.winRate - 23.75) < 1e-9);
+  assert.equal(prop.winRate, 20);
+  // MVP: 1 em 2 jogos = 15 hoje; proposta (1 + 3) ÷ 32 × 30 = 3,75.
+  assert.equal(today.mvp, 15);
+  assert.equal(prop.mvp, 3.75);
+  // O resto não muda.
+  assert.deepEqual(
+    [prop.elo, prop.adr, prop.kast, prop.experience],
+    [today.elo, today.adr, today.kast, today.experience],
+  );
+  assert.ok(sumParts(prop) < sumParts(today));
 });
