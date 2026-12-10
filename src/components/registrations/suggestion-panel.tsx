@@ -12,6 +12,8 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { WinProbability } from "./win-probability";
+import { byElo } from "./captain-proposal-stage";
+import type { PickInfo } from "@/lib/pick-types";
 
 /** Sugestão de times balanceados: os 10 classificados votam (aceita com 80%). */
 export function SuggestionPanel({
@@ -22,6 +24,7 @@ export function SuggestionPanel({
   avatars,
   canVote,
   isAdmin,
+  info = {},
 }: {
   scheduleId: string;
   date: string;
@@ -30,6 +33,8 @@ export function SuggestionPanel({
   avatars: Record<string, string | null>;
   canVote: boolean;
   isAdmin: boolean;
+  /** ELO de cada jogador: cada time vai do mais forte para o mais fraco. */
+  info?: Record<string, PickInfo>;
 }) {
   const [pending, start] = useTransition();
   const run = (fn: () => Promise<{ ok: boolean; message: string }>) =>
@@ -93,10 +98,11 @@ export function SuggestionPanel({
                 <span className="text-xs text-muted tabular">{Math.round(score)} pts</span>
               </div>
               <ul className="space-y-1.5">
-                {ids.map((id) => (
+                {byElo(ids, info).map((id) => (
                   <li key={id} className="flex items-center gap-2 text-sm">
                     <Avatar name={names[id] ?? "?"} src={avatars[id]} size="xs" />
                     <span className="truncate">{names[id] ?? "Jogador"}</span>
+                    {info[id] && <span className="ml-auto text-xs text-muted tabular">{info[id].elo}</span>}
                   </li>
                 ))}
               </ul>

@@ -400,12 +400,13 @@ export async function NextMixPanel() {
     site: await siteUrl(),
   });
   // PICK e times montados: insígnias e resumo dos jogadores, de uma vez (falha = sem os extras).
-  const pickInfo = draft
-    ? await getPickInfo(classifiedList.map((r) => r.userId)).catch((e) => {
-        console.error("[pick] resumo dos jogadores:", e);
-        return {};
-      })
-    : {};
+  const pickInfo =
+    draft || result.mix.suggestion?.status === "pending"
+      ? await getPickInfo(classifiedList.map((r) => r.userId)).catch((e) => {
+          console.error("[pick] resumo dos jogadores:", e);
+          return {};
+        })
+      : {};
   // Bolão: abre com os times definidos e fecha no horário do mix (falha = sem bolão).
   const bolao =
     draft?.status === "completed"
@@ -665,6 +666,7 @@ export async function NextMixPanel() {
           avatars={Object.fromEntries(registrations.map((r) => [r.userId, r.avatarUrl]))}
           canVote={mine?.status === "classified"}
           isAdmin={canManageMixes}
+          info={pickInfo}
         />
       )}
 

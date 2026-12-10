@@ -163,6 +163,7 @@ export function DraftPanel({
           name={name}
           avatar={avatar}
           mySide={mySide}
+          info={info}
         />
       ) : draft.status === "ppt" ? (
         // Cada rodada (depois de um empate) começa do zero: sem a jogada da rodada anterior marcada.

@@ -7,6 +7,7 @@ import { answerCaptainProposal } from "@/app/(app)/draft/actions";
 import { localActionEnd, localActionStart } from "@/lib/local-action";
 import { cn } from "@/lib/utils";
 import type { CaptainProposalView } from "@/services/team-suggestion";
+import type { PickInfo } from "@/lib/pick-types";
 import { TeamDot } from "../mixes/badges";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
@@ -23,6 +24,7 @@ export function CaptainProposalStage({
   name,
   avatar,
   mySide,
+  info = {},
 }: {
   scheduleId: string;
   date: string;
@@ -30,6 +32,8 @@ export function CaptainProposalStage({
   name: (id: string | null) => string;
   avatar: (id: string | null) => string | null;
   mySide: "a" | "b" | null;
+  /** ELO de cada jogador: cada time vai do mais forte para o mais fraco. */
+  info?: Record<string, PickInfo>;
 }) {
   const [pending, start] = useTransition();
   const answer = (agree: boolean) =>
@@ -76,11 +80,12 @@ export function CaptainProposalStage({
               <AnswerTag answer={ans} />
             </div>
             <ul className="space-y-1.5">
-              {ids.map((id, i) => (
+              {byElo(ids, info).map((id) => (
                 <li key={id} className="flex items-center gap-2 text-sm">
                   <Avatar name={name(id)} src={avatar(id)} size="xs" />
                   <span className="truncate">{name(id)}</span>
-                  {i === 0 && <span className="text-xs text-subtle">capitão</span>}
+                  {id === ids[0] && <span className="text-xs text-subtle">capitão</span>}
+                  {info[id] && <span className="ml-auto text-xs text-muted tabular">{info[id].elo}</span>}
                 </li>
               ))}
             </ul>
@@ -128,4 +133,9 @@ function AnswerTag({ answer }: { answer: boolean | null }) {
       <Clock className="size-3.5" /> Aguardando
     </span>
   );
+}
+
+/** Do mais forte para o mais fraco (ELO), como no Simular times; só a exibição muda. */
+export function byElo(ids: readonly string[], info: Record<string, PickInfo>) {
+  return [...ids].sort((x, y) => (info[y]?.elo ?? 0) - (info[x]?.elo ?? 0));
 }
