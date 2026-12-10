@@ -1,26 +1,10 @@
 import "server-only";
 import { eloInLeague, getCurrentLeague, leagueOfSchedule } from "./league";
-import { ACCEPT_RATIO, playerStrength, suggestTeams, winProbability, type BalancePlayer } from "@/lib/team-balance";
+import { playerStrength, winProbability, type BalancePlayer } from "@/lib/team-balance";
 import { captainSplit } from "@/lib/team-sim";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { readClient } from "./read-client";
-
-export interface SuggestionView {
-  teamA: string[];
-  teamB: string[];
-  scoreA: number;
-  scoreB: number;
-  /** Chance do time A (0–1). */
-  probA: number;
-  status: "pending" | "accepted" | "rejected";
-  agree: number;
-  disagree: number;
-  needed: number;
-  myVote: boolean | null;
-  /** Ajuste do CSRep usado no cálculo. */
-  usesCsrep: boolean;
-}
 
 type Client = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
@@ -84,88 +68,15 @@ export async function teamWinProbability(teamA: string[], teamB: string[], sched
 
 const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((x) => b.includes(x));
 
-/**
- * Garante a sugestão quando há 10 classificados, a função está ligada e a
- * escolha de times não começou. Se os classificados mudarem, refaz.
- * Falha aberta: sem a migração 0014, simplesmente não há sugestão.
- */
-export async function syncSuggestion(opts: {
-  scheduleId: string;
-  date: string;
-  classified: string[];
-  maxPlayers: number;
-  enabled: boolean;
-  draftStarted: boolean;
-}) {
+/** Sugestão de times para os 10 (removida): apaga uma pendente que sobrou (sem seleção começada). */
+export async function dropPendingSuggestion(scheduleId: string, date: string) {
   const admin = createSupabaseAdminClient();
   if (!admin) return;
-  const match = { schedule_id: opts.scheduleId, event_date: opts.date };
-  const { data: current, error } = await admin
+  await admin
     .from("mix_team_suggestions")
-    .select("team_a, team_b, status")
-    .match(match)
-    .maybeSingle();
-  if (error) return;
-  const members = current ? [...(current.team_a as string[]), ...(current.team_b as string[])] : [];
-  const valid = current && sameSet(members, opts.classified);
-
-  if (current && !valid && current.status !== "accepted") {
-    await admin.from("mix_team_suggestions").delete().match(match);
-  }
-  if (valid || opts.draftStarted || !opts.enabled) return;
-  if (opts.maxPlayers !== 10 || opts.classified.length !== 10) return;
-
-  const players = await loadBalancePlayers(admin, opts.classified, opts.scheduleId);
-  const s = suggestTeams(players);
-  if (!s) return;
-  const by = new Map(players.map((p) => [p.id, p]));
-  const probA = winProbability(
-    s.teamA.map((id) => by.get(id)!),
-    s.teamB.map((id) => by.get(id)!),
-  );
-  await admin.from("mix_team_suggestions").upsert(
-    {
-      ...match,
-      team_a: s.teamA,
-      team_b: s.teamB,
-      score_a: s.scoreA,
-      score_b: s.scoreB,
-      win_prob_a: probA,
-      status: "pending",
-    },
-    { onConflict: "schedule_id,event_date", ignoreDuplicates: true },
-  );
-}
-
-export async function loadSuggestion(
-  scheduleId: string,
-  date: string,
-  viewerId: string | null,
-  classified: string[],
-): Promise<SuggestionView | null> {
-  const client = await readClient();
-  if (!client) return null;
-  const match = { schedule_id: scheduleId, event_date: date };
-  const [{ data: s, error }, { data: votes }] = await Promise.all([
-    client.from("mix_team_suggestions").select("*").match(match).maybeSingle(),
-    client.from("mix_team_suggestion_votes").select("user_id, agree").match(match),
-  ]);
-  if (error || !s) return null;
-  const counted = (votes ?? []).filter((v) => classified.includes(v.user_id as string));
-  const players = await loadBalancePlayers(client, [...(s.team_a as string[]), ...(s.team_b as string[])], scheduleId);
-  return {
-    teamA: s.team_a as string[],
-    teamB: s.team_b as string[],
-    scoreA: Number(s.score_a ?? 0),
-    scoreB: Number(s.score_b ?? 0),
-    probA: Number(s.win_prob_a ?? 0.5),
-    status: s.status as SuggestionView["status"],
-    agree: counted.filter((v) => v.agree).length,
-    disagree: counted.filter((v) => !v.agree).length,
-    needed: Math.ceil(classified.length * ACCEPT_RATIO),
-    myVote: viewerId ? ((counted.find((v) => v.user_id === viewerId)?.agree as boolean | undefined) ?? null) : null,
-    usesCsrep: players.some((p) => p.hltv != null),
-  };
+    .delete()
+    .match({ schedule_id: scheduleId, event_date: date })
+    .eq("status", "pending");
 }
 
 /* ----------------- Proposta de times para os capitães (7.1) ---------------- */

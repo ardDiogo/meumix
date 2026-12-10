@@ -13,17 +13,10 @@ const FEATURES = [
     available: true,
   },
   {
-    key: "team_suggestion" as const,
-    name: "Sugestão de times balanceados",
-    description:
-      "Quando ativada, sugere times automaticamente quando 10 jogadores são classificados e os 10 votam se concordam ou não com a divisão (aceita com 80%). Para a decisão ficar com os capitães, use a Proposta de times para os capitães abaixo (ligar uma desliga a outra).",
-    available: true,
-  },
-  {
     key: "captain_proposal" as const,
     name: "Proposta de times para os capitães",
     description:
-      "A decisão é dos capitães: depois da votação de capitães, propõe a divisão mais perto de 50% × 50% e só os 2 capitães respondem. Se os dois aceitarem, os times estão fechados; se um recusar, segue para o pedra, papel ou tesoura. Ligar esta desliga a sugestão de times balanceados (e vice-versa).",
+      "A decisão é dos capitães: depois da votação de capitães, propõe a divisão mais perto de 50% × 50% e só os 2 capitães respondem. Se os dois aceitarem, os times estão fechados; se um recusar, segue para o pedra, papel ou tesoura.",
     available: true,
   },
 ];

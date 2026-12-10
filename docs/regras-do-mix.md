@@ -8,7 +8,7 @@ Documento de referência de como cada etapa do mix funciona: o que é armazenado
 
 ```text
 Mix agendado → Abertura (horário do servidor) → Inscrições (10 classificados + reservas)
- → Votações (sugestão de times / capitães / mapas)
+ → Votações (capitães / mapas)
  → Pedra-Papel-Tesoura entre capitães → Escolha dos times (1-2-2-2-1)
  → Desempate de mapas (se houver) → Partida → Finalização (prints GC ou Faceit)
  → Cálculo de ELO → Histórico e Ranking
@@ -127,25 +127,18 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 - Se quem sai é um capitão, a seleção recomeça do pedra, papel ou tesoura (com o capitão novo pelos votos).
 - Guardado em `mix_draft_reviews` (migração `0050_draft_review.sql`).
 
-## 7) Sugestão de times balanceados e probabilidade de vitória
+## 7) Proposta de times para os capitães e probabilidade de vitória
 
-**Sugestão automática** (pode ser ligada/desligada no admin)
+**Proposta de times para os capitães** (pode ser ligada/desligada no admin)
 
-- Exige 10 jogadores. Pontuação de cada jogador:
-  - Nível × 10, com multiplicadores 1,5× (nível 8), 2× (nível 9), 2,5× (nível 10);
-  - \+ taxa de vitória × 80;
-  - − 15 pontos por cada "lanterna" além da primeira.
-- Testa **todas as 252 combinações** de 5×5 e escolhe a de menor diferença de pontos, desempatando pelo melhor equilíbrio jogador a jogador.
-- Os 10 votam "Concordo / Não concordo". Com **80% ou mais** de concordância os times são aceitos; senão, segue para capitães.
-
-**Proposta de times para os capitães** (pode ser ligada/desligada no admin; ligar esta desliga a sugestão automática acima, e vice-versa)
+A antiga sugestão de times votada pelos 10 (aceita com 80%) foi removida: a decisão sobre times prontos é só dos capitães.
 
 - Depois da votação de capitães (com os mapas definidos), antes do pedra, papel ou tesoura.
 - Testa as **70 divisões** com cada capitão de um lado e escolhe a de chance de vitória mais perto de **50% × 50%** (a mesma probabilidade de vitória abaixo, sem mudança na fórmula).
 - Só os 2 capitães respondem, **sem prazo**: os dois aceitando, os times da proposta ficam (sem PPT e sem PICK); um recusando, segue o pedra, papel ou tesoura normal.
 - Os capitães recebem o aviso no celular; os outros 8 veem a proposta e "Aguardando os capitães".
 - Se um capitão sumir, o admin troca o capitão e a proposta é refeita para a dupla nova. Se a lista mudar antes do PPT, a proposta também é refeita.
-- Com a proposta aceita não há perdedor do PPT: no desempate de mapas com discordância entre os capitães, o admin fecha o round (como na sugestão automática).
+- Com a proposta aceita não há perdedor do PPT: no desempate de mapas com discordância entre os capitães, o admin fecha o round.
 
 **Probabilidade de vitória**
 
@@ -153,7 +146,7 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 
 ## 8) Lembrete obrigatório de votação
 
-- Janela em etapas: **Sugestão de times → Capitães → Mapas → Concluído** (pula as que não se aplicam).
+- Janela em etapas: **Capitães → Mapas → Concluído** (pula as que não se aplicam), sempre nessa ordem.
 - Quando há 10 classificados, a janela **não pode ser fechada** até o jogador terminar as votações pendentes.
 - **Em sequência**: primeiro os capitães, depois os mapas (o servidor recusa o voto de mapas antes do de capitães, enquanto a disputa não começou).
 - **Site bloqueado até votar**: classificado de um mix com a lista fechada que ainda não votou vê, em qualquer página, a tela "Hora de votar!" com o botão "Votar agora" (leva ao Dashboard, onde abre a janela de votação).
@@ -215,13 +208,13 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 - **Reset de senha:** admin/master redefinem para a senha padrão; só master pode resetar a senha de outro master.
 - **Punições:** só master cria/edita. Atraso de 30s a 1h na abertura, permanente ou com data de expiração (desativa sozinha). Na lista de jogadores aparece um ícone piscando com o motivo.
 - **Insígnias:** criar/atribuir só admin/master; todos visualizam.
-- **Chaves de funcionalidades:** sugestão de times, música de fundo, desempate de mapas.
+- **Chaves de funcionalidades:** proposta de times para os capitães, música de fundo, desempate de mapas.
 - **Música de fundo:** toca em loop após o primeiro toque/clique do visitante (exigência dos navegadores); desligar no admin para a música até em abas abertas.
 - **Logs de auditoria:** inscrições, ações de admin no mix, insígnias, mudanças de cargo, alterações de ELO.
 
 ## 11) Tempo real e temporizadores
 
-**Atualizam sozinhos, sem recarregar a página:** mix atual, inscrições/cancelamentos/votos, votos de capitão, pedra-papel-tesoura, escolha dos times, sugestão de times e votos, desempate de mapas, chaves de funcionalidades. A página **não recarrega** ao trocar de aba (evita perder o que está na tela).
+**Atualizam sozinhos, sem recarregar a página:** mix atual, inscrições/cancelamentos/votos, votos de capitão, pedra-papel-tesoura, escolha dos times, proposta de times e respostas dos capitães, desempate de mapas, chaves de funcionalidades. A página **não recarrega** ao trocar de aba (evita perder o que está na tela).
 
 | Temporizador                          | Frequência                                         |
 | ------------------------------------- | -------------------------------------------------- |
@@ -248,7 +241,7 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 | Desempate de mapas                   | rounds e votos                                                                                                                                          |
 | Votos de capitão                     | até 2 por jogador                                                                                                                                       |
 | Estado da escolha                    | PPT, vencedor, vez, times                                                                                                                               |
-| Sugestão de times                    | times sugeridos e votos                                                                                                                                 |
+| Proposta de times                    | times propostos e respostas dos capitães                                                                                                                |
 | Histórico e partidas                 | resultado final e estatísticas por jogador                                                                                                              |
 | Punições                             | atraso, motivo, expiração                                                                                                                               |
 | Níveis / Insígnias / Funcionalidades | configurações do admin                                                                                                                                  |

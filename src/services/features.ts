@@ -2,18 +2,12 @@ import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export type FeatureKey =
-  | "map_tiebreaker"
-  | "team_suggestion"
-  | "captain_proposal"
-  | "background_music"
-  | "strike_late_leave"
-  | "strike_no_show";
+  "map_tiebreaker" | "captain_proposal" | "background_music" | "strike_late_leave" | "strike_no_show";
 
 /** Padrões usados se a tabela ainda não existir ou não tiver a chave. */
 const DEFAULTS: Record<FeatureKey, boolean> = {
   map_tiebreaker: true,
-  team_suggestion: false,
-  // Proposta de times para os capitães (regras, seção 7.1). Exclui a sugestão acima.
+  // Proposta de times para os capitães (regras, seção 7.1).
   captain_proposal: false,
   background_music: false,
   // Faltas (docs/regras-do-mix.md): ligadas até o admin desligar.

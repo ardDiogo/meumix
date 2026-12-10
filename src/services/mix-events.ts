@@ -17,13 +17,11 @@ import type { MixRecurrence, Weekday } from "@/types/domain";
 import { profileAvatars } from "./avatars";
 import { listAllMaps } from "./maps";
 import {
+  dropPendingSuggestion,
   loadCaptainProposal,
-  loadSuggestion,
   syncCaptainProposal,
-  syncSuggestion,
   teamWinProbability,
   type CaptainProposalView,
-  type SuggestionView,
 } from "./team-suggestion";
 import { getCurrentLeague } from "./league";
 
@@ -205,7 +203,6 @@ export interface NextMix {
   /** Partida finalizada desta ocorrência, se houver. */
   finalizedMatchId: string | null;
   /** Sugestão de times balanceados (seção 7), se ligada. */
-  suggestion: SuggestionView | null;
   /** Chance do time A vencer, com os times completos. */
   draftProbA: number | null;
   /** Proposta de times para os capitães (regras, 7.1), com a função ligada e a seleção no PPT. */
@@ -387,18 +384,15 @@ async function cancelledOccurrences(): Promise<Set<string>> {
 /**
  * Começa a seleção de equipes se a lista está fechada, os capitães estão decididos (todos
  * os classificados votaram, ou os votos que faltam não mudam os 2 capitães), os mapas
- * estão definidos (idem, ou o desempate terminou) e não há sugestão de times em votação.
+ * estão definidos (idem, ou o desempate terminou).
  * Devolve true se começou.
  */
 export async function startDraftIfReady(scheduleId: string, date: string, classified: string[]) {
   const admin = createSupabaseAdminClient();
   if (!admin) return false;
   const occurrence = { schedule_id: scheduleId, event_date: date };
-  const [{ data: votes, error }, { data: pending }] = await Promise.all([
-    admin.from("captain_votes").select("voter_id, candidate_id").match(occurrence),
-    admin.from("mix_team_suggestions").select("status").match(occurrence).eq("status", "pending").maybeSingle(),
-  ]);
-  if (error || pending) return false;
+  const { data: votes, error } = await admin.from("captain_votes").select("voter_id, candidate_id").match(occurrence);
+  if (error) return false;
   const list = (votes ?? []).map((x) => ({ voter: x.voter_id as string, candidate: x.candidate_id as string }));
   if (!allClassifiedVoted(classified, list) && !captainsDecided(classified, list)) return false;
   // Mapas antes do PICK: com todos votando e empate, abre o desempate e espera por ele.
@@ -447,14 +441,8 @@ export async function getNextMix(
   ]);
 
   const classified = registrations.filter((r) => r.status === "classified").map((r) => r.userId);
-  await syncSuggestion({
-    scheduleId: next.schedule.id,
-    date: next.occurrence.date,
-    classified,
-    maxPlayers: next.schedule.maxPlayers,
-    enabled: features.team_suggestion,
-    draftStarted: !!firstDraft,
-  });
+  // Sugestão de times para os 10 (removida): uma pendente que sobrou não pode travar a seleção.
+  if (!firstDraft) await dropPendingSuggestion(next.schedule.id, next.occurrence.date);
   // Proposta para os capitães: refaz se a dupla ou a lista mudou antes do PPT; sem seleção, limpa.
   const { id: scheduleId } = next.schedule;
   const { date } = next.occurrence;
@@ -475,38 +463,36 @@ export async function getNextMix(
       : firstDraft;
   const ids = [...new Set([...registrations.map((r) => r.userId), ...(viewerId ? [viewerId] : [])])];
   const reviewClient = await readClient();
-  const [penalties, tiebreaker, finalizedMatchId, suggestion, draftProbA, review, discipline, captainProposal] =
-    await Promise.all([
-      activePenalties(ids),
-      loadTiebreaker(
-        next.schedule.id,
-        next.occurrence.date,
-        votes,
-        draft,
-        features.map_tiebreaker,
-        viewerId,
-        {
-          voted: registrations.filter((r) => r.status === "classified" && r.mapVoted).length,
-          total: classified.length,
-          max: next.schedule.maxPlayers,
-        },
-        new Map(
-          registrations
-            .filter((r) => r.status === "classified")
-            .map((r) => [r.userId, { name: r.displayName, avatarUrl: r.avatarUrl }]),
-        ),
+  const [penalties, tiebreaker, finalizedMatchId, draftProbA, review, discipline, captainProposal] = await Promise.all([
+    activePenalties(ids),
+    loadTiebreaker(
+      next.schedule.id,
+      next.occurrence.date,
+      votes,
+      draft,
+      features.map_tiebreaker,
+      viewerId,
+      {
+        voted: registrations.filter((r) => r.status === "classified" && r.mapVoted).length,
+        total: classified.length,
+        max: next.schedule.maxPlayers,
+      },
+      new Map(
+        registrations
+          .filter((r) => r.status === "classified")
+          .map((r) => [r.userId, { name: r.displayName, avatarUrl: r.avatarUrl }]),
       ),
-      loadFinalizedMatch(next.schedule.id, next.occurrence.date),
-      loadSuggestion(next.schedule.id, next.occurrence.date, viewerId, classified),
-      draft?.status === "completed" ? teamWinProbability(draft.teamA, draft.teamB, next.schedule.id) : null,
-      draft?.status === "completed" && reviewClient
-        ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
-        : null,
-      viewerDiscipline(viewerId, next.schedule.id),
-      features.captain_proposal && draft?.status === "ppt"
-        ? loadCaptainProposal(next.schedule.id, next.occurrence.date, draft.captainA, draft.captainB)
-        : null,
-    ]);
+    ),
+    loadFinalizedMatch(next.schedule.id, next.occurrence.date),
+    draft?.status === "completed" ? teamWinProbability(draft.teamA, draft.teamB, next.schedule.id) : null,
+    draft?.status === "completed" && reviewClient
+      ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
+      : null,
+    viewerDiscipline(viewerId, next.schedule.id),
+    features.captain_proposal && draft?.status === "ppt"
+      ? loadCaptainProposal(next.schedule.id, next.occurrence.date, draft.captainA, draft.captainB)
+      : null,
+  ]);
   for (const r of registrations) {
     const p = penalties.get(r.userId);
     r.penalty = p ? { reason: p.reason, delaySeconds: p.delaySeconds } : null;
@@ -527,7 +513,6 @@ export async function getNextMix(
       strikeRules: { lateLeave: features.strike_late_leave, noShow: features.strike_no_show },
       mySuspension: discipline.suspension,
       finalizedMatchId,
-      suggestion,
       draftProbA,
       captainProposal,
       review,

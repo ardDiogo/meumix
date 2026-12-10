@@ -34,7 +34,6 @@ import { JoinButton } from "./join-button";
 import { LiveRefresh } from "./live-refresh";
 import { livePhase } from "@/lib/live-phase";
 import { DraftPanel } from "./draft-panel";
-import { SuggestionPanel } from "./suggestion-panel";
 import {
   AddPlayerButton,
   RemoveButton,
@@ -378,7 +377,6 @@ export async function NextMixPanel() {
   }
 
   const { schedule, occurrence, organizer, registrations, departures, votes, draft } = result.mix;
-  const nameOf = (id: string) => registrations.find((r) => r.userId === id)?.displayName ?? "Jogador";
   const now = new Date();
   const regWindow = registrationWindow(occurrence, now);
   const isToday = dayMonth(occurrence.eventAt) === dayMonth(now);
@@ -400,13 +398,12 @@ export async function NextMixPanel() {
     site: await siteUrl(),
   });
   // PICK e times montados: insígnias e resumo dos jogadores, de uma vez (falha = sem os extras).
-  const pickInfo =
-    draft || result.mix.suggestion?.status === "pending"
-      ? await getPickInfo(classifiedList.map((r) => r.userId)).catch((e) => {
-          console.error("[pick] resumo dos jogadores:", e);
-          return {};
-        })
-      : {};
+  const pickInfo = draft
+    ? await getPickInfo(classifiedList.map((r) => r.userId)).catch((e) => {
+        console.error("[pick] resumo dos jogadores:", e);
+        return {};
+      })
+    : {};
   // Bolão: abre com os times definidos e fecha no horário do mix (falha = sem bolão).
   const bolao =
     draft?.status === "completed"
@@ -503,16 +500,6 @@ export async function NextMixPanel() {
                           eventAt: occurrence.eventAt.getTime(),
                           lateLeaveRule: result.mix.strikeRules.lateLeave,
                         }
-                  }
-                  suggestion={
-                    !draft && result.mix.suggestion?.status === "pending"
-                      ? {
-                          teamA: result.mix.suggestion.teamA.map((id) => nameOf(id)),
-                          teamB: result.mix.suggestion.teamB.map((id) => nameOf(id)),
-                          probA: result.mix.suggestion.probA,
-                          myVote: result.mix.suggestion.myVote,
-                        }
-                      : null
                   }
                 />
               )}
@@ -654,19 +641,6 @@ export async function NextMixPanel() {
           info={pickInfo}
           mapsPending={result.mix.tiebreaker.rounds.some((r) => r.status === "voting")}
           proposal={result.mix.captainProposal}
-        />
-      )}
-
-      {!draft && result.mix.suggestion?.status === "pending" && (
-        <SuggestionPanel
-          scheduleId={schedule.id}
-          date={occurrence.date}
-          suggestion={result.mix.suggestion}
-          names={Object.fromEntries(registrations.map((r) => [r.userId, r.displayName]))}
-          avatars={Object.fromEntries(registrations.map((r) => [r.userId, r.avatarUrl]))}
-          canVote={mine?.status === "classified"}
-          isAdmin={canManageMixes}
-          info={pickInfo}
         />
       )}
 

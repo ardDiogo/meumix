@@ -459,11 +459,10 @@ async function requireClassifiedVoter(scheduleId: string, date: string) {
 export async function submitMapVotes(scheduleId: string, date: string, mapIds: string[]): Promise<ActionResult> {
   const v = await requireClassifiedVoter(scheduleId, date);
   if ("error" in v) return v.error!;
-  // Sequencial: primeiro os capitães (enquanto a disputa não começou e sem sugestão de times).
+  // Sequencial: primeiro os capitães (enquanto a disputa não começou).
   const occ = { schedule_id: scheduleId, event_date: date };
-  const [{ data: started }, { data: suggestion }, { data: myCaptainVotes }] = await Promise.all([
+  const [{ data: started }, { data: myCaptainVotes }] = await Promise.all([
     v.ctx.admin.from("mix_draft_state").select("status").match(occ).maybeSingle(),
-    v.ctx.admin.from("mix_team_suggestions").select("status").match(occ).eq("status", "pending").maybeSingle(),
     v.ctx.admin
       .from("captain_votes")
       .select("candidate_id")
@@ -474,7 +473,7 @@ export async function submitMapVotes(scheduleId: string, date: string, mapIds: s
     (myCaptainVotes ?? []).map((c) => c.candidate_id as string),
     v.classified,
   );
-  if (!started && !suggestion && !votedCaptain) return fail("Vote primeiro nos capitães.", "invalid");
+  if (!started && !votedCaptain) return fail("Vote primeiro nos capitães.", "invalid");
 
   // Desempate aberto (ou votação encerrada pelo admin): os votos de mapas não mudam mais.
   const { data: rounds } = await v.ctx.admin
