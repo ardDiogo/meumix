@@ -37,7 +37,7 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
     const detail = parsed.data.get(String(r.gc_match_id));
     const stored = (r.data as GcMapStored)?.players ?? [];
     sameId += stored.filter((p) => detail?.has(String(p.gcId))).length;
-    pending += stored.filter((p) => p.solo == null || p.hits == null).length;
+    pending += stored.filter((p) => p.solo === undefined || p.hits == null).length;
     const next = detail && mergeDetail(r.data as GcMapStored, detail);
     if (!next) continue;
     const { error: upd } = await admin

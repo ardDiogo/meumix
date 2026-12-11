@@ -437,6 +437,8 @@ export function MatchStatsTable({
   // Aba Perfil (radar da GC): sempre com todos os mapas do mix somados.
   const [profileView, setProfileView] = useState(false);
   const hasProfile = useMemo(() => gcMaps.some((m) => m.players.some((p) => p.profile)), [gcMaps]);
+  // Aba Lurking só quando algum mapa do mix tem o dado (a GC não tem nas partidas antigas).
+  const hasSolo = useMemo(() => gcMaps.some((m) => m.players.some((p) => p.solo)), [gcMaps]);
   const mixLines = useMemo(() => (hasProfile ? aggregateGc(gcMaps) : []), [hasProfile, gcMaps]);
   // Jogador com a conta da PTS aberta (toque ou clique na PTS).
   const [open, setOpen] = useState<{ key: string; kind: "pts" | "rp" } | null>(null);
@@ -509,7 +511,7 @@ export function MatchStatsTable({
             aria-label="Estatística"
             className="inline-flex max-w-full overflow-x-auto rounded-md border border-border bg-surface p-0.5"
           >
-            {TABS.map((t) => (
+            {TABS.filter((t) => t.key !== "lurking" || hasSolo).map((t) => (
               <button
                 key={t.key}
                 type="button"

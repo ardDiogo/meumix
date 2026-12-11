@@ -67,7 +67,9 @@ test("mergeDetail preenche o que falta, troca vazio por valor e não mexe no res
   assert.equal(m.players[0]!.solo, undefined); // o original não muda
   assert.equal(mergeDetail(next, detail), null); // segunda vez: nada a fazer
   assert.equal(needsDetail({ ...next, players: next.players.slice(0, 2) }), false);
-  assert.equal(needsDetail({ ...next, players: [next.players[2]!] }), true); // vazio: tenta de novo
+  // Lurking vazio (a GC não tem): não volta para a lista; acertos vazios voltam.
+  assert.equal(needsDetail({ ...next, players: [{ ...next.players[2]!, hits }] }), false);
+  assert.equal(needsDetail({ ...next, players: [next.players[2]!] }), true);
 });
 
 test("payload com a amostra do formato da GC", () => {

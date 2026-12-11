@@ -103,9 +103,12 @@ export function parseBackfillPayload(
   return { data, failed: Number.isInteger(failed) && failed > 0 ? failed : 0, shape };
 }
 
-/** O mapa ainda tem jogador sem o Lurking ou sem os acertos (nunca veio ou veio vazio). */
+/**
+ * O mapa ainda tem jogador que nunca recebeu o Lurking ou sem os acertos. Lurking vazio
+ * não volta para a lista: a GC não tem esse dado nas partidas antigas (vem `null`).
+ */
 export function needsDetail(map: GcMapStored): boolean {
-  return (map.players ?? []).some((p) => p.solo == null || p.hits == null);
+  return (map.players ?? []).some((p) => p.solo === undefined || p.hits == null);
 }
 
 /**
