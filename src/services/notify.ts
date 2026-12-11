@@ -222,8 +222,8 @@ export async function notifyProposalAccepted(scheduleId: string, date: string, b
           url: PROPOSAL_URL,
         }
       : {
-          title: `${names.get(by) ?? "O outro capitão"} aceitou a proposta de times ✅`,
-          body: "Falta só você: confira os times e aceite ou recuse.",
+          title: `${names.get(by) ?? "O outro capitão"} topou a proposta de times ✅`,
+          body: "E aí, vai jogar ou vai amarelar? Falta só você responder.",
           tag: `pick:${date}`,
           url: PROPOSAL_URL,
         },
@@ -234,17 +234,28 @@ export async function notifyProposalAccepted(scheduleId: string, date: string, b
 export async function notifyProposalRejected(scheduleId: string, date: string, by: string) {
   const draft = await draftOf(scheduleId, date);
   if (!draft || draft.status !== "ppt") return;
+  const other = by === draft.captain_a ? draft.captain_b : draft.captain_a;
+  const admin = createSupabaseAdminClient();
+  // O outro já tinha topado? Então quem recusou "amarelou".
+  const { data: theirs } = admin
+    ? await admin
+        .from("mix_team_suggestion_votes")
+        .select("agree")
+        .match({ schedule_id: scheduleId, event_date: date, user_id: other })
+        .maybeSingle()
+    : { data: null };
   const names = await nameMap([by]);
+  const who = names.get(by) ?? "O outro capitão";
   const pair = [draft.captain_a, draft.captain_b].sort().join(":");
   await sendPush(
     {
       topic: "pick",
-      userIds: [draft.captain_a, draft.captain_b].filter((u) => u !== by),
+      userIds: [other],
       once: `proposta-recusada:${scheduleId}:${date}:${pair}`,
     },
     {
-      title: "Proposta recusada ✊✋✌️",
-      body: `${names.get(by) ?? "O outro capitão"} não aceitou a proposta de times. Agora é o pedra, papel ou tesoura.`,
+      title: theirs?.agree === true ? `${who} amarelou e assumiu o B.O. 🐔` : `${who} recusou e assumiu o B.O.`,
+      body: "Recusou a proposta de times. Agora é no pedra, papel ou tesoura ✊✋✌️",
       tag: `pick:${date}`,
     },
   );

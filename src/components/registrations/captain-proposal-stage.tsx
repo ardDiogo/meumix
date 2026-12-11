@@ -40,6 +40,12 @@ export function CaptainProposalStage({
 }) {
   const [pending, start] = useTransition();
   const [confirmRefuse, setConfirmRefuse] = useState(false);
+  // Frase do botão de recusar: sorteada a cada vez que a janela abre (resenha).
+  const [refuseLine, setRefuseLine] = useState(REFUSE_LINES[0]!);
+  const openRefuse = () => {
+    setRefuseLine(REFUSE_LINES[Math.floor(Math.random() * REFUSE_LINES.length)]!);
+    setConfirmRefuse(true);
+  };
   const answer = (agree: boolean) =>
     start(async () => {
       localActionStart();
@@ -157,7 +163,7 @@ export function CaptainProposalStage({
           <Button variant="primary" size="lg" disabled={pending} onClick={() => answer(true)}>
             {pending ? <Loader2 className="animate-spin" /> : <ThumbsUp />} Aceitar times
           </Button>
-          <Button variant="secondary" size="lg" disabled={pending} onClick={() => setConfirmRefuse(true)}>
+          <Button variant="secondary" size="lg" disabled={pending} onClick={openRefuse}>
             <ThumbsDown /> Recusar → PPT
           </Button>
         </div>
@@ -177,25 +183,32 @@ export function CaptainProposalStage({
       )}
 
       <Dialog open={confirmRefuse} onOpenChange={(o) => !pending && setConfirmRefuse(o)}>
-        <DialogContent title="Recusar a proposta?">
+        <DialogContent
+          // Espaço para o X de fechar ao lado do título.
+          className="[&_h2]:pr-6"
+          title={
+            otherAccepted
+              ? `O ${name(otherCaptain)} topou… e você vai amarelar? 🐔`
+              : "Vai querer jogar ou vai ficar de frescura? 🤨"
+          }
+        >
           <p className="text-sm text-muted">
             {otherAccepted ? (
               <>
-                <b className="text-fg">{name(otherCaptain)} já aceitou</b> estes times ({pct}% × {100 - pct}%
+                <b className="text-fg">{name(otherCaptain)} já topou</b> esses times ({pct}% × {100 - pct}%
                 {avgA != null && avgB != null ? `, ELO médio ${avgA} × ${avgB}` : ""}).{" "}
               </>
             ) : (
               <>
-                Estes times estão {pct}% × {100 - pct}%
+                A máquina fez {pct}% × {100 - pct}%
                 {avgA != null && avgB != null ? ` (ELO médio ${avgA} × ${avgB})` : ""}.{" "}
               </>
             )}
-            Recusando, a proposta é descartada e vocês vão para o <b className="text-fg">pedra, papel ou tesoura</b> e o
-            PICK.
+            Recusando, a proposta vai pro lixo e é <b className="text-fg">pedra, papel ou tesoura</b> e PICK.
           </p>
           <div className="mt-4 flex flex-col gap-2">
             <Button variant="primary" size="lg" disabled={pending} onClick={() => setConfirmRefuse(false)}>
-              Voltar e rever os times
+              {otherAccepted ? "Tá bom, não vou amarelar" : "Tá bom, vou rever os times"}
             </Button>
             <Button
               variant="outline"
@@ -203,7 +216,7 @@ export function CaptainProposalStage({
               className="border-loss/40 text-loss hover:text-loss"
               onClick={() => answer(false)}
             >
-              {pending && <Loader2 className="animate-spin" />} Recusar mesmo assim
+              {pending && <Loader2 className="animate-spin" />} {refuseLine}
             </Button>
           </div>
         </DialogContent>
@@ -211,6 +224,9 @@ export function CaptainProposalStage({
     </div>
   );
 }
+
+/** Frases do botão de recusar (uma sorteada por vez). */
+const REFUSE_LINES = ["Recusa aí, Guardiola de várzea!", "Recusar e assumir o B.O.", "SAI FORA, SÓ BAGRE 🐟"];
 
 function teamAvg(ids: readonly string[], info: Record<string, PickInfo>) {
   const elos = ids.map((id) => info[id]?.elo).filter((e): e is number => typeof e === "number" && e > 0);
