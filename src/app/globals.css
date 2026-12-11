@@ -39,6 +39,17 @@
 
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-shimmer: shimmer 2.4s linear infinite;
+  /* Destaque que chega (ex.: o outro capitão aceitou a proposta): pulsa 3 vezes e para. */
+  --animate-glow: glow 1.4s ease-in-out 3;
+  @keyframes glow {
+    0%,
+    100% {
+      box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-win) 45%, transparent);
+    }
+    50% {
+      box-shadow: 0 0 0 6px color-mix(in oklab, var(--color-win) 0%, transparent);
+    }
+  }
   @keyframes shimmer {
     from {
       transform: translateX(-100%);

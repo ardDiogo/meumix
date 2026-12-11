@@ -139,6 +139,7 @@ export async function notifyCaptains(scheduleId: string, date: string) {
             title: "Você é capitão! 👑 Proposta de times",
             body: `Há uma proposta de times equilibrada contra ${names.get(rival!) ?? "o outro capitão"}. Aceita? Se um de vocês recusar, vai para o pedra, papel ou tesoura.`,
             tag: `pick:${date}`,
+            url: PROPOSAL_URL,
           },
         ),
       ),
@@ -191,6 +192,42 @@ async function proposalPending(scheduleId: string, date: string, captainA: strin
     .eq("status", "pending")
     .maybeSingle();
   return !!data && (data.team_a as string[])[0] === captainA && (data.team_b as string[])[0] === captainB;
+}
+
+/** Abre a página já no quadro da proposta. */
+const PROPOSAL_URL = "/dashboard#proposta";
+
+/**
+ * Um capitão aceitou a proposta: avisa o outro (falta só ele). `reminder`: o lembrete
+ * único do cron, se ele seguir sem responder (sem prazo: é só um lembrete).
+ */
+export async function notifyProposalAccepted(scheduleId: string, date: string, by: string, reminder = false) {
+  const draft = await draftOf(scheduleId, date);
+  if (!draft || draft.status !== "ppt" || (by !== draft.captain_a && by !== draft.captain_b)) return 0;
+  if (!(await proposalPending(scheduleId, date, draft.captain_a, draft.captain_b))) return 0;
+  const other = by === draft.captain_a ? draft.captain_b : draft.captain_a;
+  const names = await nameMap([by]);
+  const pair = [draft.captain_a, draft.captain_b].sort().join(":");
+  return sendPush(
+    {
+      topic: "pick",
+      userIds: [other],
+      once: `proposta-${reminder ? "lembrete" : "aceita"}:${scheduleId}:${date}:${pair}`,
+    },
+    reminder
+      ? {
+          title: "Lembrete: a proposta de times espera você ⏳",
+          body: `${names.get(by) ?? "O outro capitão"} já aceitou. O mix só segue depois da sua resposta.`,
+          tag: `pick:${date}`,
+          url: PROPOSAL_URL,
+        }
+      : {
+          title: `${names.get(by) ?? "O outro capitão"} aceitou a proposta de times ✅`,
+          body: "Falta só você: confira os times e aceite ou recuse.",
+          tag: `pick:${date}`,
+          url: PROPOSAL_URL,
+        },
+  );
 }
 
 /** Um capitão recusou a proposta: os 2 vão para o pedra, papel ou tesoura. */
@@ -452,6 +489,18 @@ export async function runScheduledNotices(now = new Date()) {
               );
         }
       }
+    }
+
+    // Proposta de times com um capitão aceito há 5 min ou mais: um lembrete para o outro.
+    if (toStart > 0) {
+      const { data: accepted } = await admin
+        .from("mix_team_suggestion_votes")
+        .select("user_id")
+        .match({ schedule_id: schedule.id, event_date: o.date })
+        .eq("agree", true)
+        .lt("created_at", new Date(now.getTime() - 5 * MIN).toISOString());
+      if (accepted?.length === 1)
+        sent += await notifyProposalAccepted(schedule.id, o.date, accepted[0]!.user_id as string, true);
     }
 
     // Desempate de mapas aberto há 30 min ou mais: lembra quem ainda não votou.

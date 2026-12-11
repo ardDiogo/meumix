@@ -12,6 +12,7 @@ import { syncCaptainProposal } from "@/services/team-suggestion";
 import {
   notifyCaptains,
   notifyPicked,
+  notifyProposalAccepted,
   notifyProposalRejected,
   notifyPickTurn,
   notifyRepick,
@@ -176,6 +177,8 @@ export async function answerCaptainProposal(scheduleId: string, date: string, ag
     .match({ ...match, user_id: other })
     .maybeSingle();
   if (theirs?.agree !== true) {
+    // Falta o outro: avisa no celular que este já aceitou.
+    after(() => notifyProposalAccepted(scheduleId, date, session.id));
     refresh();
     return { ok: true, message: "Proposta aceita! Aguardando o outro capitão." };
   }

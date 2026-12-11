@@ -90,14 +90,21 @@ export function DraftPanel({
   const avatar = (id: string | null) => (id ? (avatars[id] ?? null) : null);
   const mySide = viewerId === draft.captainA ? "a" : viewerId === draft.captainB ? "b" : null;
   const proposing = draft.status === "ppt" && proposal?.status === "pending";
+  const myAnswer = mySide === "a" ? proposal?.answerA : mySide === "b" ? proposal?.answerB : null;
 
   return (
-    <Card>
+    // Âncora do aviso no celular (abre a página já na proposta).
+    <Card id={proposing ? "proposta" : undefined} className="scroll-mt-20">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Swords className="size-4 text-brand" aria-hidden />
           <h2 className="font-display text-sm font-semibold tracking-wide uppercase">Seleção de equipes</h2>
           {proposing && <Badge variant="brand">Proposta de times</Badge>}
+          {proposing && mySide && myAnswer !== true && (
+            <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-bold tracking-wide text-white uppercase">
+              Falta você
+            </span>
+          )}
           {draft.status === "ppt" && !proposing && <Badge variant="brand">Pedra, papel ou tesoura</Badge>}
           {draft.status === "draft" && <Badge variant="brand">Escolha dos times</Badge>}
           {draft.status === "completed" && <Badge variant="win">Times definidos</Badge>}

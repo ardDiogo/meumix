@@ -429,6 +429,35 @@ export async function NextMixPanel() {
   const topMaps = votes.mapTally.slice(0, MAPS_IN_ROTATION);
   const topCaptains = votes.captainTally.slice(0, CAPTAINS);
 
+  // Proposta de times aberta e o capitão ainda não respondeu: ela vai para o topo da página
+  // (e a janela de votação não abre sozinha por cima dela).
+  const proposalFirst =
+    draft?.status === "ppt" &&
+    result.mix.captainProposal?.status === "pending" &&
+    ((session?.id === draft.captainA && result.mix.captainProposal.answerA !== true) ||
+      (session?.id === draft.captainB && result.mix.captainProposal.answerB !== true));
+  const draftPanel = draft ? (
+    <DraftPanel
+      scheduleId={schedule.id}
+      date={occurrence.date}
+      draft={draft}
+      names={Object.fromEntries([
+        // Quem saiu também (para a troca no time mostrar o nome).
+        ...departures.map((d) => [d.userId, d.displayName]),
+        ...registrations.map((r) => [r.userId, r.displayName]),
+      ])}
+      avatars={Object.fromEntries(registrations.map((r) => [r.userId, r.avatarUrl]))}
+      classified={classifiedList.map((r) => r.userId)}
+      viewerId={session?.id ?? null}
+      isAdmin={canManageMixes}
+      probA={result.mix.draftProbA}
+      review={result.mix.review}
+      info={pickInfo}
+      mapsPending={result.mix.tiebreaker.rounds.some((r) => r.status === "voting")}
+      proposal={result.mix.captainProposal}
+    />
+  ) : null;
+
   return (
     <section aria-label="Próximo mix" className="mb-4 space-y-4">
       <LiveRefresh
@@ -442,6 +471,7 @@ export async function NextMixPanel() {
         opensAt={regWindow === "not_open" ? occurrence.opensAt.getTime() : null}
         openingAt={occurrence.opensAt.getTime()}
       />
+      {proposalFirst && draftPanel}
       <Card>
         <div className="flex flex-col gap-4 p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -489,7 +519,7 @@ export async function NextMixPanel() {
                   myMaps={votes.mine.maps}
                   myCaptains={votes.mine.captains}
                   captainsLocked={!!draft}
-                  mandatory={full}
+                  mandatory={full && !proposalFirst}
                   mapsClosed={result.mix.tiebreaker.rounds.length > 0}
                   leave={
                     regWindow === "closed"
@@ -622,27 +652,7 @@ export async function NextMixPanel() {
         />
       )}
 
-      {draft && (
-        <DraftPanel
-          scheduleId={schedule.id}
-          date={occurrence.date}
-          draft={draft}
-          names={Object.fromEntries([
-            // Quem saiu também (para a troca no time mostrar o nome).
-            ...departures.map((d) => [d.userId, d.displayName]),
-            ...registrations.map((r) => [r.userId, r.displayName]),
-          ])}
-          avatars={Object.fromEntries(registrations.map((r) => [r.userId, r.avatarUrl]))}
-          classified={classifiedList.map((r) => r.userId)}
-          viewerId={session?.id ?? null}
-          isAdmin={canManageMixes}
-          probA={result.mix.draftProbA}
-          review={result.mix.review}
-          info={pickInfo}
-          mapsPending={result.mix.tiebreaker.rounds.some((r) => r.status === "voting")}
-          proposal={result.mix.captainProposal}
-        />
-      )}
+      {draft && !proposalFirst && draftPanel}
 
       {bolao && (
         <BolaoPanel

@@ -136,7 +136,9 @@ A antiga sugestão de times votada pelos 10 (aceita com 80%) foi removida: a dec
 - Depois da votação de capitães (com os mapas definidos), antes do pedra, papel ou tesoura.
 - Testa as **70 divisões** com cada capitão de um lado e escolhe a de chance de vitória mais perto de **50% × 50%** (a mesma probabilidade de vitória abaixo, sem mudança na fórmula).
 - Só os 2 capitães respondem, **sem prazo**: os dois aceitando, os times da proposta ficam (sem PPT e sem PICK); um recusando, segue o pedra, papel ou tesoura normal.
-- Os capitães recebem o aviso no celular; os outros 8 veem a proposta e "Aguardando os capitães".
+- Os capitães recebem o aviso no celular; os outros 8 veem a proposta e quem já aceitou.
+- Para os capitães que ainda não responderam, a proposta fica no topo da página (a janela de votação não abre por cima), com o time de cada um primeiro, o ELO médio dos dois times e um atalho para o simulador.
+- Quando um capitão aceita, o outro recebe um aviso no celular ("falta só você") e vê isso em destaque. Se continuar sem responder, recebe **um** lembrete depois de uns 5 minutos (sem prazo). Recusar pede confirmação.
 - Se um capitão sumir, o admin troca o capitão e a proposta é refeita para a dupla nova. Se a lista mudar antes do PPT, a proposta também é refeita.
 - Com a proposta aceita não há perdedor do PPT: no desempate de mapas com discordância entre os capitães, o admin fecha o round.
 
