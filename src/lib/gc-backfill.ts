@@ -35,18 +35,18 @@ export function gcBackfillBookmarklet(origin: string) {
   const code = `(async()=>{try{
 if(location.hostname.indexOf('gamersclub.com.br')<0){alert('Use este botão numa aba da Gamers Club (logado).');return}
 var h=(location.hash.match(/meumix=([\\d,]+)/)||[])[1]||prompt('Cole a lista de partidas que o MeuMix mostrou:')||'';
-var ids=h.split(',').filter(function(x){return /^\\d{1,12}$/.test(x)}).slice(0,${BACKFILL_BATCH}),out={},falhou=0;
+var ids=h.split(',').filter(function(x){return /^\\d{1,12}$/.test(x)}).slice(0,${BACKFILL_BATCH}),out={},falhou=0,dbg=null;
 if(!ids.length){alert('Nenhuma partida na lista. Abra pelo link do MeuMix (Admin > Completar Lurking e acertos).');return}
 var w=window.open('about:blank','_blank');if(w)w.document.write('<p style="font:16px sans-serif">Lendo as partidas na GC... deixe esta aba aberta.</p>');
 var n=function(v){return v==null||v===''||isNaN(+v)?null:Math.round(+v*10)/10};
 for(var i=0;i<ids.length;i++){document.title='MeuMix '+(i+1)+'/'+ids.length;
 var j=await fetch('/api/lobby/match/'+ids[i]+'/stats',{credentials:'include',headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});
 var ps=j&&j.players;if(!ps){falhou++;continue}
-var o={};Object.keys(ps).forEach(function(k){var p=ps[k]||{},s=(p.row||{}).solo,d=p.details||{},ds=d.solo||{},a=d.aim||{},hh=a.hits||{};
+var o={};if(!dbg){var p0=ps[Object.keys(ps)[0]]||{};dbg={p:Object.keys(p0).slice(0,20),r:Object.keys(p0.row||{}).slice(0,20),d:Object.keys(p0.details||{}).slice(0,20),s:Object.keys(j).slice(0,20)}}Object.keys(ps).forEach(function(k){var p=ps[k]||{},s=(p.row||{}).solo,d=p.details||{},ds=d.solo||{},a=d.aim||{},hh=a.hits||{};
 o[k]=[s?n(s.isolatedT):null,s?n(s.isolatedCt):null,s?n(s.kills):null,n((ds.t||{}).rounds),n((ds.ct||{}).rounds),a.hits?n(a.shots):null,n(hh.head),n(hh.chest),n(hh.stomach),n(hh.arms),n(hh.legs)]});out[ids[i]]=o;
 await new Promise(function(r){setTimeout(r,250)})}
 if(!Object.keys(out).length){if(w)w.close();alert('Não consegui ler nenhuma partida. Confira se você está logado na GC.');return}
-var u=${JSON.stringify(`${origin}${BACKFILL_PATH}`)}+'#'+encodeURIComponent(JSON.stringify({v:2,maps:out,falhou:falhou}));
+var u=${JSON.stringify(`${origin}${BACKFILL_PATH}`)}+'#'+encodeURIComponent(JSON.stringify({v:2,maps:out,falhou:falhou,dbg:dbg}));
 if(w&&!w.closed)w.location.href=u;else location.href=u;
 }catch(e){alert('Erro: '+e.message)}})()`;
   return `javascript:${encodeURIComponent(code.replace(/\n/g, ""))}`;
@@ -66,9 +66,17 @@ function detailFrom(raw: unknown): DetailOf | null {
 }
 
 /** Lê o que o botão mandou; ignora o que vier fora do esperado. */
-export function parseBackfillPayload(raw: unknown): { data: BackfillData; failed: number } | null {
+/** Amostra do formato que a GC devolveu (só nomes de campos, para diagnóstico). */
+export type BackfillShape = { player: string[]; row: string[]; details: string[]; top: string[] } | null;
+
+const keyList = (v: unknown) =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)).slice(0, 20) : [];
+
+export function parseBackfillPayload(
+  raw: unknown,
+): { data: BackfillData; failed: number; shape: BackfillShape } | null {
   if (!raw || typeof raw !== "object") return null;
-  const r = raw as { v?: unknown; maps?: unknown; falhou?: unknown };
+  const r = raw as { v?: unknown; maps?: unknown; falhou?: unknown; dbg?: unknown };
   if (r.v !== 2 || !r.maps || typeof r.maps !== "object") return null;
   const data: BackfillData = new Map();
   for (const [matchId, players] of Object.entries(r.maps as Record<string, unknown>)) {
@@ -81,26 +89,28 @@ export function parseBackfillPayload(raw: unknown): { data: BackfillData; failed
     if (byPlayer.size) data.set(matchId, byPlayer);
   }
   const failed = Number(r.falhou);
-  return { data, failed: Number.isInteger(failed) && failed > 0 ? failed : 0 };
+  const d = r.dbg && typeof r.dbg === "object" ? (r.dbg as Record<string, unknown>) : null;
+  const shape = d ? { player: keyList(d.p), row: keyList(d.r), details: keyList(d.d), top: keyList(d.s) } : null;
+  return { data, failed: Number.isInteger(failed) && failed > 0 ? failed : 0, shape };
 }
 
-/** O mapa ainda tem jogador que nunca recebeu o Lurking ou os acertos (campo ausente). */
+/** O mapa ainda tem jogador sem o Lurking ou sem os acertos (nunca veio ou veio vazio). */
 export function needsDetail(map: GcMapStored): boolean {
-  return (map.players ?? []).some((p) => p.solo === undefined || p.hits === undefined);
+  return (map.players ?? []).some((p) => p.solo == null || p.hits == null);
 }
 
 /**
- * Acrescenta o Lurking e os acertos aos jogadores do mapa. Só preenche o que nunca
- * veio (campo ausente; null quando a GC não tem o dado, para não pedir de novo): não
- * mexe em nenhum outro campo nem troca um valor que já existe. Null quando não há
- * nada a mudar.
+ * Acrescenta o Lurking e os acertos aos jogadores do mapa. Só preenche o que falta
+ * (campo ausente, ou vazio quando agora veio um valor): não mexe em nenhum outro
+ * campo nem troca um valor que já existe. Null quando não há nada a mudar.
  */
 export function mergeDetail(map: GcMapStored, detail: Map<string, DetailOf>): GcMapStored | null {
   let changed = 0;
   const players = map.players.map((p) => {
     const add = detail.get(String(p.gcId));
-    const fillSolo = p.solo === undefined;
-    const fillHits = p.hits === undefined;
+    // Preenche o que nunca veio; o que veio vazio só é trocado por um valor de verdade.
+    const fillSolo = p.solo === undefined || (p.solo === null && add?.solo != null);
+    const fillHits = p.hits === undefined || (p.hits === null && add?.hits != null);
     if (!add || (!fillSolo && !fillHits)) return p;
     changed++;
     return { ...p, ...(fillSolo ? { solo: add.solo } : {}), ...(fillHits ? { hits: add.hits } : {}) };

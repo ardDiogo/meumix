@@ -41,23 +41,42 @@ test("payload do botão: só ids e jogadores válidos; sem o dado na GC, null", 
   assert.equal(parseBackfillPayload({ v: 1, maps: {} }), null);
 });
 
-test("mergeDetail só preenche o que nunca veio e não mexe no resto", () => {
-  const m = map([player("1"), player("2", { solo: { ...solo, kills: 1 }, hits: null }), player("3"), player("4")]);
+test("mergeDetail preenche o que falta, troca vazio por valor e não mexe no resto", () => {
+  const m = map([
+    player("1"),
+    player("2", { solo: { ...solo, kills: 1 }, hits: null }),
+    player("3"),
+    player("4"),
+    player("5", { solo: null, hits: null }),
+  ]);
   assert.equal(needsDetail(m), true);
   const detail = new Map([
     ["1", { solo, hits }],
     ["2", { solo: { ...solo, kills: 99 }, hits }],
     ["3", { solo: null, hits: null }],
+    ["5", { solo: null, hits: null }],
   ]);
   const next = mergeDetail(m, detail)!;
   assert.deepEqual(next.players[0], { ...m.players[0], solo, hits });
-  assert.equal(next.players[1], m.players[1]); // já tinha (até o null): não troca
-  assert.deepEqual(next.players[2], { ...m.players[2], solo: null, hits: null }); // a GC não tem: não pede de novo
+  // Lurking já tinha valor: não troca; acertos vieram vazios antes: agora entram.
+  assert.deepEqual(next.players[1], { ...m.players[1], hits });
+  assert.deepEqual(next.players[2], { ...m.players[2], solo: null, hits: null }); // a GC não tem: fica vazio
   assert.equal(next.players[3], m.players[3]); // a GC não mandou
+  assert.equal(next.players[4], m.players[4]); // vazio de novo: nada muda
   assert.deepEqual({ ...next, players: [] }, { ...m, players: [] });
   assert.equal(m.players[0]!.solo, undefined); // o original não muda
   assert.equal(mergeDetail(next, detail), null); // segunda vez: nada a fazer
-  assert.equal(needsDetail({ ...next, players: next.players.slice(0, 3) }), false);
+  assert.equal(needsDetail({ ...next, players: next.players.slice(0, 2) }), false);
+  assert.equal(needsDetail({ ...next, players: [next.players[2]!] }), true); // vazio: tenta de novo
+});
+
+test("payload com a amostra do formato da GC", () => {
+  const r = parseBackfillPayload({
+    v: 2,
+    maps: {},
+    dbg: { p: ["team", "row"], r: ["general", "<x>"], d: [], s: ["status", "players"] },
+  })!;
+  assert.deepEqual(r.shape, { player: ["team", "row"], row: ["general"], details: [], top: ["status", "players"] });
 });
 
 test("botão e link do lote", () => {
@@ -71,7 +90,7 @@ test("botão e link do lote", () => {
 test("o botão lê o formato real da GC", async () => {
   // Executa o trecho do botão que monta o jogador compacto, com um jogador no formato da GC.
   const code = decodeURIComponent(gcBackfillBookmarklet("https://meumix.app.br").slice("javascript:".length));
-  const body = /var o=\{\};Object\.keys\(ps\)\.forEach\(function\(k\)\{(.*?)\}\);out/.exec(code)![1]!;
+  const body = /Object\.keys\(ps\)\.forEach\(function\(k\)\{(.*?)\}\);out/.exec(code)![1]!;
   const n = /var n=(function\(v\)\{.*?\});/.exec(code)![1]!;
   const run = new Function("ps", `var o={},n=${n};Object.keys(ps).forEach(function(k){${body}});return o`) as (
     ps: unknown,

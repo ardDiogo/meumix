@@ -47,7 +47,7 @@ export function GcBackfill({ pending, maps }: { pending: string[]; maps: number 
         toast.error(r.message, { duration: 30000 });
         return;
       }
-      toast.success(`${r.maps} mapa(s) completados em ${r.matches} mix(es).`);
+      toast.success(`${r.maps} mapa(s) completados em ${r.matches} mix(es). ${r.note}`, { duration: 30000 });
       setReceived(null);
       router.refresh();
     });

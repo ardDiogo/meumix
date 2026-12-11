@@ -8,7 +8,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 
-export type BackfillResult = { ok: true; maps: number; matches: number } | { ok: false; message: string };
+export type BackfillResult = { ok: true; maps: number; matches: number; note: string } | { ok: false; message: string };
 
 /**
  * Super admin: completa o Lurking e os acertos por parte do corpo nos mapas já
@@ -37,7 +37,7 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
     const detail = parsed.data.get(String(r.gc_match_id));
     const stored = (r.data as GcMapStored)?.players ?? [];
     sameId += stored.filter((p) => detail?.has(String(p.gcId))).length;
-    pending += stored.filter((p) => p.solo === undefined || p.hits === undefined).length;
+    pending += stored.filter((p) => p.solo == null || p.hits == null).length;
     const next = detail && mergeDetail(r.data as GcMapStored, detail);
     if (!next) continue;
     const { error: upd } = await admin
@@ -57,14 +57,21 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
       detail: { maps, matches: matches.size, gc: parsed.data.size },
     }),
   );
+  // Diagnóstico: o que veio da GC (e, se veio vazio, os campos que a GC mandou).
+  const got = [...parsed.data.values()].flatMap((m) => [...m.values()]);
+  const withSolo = got.filter((d) => d.solo).length;
+  const withHits = got.filter((d) => d.hits).length;
+  const shape =
+    parsed.shape && (!withSolo || !withHits)
+      ? ` Campos da GC: jogador [${parsed.shape.player.join(", ")}], row [${parsed.shape.row.join(", ")}], details [${parsed.shape.details.join(", ")}], resposta [${parsed.shape.top.join(", ")}].`
+      : "";
+  const note = `Da GC: ${got.length} jogador(es), ${withSolo} com Lurking e ${withHits} com acertos.${shape}`;
   if (!maps) {
-    // Diagnóstico: onde o caminho parou (recebido da GC × guardado no MeuMix).
-    const players = [...parsed.data.values()].reduce((s, m) => s + m.size, 0);
     return {
       ok: false,
-      message: `Nada gravado. Recebidas ${parsed.data.size} partida(s) da GC com ${players} jogador(es); ${rows?.length ?? 0} mapa(s) dessas partidas no MeuMix, ${pending} jogador(es) ainda sem os dados, ${sameId} com o mesmo ID da GC.`,
+      message: `Nada gravado. ${note} No MeuMix: ${rows?.length ?? 0} mapa(s) dessas partidas, ${pending} jogador(es) ainda sem os dados, ${sameId} com o mesmo ID da GC.`,
     };
   }
   for (const path of ["/jogadores", "/mixes", "/estatisticas"]) revalidatePath(path, "layout");
-  return { ok: true, maps, matches: matches.size };
+  return { ok: true, maps, matches: matches.size, note };
 }
