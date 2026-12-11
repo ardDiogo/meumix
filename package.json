@@ -13,7 +13,7 @@
     "test:badges": "tsx --test src/lib/badge-engine.test.ts",
     "test:bolao": "tsx --test src/lib/bolao.test.ts",
     "test:cronica": "tsx --test src/lib/chronicle.test.ts",
-    "test:gc": "tsx --test src/lib/gc-api.test.ts src/lib/gc-profile.test.ts src/lib/pick-profile.test.ts",
+    "test:gc": "tsx --test src/lib/gc-api.test.ts src/lib/gc-profile.test.ts src/lib/gc-backfill.test.ts src/lib/pick-profile.test.ts",
     "test:analise": "tsx --test src/lib/match-analysis.test.ts",
     "test:ligas": "tsx --test src/lib/league.test.ts",
     "test:faltas": "tsx --test src/lib/strikes.test.ts",
