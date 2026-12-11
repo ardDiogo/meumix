@@ -30,9 +30,14 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
   if (error) return { ok: false, message: "Não foi possível ler os mapas guardados." };
 
   let maps = 0;
+  let sameId = 0;
+  let pending = 0;
   const matches = new Set<string>();
   for (const r of rows ?? []) {
-    const detail = parsed.data.get(r.gc_match_id as string);
+    const detail = parsed.data.get(String(r.gc_match_id));
+    const stored = (r.data as GcMapStored)?.players ?? [];
+    sameId += stored.filter((p) => detail?.has(String(p.gcId))).length;
+    pending += stored.filter((p) => p.solo === undefined || p.hits === undefined).length;
     const next = detail && mergeDetail(r.data as GcMapStored, detail);
     if (!next) continue;
     const { error: upd } = await admin
@@ -52,6 +57,14 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
       detail: { maps, matches: matches.size, gc: parsed.data.size },
     }),
   );
-  if (maps) for (const path of ["/jogadores", "/mixes", "/estatisticas"]) revalidatePath(path, "layout");
+  if (!maps) {
+    // Diagnóstico: onde o caminho parou (recebido da GC × guardado no MeuMix).
+    const players = [...parsed.data.values()].reduce((s, m) => s + m.size, 0);
+    return {
+      ok: false,
+      message: `Nada gravado. Recebidas ${parsed.data.size} partida(s) da GC com ${players} jogador(es); ${rows?.length ?? 0} mapa(s) dessas partidas no MeuMix, ${pending} jogador(es) ainda sem os dados, ${sameId} com o mesmo ID da GC.`,
+    };
+  }
+  for (const path of ["/jogadores", "/mixes", "/estatisticas"]) revalidatePath(path, "layout");
   return { ok: true, maps, matches: matches.size };
 }

@@ -44,7 +44,7 @@ export function GcBackfill({ pending, maps }: { pending: string[]; maps: number 
     start(async () => {
       const r = await applyGcDetail(received.raw);
       if (!r.ok) {
-        toast.error(r.message);
+        toast.error(r.message, { duration: 30000 });
         return;
       }
       toast.success(`${r.maps} mapa(s) completados em ${r.matches} mix(es).`);

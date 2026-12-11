@@ -98,7 +98,7 @@ export function needsDetail(map: GcMapStored): boolean {
 export function mergeDetail(map: GcMapStored, detail: Map<string, DetailOf>): GcMapStored | null {
   let changed = 0;
   const players = map.players.map((p) => {
-    const add = detail.get(p.gcId);
+    const add = detail.get(String(p.gcId));
     const fillSolo = p.solo === undefined;
     const fillHits = p.hits === undefined;
     if (!add || (!fillSolo && !fillHits)) return p;
