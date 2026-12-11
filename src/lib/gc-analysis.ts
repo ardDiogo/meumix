@@ -2,7 +2,7 @@
  * Análise da partida com os dados importados da GC (tabela match_gc_maps):
  * soma os mapas do mix por jogador e lê o placar round a round. Funções puras.
  */
-import type { GcMapStored } from "./gc-api";
+import type { GcHits, GcMapStored } from "./gc-api";
 import { mergeProfiles, type GcProfile } from "./gc-profile";
 
 type StoredPlayer = GcMapStored["players"][number];
@@ -47,6 +47,8 @@ export interface GcLine {
    * do lado), abates solo e os rounds desses mapas; null se nenhum mapa trouxe.
    */
   solo: { t: number | null; ct: number | null; kills: number; rounds: number } | null;
+  /** Tiros e acertos por parte do corpo, somando os mapas que os trazem; null se nenhum trouxe. */
+  hits: GcHits | null;
   /** Radar da GC juntando os mapas (média pelos rounds); null se nenhum mapa trouxe. */
   profile: GcProfile | null;
   /** Mapas que entraram no radar. */
@@ -99,6 +101,15 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
           rounds: soloList.reduce((s, x) => s + x.rounds, 0),
         }
       : null;
+    const hitList = list.flatMap((x) => (x.p.hits ? [x.p.hits] : []));
+    const hits = hitList.length
+      ? (Object.fromEntries(
+          (["shots", "head", "chest", "stomach", "arms", "legs"] as const).map((k) => [
+            k,
+            hitList.reduce((s, h) => s + (h[k] || 0), 0),
+          ]),
+        ) as unknown as GcHits)
+      : null;
     return {
       key,
       userId: last.userId,
@@ -147,6 +158,7 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
         mainWeapon,
       },
       solo,
+      hits,
       profile: merged.profile,
       profileMaps: merged.maps,
       archetypes: list.map((x) => x.p.archetype).filter((a): a is string => !!a),

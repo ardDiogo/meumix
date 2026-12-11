@@ -65,6 +65,8 @@ export interface GcPlayer {
    * abates solo; ausente nos mapas importados antes da aba.
    */
   solo?: GcSolo | null;
+  /** Tiros e onde acertaram (detalhe da aba Fragging & Sniping); ausente nos mapas antigos. */
+  hits?: GcHits | null;
   /** Radar da GC no mapa (Opening, Trading, Closing, Sniping, Utility); ausente nos mapas antigos. */
   profile?: GcProfile | null;
   /** Selo da partida dado pela GC (ex.: "mvp", "ice_cold"); ausente nos mapas antigos. */
@@ -77,6 +79,15 @@ export interface GcSolo {
   tRounds: number;
   ctRounds: number;
   kills: number;
+}
+
+export interface GcHits {
+  shots: number;
+  head: number;
+  chest: number;
+  stomach: number;
+  arms: number;
+  legs: number;
 }
 
 export interface GcRound {
@@ -146,6 +157,21 @@ export function parseSolo(row: unknown, details: unknown): GcSolo | null {
   const ct = pct(s.isolatedCt);
   if (t == null && ct == null && s.kills == null) return null;
   return { t, ct, tRounds: int(obj(d.t).rounds), ctRounds: int(obj(d.ct).rounds), kills: int(s.kills) };
+}
+
+/** Tiros e acertos por parte do corpo (`details.aim`); null se não veio. */
+export function parseHits(raw: unknown): GcHits | null {
+  const a = obj(raw);
+  const h = obj(a.hits);
+  if (a.shots == null || !Object.keys(h).length) return null;
+  return {
+    shots: int(a.shots),
+    head: int(h.head),
+    chest: int(h.chest),
+    stomach: int(h.stomach),
+    arms: int(h.arms),
+    legs: int(h.legs),
+  };
 }
 
 /** Nicks por ID da GC, a partir dos destaques da partida. */
@@ -285,6 +311,7 @@ export function parseGcPayload(raw: unknown): GcParseResult {
         mainWeapon: text(aim.mainWeapon, 24) || null,
       },
       solo: parseSolo(row.solo, obj(pl.details).solo),
+      hits: parseHits(obj(pl.details).aim),
       profile: parseProfile(pl.profile),
       archetype: parseArchetype(pl.archetype),
     };

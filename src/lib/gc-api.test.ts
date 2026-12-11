@@ -2,6 +2,8 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
+  parseHits,
+  type GcHits,
   findMapName,
   nicksFromHighlights,
   parseGcPayload,
@@ -312,5 +314,44 @@ describe("Lurking (solo)", () => {
     assert.equal(l.solo!.kills, 8);
     assert.equal(l.solo!.rounds, 2 * (stored.rounds.length || stored.scoreA + stored.scoreB));
     assert.equal(lines.find((x) => x.userId !== `u${id}`)!.solo, null);
+  });
+});
+
+describe("Fragging & Sniping (onde os tiros acertaram)", () => {
+  it("lê tiros e acertos por parte do corpo; sem o bloco, null", () => {
+    assert.deepEqual(parseHits({ shots: 418, hits: { head: 13, chest: 28, stomach: 25, arms: 10, legs: 9 } }), {
+      shots: 418,
+      head: 13,
+      chest: 28,
+      stomach: 25,
+      arms: 10,
+      legs: 9,
+    });
+    assert.equal(parseHits(undefined), null);
+    assert.equal(parseHits({ shots: 10 }), null);
+  });
+
+  it("soma os mapas que trazem; mapa antigo não entra", () => {
+    const base = (parseGcPayload({ v: 1, id: "1", stats, highlights }) as { ok: true; map: never }).map;
+    const stored = storeGcMap(base, "de_mirage", false, (id) => `u${id}`);
+    const id = stored.players[0]!.gcId;
+    const withHits = (hits: GcHits | undefined) => ({
+      ...stored,
+      players: stored.players.map((p) => (p.gcId === id ? { ...p, hits } : { ...p, hits: null })),
+    });
+    const lines = aggregateGc([
+      withHits({ shots: 100, head: 5, chest: 10, stomach: 4, arms: 2, legs: 1 }),
+      withHits({ shots: 50, head: 1, chest: 2, stomach: 3, arms: 4, legs: 5 }),
+      withHits(undefined),
+    ]);
+    assert.deepEqual(lines.find((x) => x.userId === `u${id}`)!.hits, {
+      shots: 150,
+      head: 6,
+      chest: 12,
+      stomach: 7,
+      arms: 6,
+      legs: 6,
+    });
+    assert.equal(lines.find((x) => x.userId !== `u${id}`)!.hits, null);
   });
 });

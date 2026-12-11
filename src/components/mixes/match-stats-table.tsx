@@ -1,6 +1,7 @@
 "use client";
 
-import { ArrowDown, ArrowUp } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
+import { HitsDetail } from "./hits-detail";
 import Link from "next/link";
 import { Fragment, useMemo, useState } from "react";
 import { MapIcon } from "@/components/maps/map-icon";
@@ -213,7 +214,7 @@ const isoCell = (v: number | null | undefined) =>
     </span>
   );
 
-/** Abas da GC (Entries, Trades, Clutch, Utilitárias, Mira, Lurking): mix e página Estatísticas. */
+/** Abas da GC (Entries, Trades, Clutch, Utilitárias, Fragging & Sniping, Lurking): mix e página Estatísticas. */
 export const GC_TABS: { key: Exclude<Tab, "geral">; label: string; sort: string; cols: GcCol[] }[] = [
   {
     key: "entries",
@@ -332,7 +333,7 @@ export const GC_TABS: { key: Exclude<Tab, "geral">; label: string; sort: string;
   },
   {
     key: "aim",
-    label: "Mira",
+    label: "Fragging & Sniping",
     sort: "acc",
     cols: [
       gcCol(
@@ -411,7 +412,7 @@ function geralCols(withGc: boolean) {
 /**
  * Tabela "Estatísticas dos jogadores" do resultado do mix, ordenável por coluna.
  * Mix importado da GC: abas da GC (Geral, Entries, Trades, Clutch,
- * Utilitárias, Mira) e escolha do mapa (o placar round a round fica no placar do topo).
+ * Utilitárias, Fragging & Sniping, Lurking) e escolha do mapa (o placar round a round fica no placar do topo).
  */
 /** Colunas que somem quando ninguém tem o dado (ex.: S e DROP, que a GC não informa). */
 const HIDE_IF_EMPTY = ["s", "drop", "fa", "mk", "rpgc"];
@@ -439,6 +440,8 @@ export function MatchStatsTable({
   const mixLines = useMemo(() => (hasProfile ? aggregateGc(gcMaps) : []), [hasProfile, gcMaps]);
   // Jogador com a conta da PTS aberta (toque ou clique na PTS).
   const [open, setOpen] = useState<{ key: string; kind: "pts" | "rp" } | null>(null);
+  // Jogador com "onde os tiros acertaram" aberto (aba Fragging & Sniping).
+  const [openHits, setOpenHits] = useState<string | null>(null);
   const spec = TABS.find((t) => t.key === tab)!;
   const hasRpGc = rows.some((r) => r.rpGc != null);
   const perMap = tab === "geral" && only != null;
@@ -613,6 +616,7 @@ export function MatchStatsTable({
                       </th>
                     );
                   })}
+                  {tab === "aim" && <th className="w-10" aria-label="Detalhe" />}
                 </tr>
               </thead>
               <tbody>
@@ -621,7 +625,7 @@ export function MatchStatsTable({
                     {byTeam && (i === 0 || shown[i - 1]!.team !== r.team) && (
                       <tr className="border-b border-border bg-surface-2/60">
                         <td
-                          colSpan={cols.length + 1}
+                          colSpan={cols.length + (tab === "aim" ? 2 : 1)}
                           className="px-4 py-1.5 text-xs font-bold tracking-wider uppercase"
                         >
                           <span className="flex items-center gap-2">
@@ -690,7 +694,35 @@ export function MatchStatsTable({
                           )}
                         </td>
                       ))}
+                      {tab === "aim" && (
+                        <td className="pr-3 text-right">
+                          {r.gc?.hits && (
+                            <button
+                              type="button"
+                              aria-expanded={openHits === r.key}
+                              aria-label={`Onde os tiros de ${r.name} acertaram`}
+                              onClick={() => setOpenHits(openHits === r.key ? null : r.key)}
+                              className="inline-grid size-7 place-items-center rounded-md bg-surface-2 text-muted hover:text-fg"
+                            >
+                              <ChevronDown
+                                className={cn("size-4 transition-transform", openHits === r.key && "rotate-180")}
+                                aria-hidden
+                              />
+                            </button>
+                          )}
+                        </td>
+                      )}
                     </tr>
+                    {tab === "aim" && openHits === r.key && r.gc?.hits && (
+                      <tr className="border-b border-border bg-surface-2/30">
+                        <td colSpan={cols.length + 2} className="px-4 pb-4">
+                          {/* No celular a tabela rola para o lado: o detalhe fica preso na parte visível. */}
+                          <div className="sticky left-4 max-w-[calc(100vw-6rem)] sm:static sm:max-w-none">
+                            <HitsDetail hits={r.gc.hits} weapon={r.gc.aim.mainWeapon} />
+                          </div>
+                        </td>
+                      </tr>
+                    )}
                     {open?.key === r.key && (
                       <tr className="border-b border-border bg-surface-2/40">
                         <td colSpan={cols.length + 1} className="px-4 py-2 text-xs text-muted">
@@ -709,7 +741,9 @@ export function MatchStatsTable({
           <p className="border-t border-border px-4 py-2.5 text-xs text-muted">
             {tab === "lurking"
               ? 'Lurking: quanto do tempo vivo o jogador fica longe dos companheiros (em cada lado) e quantos abates faz sozinho. Mapas importados antes desta aba aparecem com "-".'
-              : "Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador para ver a conta."}
+              : tab === "aim"
+                ? "Toque na setinha de um jogador para ver onde os tiros acertaram. Mapas importados antes disso mostram só as colunas."
+                : "Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador para ver a conta."}
           </p>
           <details className="group border-t border-border px-4 py-3 text-xs text-muted">
             <summary className="cursor-pointer font-semibold text-fg select-none">Como a PTS é calculada?</summary>
