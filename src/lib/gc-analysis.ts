@@ -42,6 +42,11 @@ export interface GcLine {
   };
   utility: { damage: number; flashed: number; grenades: number };
   aim: { accuracy: number | null; headAccuracy: number | null; mainWeapon: string | null };
+  /**
+   * Lurking somando os mapas que o trazem: % longe do time por lado (média pelos rounds
+   * do lado), abates solo e os rounds desses mapas; null se nenhum mapa trouxe.
+   */
+  solo: { t: number | null; ct: number | null; kills: number; rounds: number } | null;
   /** Radar da GC juntando os mapas (média pelos rounds); null se nenhum mapa trouxe. */
   profile: GcProfile | null;
   /** Mapas que entraram no radar. */
@@ -83,6 +88,17 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
     const weapons = list.map((x) => x.p.aim.mainWeapon).filter((w): w is string => !!w);
     const mainWeapon =
       weapons.sort((a, b) => weapons.filter((w) => w === b).length - weapons.filter((w) => w === a).length)[0] ?? null;
+    const soloList = list.filter((x) => x.p.solo);
+    // Sem os rounds de cada lado, metade do mapa para cada um.
+    const sideW = (r: number, total: number) => (r > 0 ? r : total / 2);
+    const solo = soloList.length
+      ? {
+          t: weighted(soloList.map((x) => ({ v: x.p.solo!.t, w: sideW(x.p.solo!.tRounds, x.rounds) }))),
+          ct: weighted(soloList.map((x) => ({ v: x.p.solo!.ct, w: sideW(x.p.solo!.ctRounds, x.rounds) }))),
+          kills: soloList.reduce((s, x) => s + x.p.solo!.kills, 0),
+          rounds: soloList.reduce((s, x) => s + x.rounds, 0),
+        }
+      : null;
     return {
       key,
       userId: last.userId,
@@ -130,6 +146,7 @@ export function aggregateGc(maps: GcMapStored[]): GcLine[] {
         headAccuracy: byRounds((p) => p.aim.headAccuracy),
         mainWeapon,
       },
+      solo,
       profile: merged.profile,
       profileMaps: merged.maps,
       archetypes: list.map((x) => x.p.archetype).filter((a): a is string => !!a),

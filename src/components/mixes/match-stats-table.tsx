@@ -198,9 +198,22 @@ export const HS = gcCol(
   "Kills com headshot",
 );
 
-export type Tab = "geral" | "entries" | "trades" | "clutch" | "utility" | "aim";
+export type Tab = "geral" | "entries" | "trades" | "clutch" | "utility" | "aim" | "lurking";
 
-/** Abas da GC (Entries, Trades, Clutch, Utilitárias, Mira): mix e página Estatísticas. */
+/** % longe do time com a barrinha (cheia = o maior da tabela fica perto do fim). */
+const isoCell = (v: number | null | undefined) =>
+  v == null ? (
+    "-"
+  ) : (
+    <span className="inline-flex items-center gap-2">
+      <span className="w-9 text-right tabular-nums">{fmt(v)}%</span>
+      <span className="h-1.5 w-12 overflow-hidden rounded-full bg-white/10">
+        <span className="block h-full rounded-full bg-[#2dd4bf]" style={{ width: `${Math.min(100, v * 1.6)}%` }} />
+      </span>
+    </span>
+  );
+
+/** Abas da GC (Entries, Trades, Clutch, Utilitárias, Mira, Lurking): mix e página Estatísticas. */
 export const GC_TABS: { key: Exclude<Tab, "geral">; label: string; sort: string; cols: GcCol[] }[] = [
   {
     key: "entries",
@@ -344,6 +357,40 @@ export const GC_TABS: { key: Exclude<Tab, "geral">; label: string; sort: string;
         (g) => (g.rounds ? fmt(g.k / g.rounds, 2) : "-"),
       ),
       { key: "weapon", label: "Arma principal", value: () => null, render: (r) => r.gc?.aim.mainWeapon ?? "-" },
+    ],
+  },
+  {
+    key: "lurking",
+    label: "Lurking",
+    sort: "solo",
+    cols: [
+      gcCol(
+        "isot",
+        "Longe do time · TR",
+        (g) => g.solo?.t ?? null,
+        (g) => isoCell(g.solo?.t),
+        "% do tempo vivo no TR longe dos companheiros",
+      ),
+      gcCol(
+        "isoct",
+        "Longe do time · CT",
+        (g) => g.solo?.ct ?? null,
+        (g) => isoCell(g.solo?.ct),
+        "% do tempo vivo no CT longe dos companheiros",
+      ),
+      gcCol(
+        "solo",
+        "Abates solo",
+        (g) => g.solo?.kills ?? null,
+        (g) => (g.solo ? g.solo.kills : "-"),
+        "Abates feitos longe dos companheiros",
+      ),
+      gcCol(
+        "solopr",
+        "Abates solo/round",
+        (g) => (g.solo?.rounds ? g.solo.kills / g.solo.rounds : null),
+        (g) => (g.solo?.rounds ? fmt(g.solo.kills / g.solo.rounds, 2) : "-"),
+      ),
     ],
   },
 ];
@@ -660,8 +707,9 @@ export function MatchStatsTable({
             </table>
           </div>
           <p className="border-t border-border px-4 py-2.5 text-xs text-muted">
-            Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador
-            para ver a conta.
+            {tab === "lurking"
+              ? 'Lurking: quanto do tempo vivo o jogador fica longe dos companheiros (em cada lado) e quantos abates faz sozinho. Mapas importados antes desta aba aparecem com "-".'
+              : "Ordem padrão: o MVP primeiro, o lanterna por último, o resto pela PTS. Toque na PTS ou no ELO de um jogador para ver a conta."}
           </p>
           <details className="group border-t border-border px-4 py-3 text-xs text-muted">
             <summary className="cursor-pointer font-semibold text-fg select-none">Como a PTS é calculada?</summary>

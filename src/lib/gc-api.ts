@@ -60,10 +60,23 @@ export interface GcPlayer {
   };
   utility: { damage: number; flashed: number; grenades: number };
   aim: { accuracy: number | null; headAccuracy: number | null; mainWeapon: string | null };
+  /**
+   * Lurking (aba da GC): % do tempo longe do time no TR e no CT, rounds de cada lado e
+   * abates solo; ausente nos mapas importados antes da aba.
+   */
+  solo?: GcSolo | null;
   /** Radar da GC no mapa (Opening, Trading, Closing, Sniping, Utility); ausente nos mapas antigos. */
   profile?: GcProfile | null;
   /** Selo da partida dado pela GC (ex.: "mvp", "ice_cold"); ausente nos mapas antigos. */
   archetype?: string | null;
+}
+
+export interface GcSolo {
+  t: number | null;
+  ct: number | null;
+  tRounds: number;
+  ctRounds: number;
+  kills: number;
 }
 
 export interface GcRound {
@@ -118,6 +131,22 @@ const num = (v: unknown, digits = 2) => {
   return Math.round(n * f) / f;
 };
 const text = (v: unknown, max = 80) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+
+const pct = (v: unknown) => {
+  const n = num(v, 1);
+  return n == null || n < 0 || n > 100 ? null : n;
+};
+
+/** Lurking do jogador: `row.solo` (% longe do time e abates) e `details.solo` (rounds de cada lado). */
+export function parseSolo(row: unknown, details: unknown): GcSolo | null {
+  if (!row || typeof row !== "object" || Array.isArray(row)) return null;
+  const s = obj(row);
+  const d = obj(details);
+  const t = pct(s.isolatedT);
+  const ct = pct(s.isolatedCt);
+  if (t == null && ct == null && s.kills == null) return null;
+  return { t, ct, tRounds: int(obj(d.t).rounds), ctRounds: int(obj(d.ct).rounds), kills: int(s.kills) };
+}
 
 /** Nicks por ID da GC, a partir dos destaques da partida. */
 export function nicksFromHighlights(raw: unknown): Record<string, string> {
@@ -255,6 +284,7 @@ export function parseGcPayload(raw: unknown): GcParseResult {
         headAccuracy: num(aim.headAccuracy, 1),
         mainWeapon: text(aim.mainWeapon, 24) || null,
       },
+      solo: parseSolo(row.solo, obj(pl.details).solo),
       profile: parseProfile(pl.profile),
       archetype: parseArchetype(pl.archetype),
     };

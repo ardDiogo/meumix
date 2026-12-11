@@ -1,7 +1,15 @@
 /** Testes da importação pela página da GC: `npm run test:gc`. Dados fictícios, no formato da GC. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { findMapName, nicksFromHighlights, parseGcPayload, storeGcMap, toOcrMap } from "./gc-api";
+import {
+  findMapName,
+  nicksFromHighlights,
+  parseGcPayload,
+  parseSolo,
+  storeGcMap,
+  toOcrMap,
+  type GcSolo,
+} from "./gc-api";
 import { aggregateGc, gcHighlights, roundStory } from "./gc-analysis";
 import { mergeMaps } from "./gc-ocr";
 
@@ -262,5 +270,47 @@ describe("análise (gc-analysis)", () => {
     // O que mais cegou ganha.
     const flash = lines.map((l) => (l.key === "gc:333" ? { ...l, utility: { ...l.utility, flashed: 50 } } : l));
     assert.equal(gcHighlights(flash).find((h) => h.key === "flash")!.line.key, "gc:333");
+  });
+});
+
+describe("Lurking (solo)", () => {
+  it("lê % longe do time, abates solo e rounds de cada lado; sem o bloco, fica de fora", () => {
+    assert.deepEqual(
+      parseSolo(
+        { isolatedT: 22.30443974630021, isolatedCt: 25.816993464052292, kills: 7, killsPerRound: 0.29 },
+        { t: { rounds: 12, isolated: 22.3, kills: 4 }, ct: { rounds: 12, isolated: 25.8, kills: 3 } },
+      ),
+      { t: 22.3, ct: 25.8, tRounds: 12, ctRounds: 12, kills: 7 },
+    );
+    assert.equal(parseSolo(undefined, undefined), null);
+    assert.equal(parseSolo({}, {}), null);
+    assert.deepEqual(parseSolo({ isolatedT: 140, isolatedCt: "x", kills: 2 }, null), {
+      t: null,
+      ct: null,
+      tRounds: 0,
+      ctRounds: 0,
+      kills: 2,
+    });
+  });
+
+  it("soma os mapas: % pelos rounds de cada lado e abates somados; mapa antigo não entra", () => {
+    const base = (parseGcPayload({ v: 1, id: "1", stats, highlights }) as { ok: true; map: never }).map;
+    const stored = storeGcMap(base, "de_mirage", false, (id) => `u${id}`);
+    const id = stored.players[0]!.gcId;
+    const withSolo = (solo: GcSolo | undefined) => ({
+      ...stored,
+      players: stored.players.map((p) => (p.gcId === id ? { ...p, solo } : { ...p, solo: null })),
+    });
+    const lines = aggregateGc([
+      withSolo({ t: 20, ct: 40, tRounds: 10, ctRounds: 10, kills: 3 }),
+      withSolo({ t: 50, ct: 10, tRounds: 30, ctRounds: 10, kills: 5 }),
+      withSolo(undefined),
+    ]);
+    const l = lines.find((x) => x.userId === `u${id}`)!;
+    assert.equal(l.solo!.t, (20 * 10 + 50 * 30) / 40);
+    assert.equal(l.solo!.ct, 25);
+    assert.equal(l.solo!.kills, 8);
+    assert.equal(l.solo!.rounds, 2 * (stored.rounds.length || stored.scoreA + stored.scoreB));
+    assert.equal(lines.find((x) => x.userId !== `u${id}`)!.solo, null);
   });
 });
