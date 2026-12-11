@@ -27,11 +27,8 @@ export function CreateMixForm({
 }) {
   const [state, action, pending] = useActionState<CreateMixState, FormData>(createMixSchedule, { status: "idle" });
   const [leagueId, setLeagueId] = useState(leagues.length === 1 ? leagues[0]!.id : "");
-  // Dia padrão: o dia de costume da liga (sem dia definido: segunda).
-  const dayOf = (id: string) => leagues.find((l) => l.id === id)?.weekday ?? null;
-  const initialDay = leagues.length === 1 ? dayOf(leagues[0]!.id) : null;
-  const [recurrence, setRecurrence] = useState(`weekly:${initialDay ?? 1}`);
-  const [touchedDay, setTouchedDay] = useState(false);
+  // Padrão: "Hoje" (mesmo escolhendo a liga, o admin troca o dia se quiser).
+  const [recurrence, setRecurrence] = useState("today");
   const [date, setDate] = useState("");
   const [eventTime, setEventTime] = useState("20:00");
   const [registrationOpensAt, setRegistrationOpensAt] = useState("12:00");
@@ -78,17 +75,7 @@ export function CreateMixForm({
           {leagues.length > 1 && (
             <div>
               <Label htmlFor="leagueId">Liga</Label>
-              <Select
-                id="leagueId"
-                name="leagueId"
-                value={leagueId}
-                onChange={(e) => {
-                  setLeagueId(e.target.value);
-                  // Sem o admin ter mexido no dia, acompanha o dia de costume da liga escolhida.
-                  const day = dayOf(e.target.value);
-                  if (!touchedDay && day != null) setRecurrence(`weekly:${day}`);
-                }}
-              >
+              <Select id="leagueId" name="leagueId" value={leagueId} onChange={(e) => setLeagueId(e.target.value)}>
                 <option value="" disabled>
                   Escolha a liga…
                 </option>
@@ -107,14 +94,7 @@ export function CreateMixForm({
           <div className="grid gap-4 sm:grid-cols-2">
             <div className={recurrence === "once" ? "" : "sm:col-span-2"}>
               <Label htmlFor="recurrence">Tipo de recorrência</Label>
-              <Select
-                id="recurrence"
-                value={recurrence}
-                onChange={(e) => {
-                  setRecurrence(e.target.value);
-                  setTouchedDay(true);
-                }}
-              >
+              <Select id="recurrence" value={recurrence} onChange={(e) => setRecurrence(e.target.value)}>
                 <option value="today">Hoje ({today.split("-").reverse().slice(0, 2).join("/")})</option>
                 {WEEKDAYS.map((d) => (
                   <option key={d.value} value={`weekly:${d.value}`}>
