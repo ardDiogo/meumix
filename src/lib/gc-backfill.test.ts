@@ -74,9 +74,15 @@ test("payload com a amostra do formato da GC", () => {
   const r = parseBackfillPayload({
     v: 2,
     maps: {},
-    dbg: { p: ["team", "row"], r: ["general", "<x>"], d: [], s: ["status", "players"] },
+    dbg: { p: ["team", "row"], r: ["general", "<x>"], d: [], s: ["status", "players"], v: '[{"kills":7},null]<b>' },
   })!;
-  assert.deepEqual(r.shape, { player: ["team", "row"], row: ["general"], details: [], top: ["status", "players"] });
+  assert.deepEqual(r.shape, {
+    player: ["team", "row"],
+    row: ["general"],
+    details: [],
+    top: ["status", "players"],
+    solo: '[{"kills":7},null]b',
+  });
 });
 
 test("botão e link do lote", () => {
@@ -104,8 +110,14 @@ test("o botão lê o formato real da GC", async () => {
       },
     },
     "1": { row: {}, details: {} },
+    // Resumo vazio: usa os números de cada lado.
+    "2": {
+      row: { solo: { isolatedT: null, isolatedCt: null, kills: null } },
+      details: { solo: { t: { rounds: 12, isolated: 10, kills: 1 }, ct: { rounds: 12, isolated: 30, kills: 2 } } },
+    },
   });
   const r = parseBackfillPayload({ v: 2, maps: { "28445691": o } })!;
   assert.deepEqual(r.data.get("28445691")!.get("106134"), { solo, hits });
   assert.deepEqual(r.data.get("28445691")!.get("1"), { solo: null, hits: null });
+  assert.deepEqual(r.data.get("28445691")!.get("2")!.solo, { t: 10, ct: 30, tRounds: 12, ctRounds: 12, kills: 3 });
 });

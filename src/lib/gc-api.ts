@@ -153,10 +153,15 @@ export function parseSolo(row: unknown, details: unknown): GcSolo | null {
   if (!row || typeof row !== "object" || Array.isArray(row)) return null;
   const s = obj(row);
   const d = obj(details);
-  const t = pct(s.isolatedT);
-  const ct = pct(s.isolatedCt);
-  if (t == null && ct == null && s.kills == null) return null;
-  return { t, ct, tRounds: int(obj(d.t).rounds), ctRounds: int(obj(d.ct).rounds), kills: int(s.kills) };
+  const dt = obj(d.t);
+  const dc = obj(d.ct);
+  // Resumo vazio: usa os números de cada lado (`details.solo.t` e `.ct`).
+  const t = pct(s.isolatedT) ?? pct(dt.isolated);
+  const ct = pct(s.isolatedCt) ?? pct(dc.isolated);
+  const sideKills = dt.kills == null && dc.kills == null ? null : int(dt.kills) + int(dc.kills);
+  const kills = s.kills == null || s.kills === "" ? sideKills : int(s.kills);
+  if (t == null && ct == null && kills == null) return null;
+  return { t, ct, tRounds: int(dt.rounds), ctRounds: int(dc.rounds), kills: kills ?? 0 };
 }
 
 /** Tiros e acertos por parte do corpo (`details.aim`); null se não veio. */

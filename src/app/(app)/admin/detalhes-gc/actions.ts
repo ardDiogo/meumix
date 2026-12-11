@@ -63,7 +63,7 @@ export async function applyGcDetail(raw: unknown): Promise<BackfillResult> {
   const withHits = got.filter((d) => d.hits).length;
   const shape =
     parsed.shape && (!withSolo || !withHits)
-      ? ` Campos da GC: jogador [${parsed.shape.player.join(", ")}], row [${parsed.shape.row.join(", ")}], details [${parsed.shape.details.join(", ")}], resposta [${parsed.shape.top.join(", ")}].`
+      ? ` Campos da GC: jogador [${parsed.shape.player.join(", ")}], row [${parsed.shape.row.join(", ")}], details [${parsed.shape.details.join(", ")}], resposta [${parsed.shape.top.join(", ")}]. Solo do 1º jogador: ${parsed.shape.solo || "-"}.`
       : "";
   const note = `Da GC: ${got.length} jogador(es), ${withSolo} com Lurking e ${withHits} com acertos.${shape}`;
   if (!maps) {

@@ -42,8 +42,8 @@ var n=function(v){return v==null||v===''||isNaN(+v)?null:Math.round(+v*10)/10};
 for(var i=0;i<ids.length;i++){document.title='MeuMix '+(i+1)+'/'+ids.length;
 var j=await fetch('/api/lobby/match/'+ids[i]+'/stats',{credentials:'include',headers:{accept:'application/json'}}).then(function(r){return r.ok?r.json():null}).catch(function(){return null});
 var ps=j&&j.players;if(!ps){falhou++;continue}
-var o={};if(!dbg){var p0=ps[Object.keys(ps)[0]]||{};dbg={p:Object.keys(p0).slice(0,20),r:Object.keys(p0.row||{}).slice(0,20),d:Object.keys(p0.details||{}).slice(0,20),s:Object.keys(j).slice(0,20)}}Object.keys(ps).forEach(function(k){var p=ps[k]||{},s=(p.row||{}).solo,d=p.details||{},ds=d.solo||{},a=d.aim||{},hh=a.hits||{};
-o[k]=[s?n(s.isolatedT):null,s?n(s.isolatedCt):null,s?n(s.kills):null,n((ds.t||{}).rounds),n((ds.ct||{}).rounds),a.hits?n(a.shots):null,n(hh.head),n(hh.chest),n(hh.stomach),n(hh.arms),n(hh.legs)]});out[ids[i]]=o;
+var o={};if(!dbg){var p0=ps[Object.keys(ps)[0]]||{};dbg={p:Object.keys(p0).slice(0,20),r:Object.keys(p0.row||{}).slice(0,20),d:Object.keys(p0.details||{}).slice(0,20),s:Object.keys(j).slice(0,20),v:JSON.stringify([(p0.row||{}).solo,(p0.details||{}).solo]).slice(0,300)}}Object.keys(ps).forEach(function(k){var p=ps[k]||{},s=(p.row||{}).solo,d=p.details||{},ds=d.solo||{},a=d.aim||{},hh=a.hits||{};
+var dt=ds.t||{},dc=ds.ct||{},kt=n(dt.kills),kc=n(dc.kills);o[k]=[s&&n(s.isolatedT)!=null?n(s.isolatedT):n(dt.isolated),s&&n(s.isolatedCt)!=null?n(s.isolatedCt):n(dc.isolated),s&&n(s.kills)!=null?n(s.kills):kt!=null||kc!=null?(kt||0)+(kc||0):null,n((ds.t||{}).rounds),n((ds.ct||{}).rounds),a.hits?n(a.shots):null,n(hh.head),n(hh.chest),n(hh.stomach),n(hh.arms),n(hh.legs)]});out[ids[i]]=o;
 await new Promise(function(r){setTimeout(r,250)})}
 if(!Object.keys(out).length){if(w)w.close();alert('Não consegui ler nenhuma partida. Confira se você está logado na GC.');return}
 var u=${JSON.stringify(`${origin}${BACKFILL_PATH}`)}+'#'+encodeURIComponent(JSON.stringify({v:2,maps:out,falhou:falhou,dbg:dbg}));
@@ -67,7 +67,14 @@ function detailFrom(raw: unknown): DetailOf | null {
 
 /** Lê o que o botão mandou; ignora o que vier fora do esperado. */
 /** Amostra do formato que a GC devolveu (só nomes de campos, para diagnóstico). */
-export type BackfillShape = { player: string[]; row: string[]; details: string[]; top: string[] } | null;
+export type BackfillShape = {
+  player: string[];
+  row: string[];
+  details: string[];
+  top: string[];
+  /** O bloco `solo` do primeiro jogador como veio (só números e nomes de campos). */
+  solo: string;
+} | null;
 
 const keyList = (v: unknown) =>
   Array.isArray(v) ? v.filter((x): x is string => typeof x === "string" && /^[\w-]{1,40}$/.test(x)).slice(0, 20) : [];
@@ -90,7 +97,9 @@ export function parseBackfillPayload(
   }
   const failed = Number(r.falhou);
   const d = r.dbg && typeof r.dbg === "object" ? (r.dbg as Record<string, unknown>) : null;
-  const shape = d ? { player: keyList(d.p), row: keyList(d.r), details: keyList(d.d), top: keyList(d.s) } : null;
+  // Só letras, números e pontuação de JSON (nada de texto livre).
+  const solo = typeof d?.v === "string" ? d.v.replace(/[^\w.,:{}[\]" -]/g, "").slice(0, 300) : "";
+  const shape = d ? { player: keyList(d.p), row: keyList(d.r), details: keyList(d.d), top: keyList(d.s), solo } : null;
   return { data, failed: Number.isInteger(failed) && failed > 0 ? failed : 0, shape };
 }
 
