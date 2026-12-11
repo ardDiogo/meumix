@@ -208,7 +208,7 @@ export function CaptainProposalStage({
           </p>
           <div className="mt-4 flex flex-col gap-2">
             <Button variant="primary" size="lg" disabled={pending} onClick={() => setConfirmRefuse(false)}>
-              {otherAccepted ? "Tá bom, não vou amarelar" : "Tá bom, vou rever os times"}
+              <Check /> {otherAccepted ? "Tá bom, não vou amarelar" : "Tá bom, vou rever os times"}
             </Button>
             <Button
               variant="outline"
@@ -226,7 +226,12 @@ export function CaptainProposalStage({
 }
 
 /** Frases do botão de recusar (uma sorteada por vez). */
-const REFUSE_LINES = ["Recusa aí, Guardiola de várzea!", "Recusar e assumir o B.O.", "SAI FORA, SÓ BAGRE 🐟"];
+// Sempre com "→ PPT": deixa claro para onde vai quem recusa.
+const REFUSE_LINES = [
+  "Recusa aí, Guardiola de várzea! → PPT",
+  "Recusar e assumir o B.O. → PPT",
+  "SAI FORA, SÓ BAGRE 🐟 → PPT",
+];
 
 function teamAvg(ids: readonly string[], info: Record<string, PickInfo>) {
   const elos = ids.map((id) => info[id]?.elo).filter((e): e is number => typeof e === "number" && e > 0);
