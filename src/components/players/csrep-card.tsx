@@ -1,5 +1,5 @@
-import { CheckCircle2, ExternalLink, Sparkles, Target, TriangleAlert } from "lucide-react";
-import { CSREP_METRICS, csrepPeriodPt, csrepTone, type AnalysisItem } from "@/lib/csrep";
+import { CheckCircle2, ExternalLink, ShieldCheck, Sparkles, Target, TriangleAlert } from "lucide-react";
+import { CSREP_DAILY_LIMIT, CSREP_METRICS, csrepPeriodPt, csrepTone, type AnalysisItem } from "@/lib/csrep";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CsrepView } from "@/services/csrep";
@@ -50,7 +50,18 @@ function ItemList({
 }
 
 /** CSRep no perfil: link, métricas lidas do print e análise da IA (informativa). */
-export function CsrepCard({ userId, view, canEdit }: { userId: string; view: CsrepView; canEdit: boolean }) {
+export function CsrepCard({
+  userId,
+  view,
+  canEdit,
+  asAdminOf,
+}: {
+  userId: string;
+  view: CsrepView;
+  canEdit: boolean;
+  /** Nick do jogador quando quem edita é um administrador no perfil de outro. */
+  asAdminOf?: string | null;
+}) {
   const latest = view.latest;
   return (
     <Card className="mt-4">
@@ -168,6 +179,23 @@ export function CsrepCard({ userId, view, canEdit }: { userId: string; view: Csr
             <div className="sm:w-96">
               <CsrepLinkForm userId={userId} savedUrl={view.savedUrl} />
             </div>
+          </div>
+        )}
+        {canEdit && view.available && (
+          <div className="space-y-2">
+            {asAdminOf && (
+              <p className="flex items-start gap-2 rounded-lg border border-yellow-500/40 bg-yellow-500/10 px-3 py-2 text-xs text-yellow-200">
+                <ShieldCheck className="mt-px size-4 shrink-0" aria-hidden />
+                <span>
+                  Você está atualizando a análise de <strong className="font-semibold">{asAdminOf}</strong> como
+                  administrador.
+                </span>
+              </p>
+            )}
+            <p className="text-xs text-subtle">
+              {Math.min(view.usedToday, CSREP_DAILY_LIMIT)} de {CSREP_DAILY_LIMIT} análises usadas nas últimas 24 h
+              neste perfil
+            </p>
           </div>
         )}
       </CardContent>

@@ -9,13 +9,16 @@ export interface CsrepView {
   latest: { metrics: CsrepMetrics; analysis: PlayerAnalysis; createdAt: string } | null;
   /** false = falta a migração 0013. */
   available: boolean;
+  /** Análises feitas nas últimas 24 h (o limite diário é por jogador). */
+  usedToday: number;
 }
 
 export async function getCsrepView(userId: string, steamId: string | null): Promise<CsrepView> {
-  const fallback = { url: csrepUrlFor(steamId), savedUrl: null, latest: null, available: false };
+  const fallback = { url: csrepUrlFor(steamId), savedUrl: null, latest: null, available: false, usedToday: 0 };
   const supabase = await createSupabaseServerClient();
   if (!supabase) return fallback;
-  const [profile, analyses] = await Promise.all([
+  const since = new Date(Date.now() - 86_400_000).toISOString();
+  const [profile, analyses, recent] = await Promise.all([
     supabase.from("profiles").select("csrep_url").eq("id", userId).maybeSingle(),
     supabase
       .from("player_ai_analyses")
@@ -23,6 +26,11 @@ export async function getCsrepView(userId: string, steamId: string | null): Prom
       .eq("user_id", userId)
       .order("created_at", { ascending: false })
       .limit(1),
+    supabase
+      .from("player_ai_analyses")
+      .select("id", { count: "exact", head: true })
+      .eq("user_id", userId)
+      .gte("created_at", since),
   ]);
   if (profile.error || analyses.error) return fallback;
   const saved = (profile.data?.csrep_url as string | null) ?? null;
@@ -38,5 +46,6 @@ export async function getCsrepView(userId: string, steamId: string | null): Prom
         }
       : null,
     available: true,
+    usedToday: recent.error ? 0 : (recent.count ?? 0),
   };
 }

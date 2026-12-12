@@ -20,6 +20,9 @@ export function parseCsrepInput(raw: string): string | null {
  * `kind` "csrep": medida da plataforma; "stat": K/D, ADR, rating e KAST de todas
  * as partidas (diferentes do resumo do MeuMix, que conta só os mixes).
  */
+/** Análises por IA por jogador a cada 24 h. */
+export const CSREP_DAILY_LIMIT = 5;
+
 export const CSREP_METRICS = [
   {
     key: "trust_score",

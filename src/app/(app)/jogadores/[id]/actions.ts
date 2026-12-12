@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "@/lib/shared-cache";
-import { isPlatformAdmin } from "@/lib/auth/permissions";
-import { CSREP_METRICS, parseCsrepInput, sanitizeCsrep } from "@/lib/csrep";
+import { canManageMixes } from "@/lib/auth/permissions";
+import { CSREP_DAILY_LIMIT, CSREP_METRICS, parseCsrepInput, sanitizeCsrep } from "@/lib/csrep";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BASE64, visionConfigured, visionJson } from "@/services/ai-vision";
 import { audit } from "@/services/audit";
@@ -11,14 +11,14 @@ import { checkRateLimit } from "@/services/rate-limit";
 
 export type CsrepResult = { ok: boolean; message: string };
 
-const DAILY_LIMIT = 5;
+const DAILY_LIMIT = CSREP_DAILY_LIMIT;
 const MIGRATION_HINT = "Rode a migração 0013_csrep.sql no Supabase.";
 
-/** O próprio jogador ou um administrador. */
+/** O próprio jogador ou um administrador (da plataforma, ou admin/dono da liga). */
 async function authorize(userId: string) {
   const session = await getSession();
   if (!session) return { error: "Entre na sua conta para continuar." } as const;
-  if (session.id !== userId && !isPlatformAdmin(session)) {
+  if (session.id !== userId && !canManageMixes(session)) {
     return { error: "Só o próprio jogador ou um administrador pode fazer isso." } as const;
   }
   const admin = createSupabaseAdminClient();

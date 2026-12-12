@@ -649,6 +649,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
             userId={player.id}
             view={csrep}
             canEdit={!!session && (session.id === player.id || canManageMixes)}
+            asAdminOf={session && session.id !== player.id && canManageMixes ? player.nickname : null}
           />
         </div>
       )}
