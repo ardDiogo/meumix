@@ -8,6 +8,8 @@ import { toSchedule, type ScheduleRow } from "./mix-events";
 import { sendPush } from "./push";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { liveChannels } from "./twitch";
+import { youtubeVideoUrl } from "@/lib/youtube";
+import { liveYoutube } from "./youtube";
 
 /**
  * Avisos do MeuMix no celular, disparados pelos acontecimentos do mix. Todos
@@ -578,6 +580,20 @@ export async function runScheduledNotices(now = new Date()) {
         body: live.title || "Vem assistir!",
         url: twitchChannelUrl(live.login),
         tag: `live:${live.login}`,
+      },
+    );
+  }
+
+  // Lives do YouTube (um aviso por live: o vídeo da live é único).
+  for (const live of await liveYoutube()) {
+    const names = await nameMap([live.playerId]);
+    sent += await sendPush(
+      { topic: "live", exclude: [live.playerId], once: `live:yt:${live.video.id}` },
+      {
+        title: `${names.get(live.playerId) ?? "Um jogador"} está ao vivo no YouTube 🔴`,
+        body: live.video.title || "Vem assistir!",
+        url: youtubeVideoUrl(live.video.id),
+        tag: `live:yt:${live.playerId}`,
       },
     );
   }

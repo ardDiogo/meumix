@@ -8,7 +8,11 @@ export const PUSH_TOPICS = [
   },
   { key: "bolao", label: "Bolão", description: "Times definidos e bolão fechando" },
   { key: "resultado", label: "Resultado", description: "Seu ELO no mix e seus pontos no bolão" },
-  { key: "live", label: "Ao vivo na Twitch", description: "Quando um jogador do MeuMix abre a live" },
+  {
+    key: "live",
+    label: "Ao vivo (Twitch e YouTube)",
+    description: "Quando um jogador do MeuMix abre a live na Twitch ou no YouTube",
+  },
 ] as const;
 
 export type PushTopic = (typeof PUSH_TOPICS)[number]["key"];
