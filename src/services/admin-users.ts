@@ -2,6 +2,7 @@ import "server-only";
 import { isSuperAdminEmail, type PlatformRole } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { maskEmail, maskName } from "@/lib/pii-mask";
+import { youtubeChannelUrl } from "@/lib/youtube";
 import { getSession } from "./auth";
 import { eloInLeague, getCurrentLeague } from "./league";
 
@@ -20,6 +21,8 @@ export interface ManagedUser {
   avatarUrl: string | null;
   steamUrl: string | null;
   twitchLogin: string | null;
+  /** Página do canal do YouTube (null sem canal ou sem a migração 0067). */
+  youtubeUrl: string | null;
   /** E-mail e nome completo vieram mascarados (quem vê não é o super admin; P-14). */
   piiMasked: boolean;
   /** Tem nome completo cadastrado (mesmo mascarado). */
@@ -56,13 +59,15 @@ export async function listManagedUsers(): Promise<ListUsersResult> {
   const admin = createSupabaseAdminClient();
   if (!admin) return { status: "not_configured" };
 
-  const [{ data, error }, profiles, steam, twitch, subs] = await Promise.all([
+  const [{ data, error }, profiles, steam, twitch, youtube, subs] = await Promise.all([
     admin.auth.admin.listUsers({ page: 1, perPage: 1000 }),
     admin.from("profiles").select("id, display_name, role, full_name, elo, gc_level, mixes_played"),
     // Separado: sem a migração 0009 a lista continua funcionando, só sem fotos.
     admin.from("profiles").select("id, avatar_url, steam_url"),
     // Idem para a migração 0022 (canal da Twitch).
     admin.from("profiles").select("id, twitch_login"),
+    // Idem para a migração 0067 (canal do YouTube).
+    admin.from("profiles").select("id, youtube_channel_id, youtube_handle").not("youtube_channel_id", "is", null),
     // Avisos no celular (sem a migração 0031: sem a informação).
     admin.from("push_subscriptions").select("user_id, topics, user_agent, last_sent_at"),
   ]);
@@ -81,6 +86,12 @@ export async function listManagedUsers(): Promise<ListUsersResult> {
   const steamById = new Map((steam.error ? [] : (steam.data ?? [])).map((p) => [p.id as string, p]));
   const twitchById = new Map(
     (twitch.error ? [] : (twitch.data ?? [])).map((p) => [p.id as string, (p.twitch_login as string | null) ?? null]),
+  );
+  const youtubeById = new Map(
+    (youtube.error ? [] : (youtube.data ?? [])).map((p) => [
+      p.id as string,
+      youtubeChannelUrl(p.youtube_channel_id as string, (p.youtube_handle as string | null) ?? null),
+    ]),
   );
   const pushOf = new Map<string, PushStatus>();
   for (const s of subs.error ? [] : (subs.data ?? [])) {
@@ -113,6 +124,7 @@ export async function listManagedUsers(): Promise<ListUsersResult> {
       avatarUrl: (steamById.get(u.id)?.avatar_url as string | null | undefined) ?? null,
       steamUrl: (steamById.get(u.id)?.steam_url as string | null | undefined) ?? null,
       twitchLogin: twitchById.get(u.id) ?? null,
+      youtubeUrl: youtubeById.get(u.id) ?? null,
       piiMasked: false,
       hasFullName: !!profile?.full_name,
       push: subs.error ? null : (pushOf.get(u.id) ?? { devices: 0, kinds: [], voting: false, lastSentAt: null }),

@@ -8,6 +8,8 @@ import { canManageAdmins, isSuperAdminEmail, isPlatformAdmin } from "@/lib/auth/
 import { validateDisplayName, validatePassword } from "@/lib/auth/validation";
 import { fetchSteamProfile, offlineSteamProfile, parseSteamInput } from "@/lib/integrations/steam";
 import { resolveTwitchLogin } from "@/services/twitch";
+import { resolveYoutubeChannel } from "@/services/youtube";
+import { youtubeChannelUrl } from "@/lib/youtube";
 import { deleteAccount } from "@/services/account";
 import { ELO_CAP, levelForElo } from "@/lib/levels";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -59,6 +61,8 @@ export interface UserDataInput {
   steam: string;
   /** Canal da Twitch (link ou nome); vazio remove. */
   twitch: string;
+  /** Canal do YouTube (@nome ou link); vazio remove; ausente não mexe. */
+  youtube?: string;
 }
 
 export async function updateUserData(userId: string, input: UserDataInput): Promise<UserActionResult> {
@@ -137,6 +141,35 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
     return { ok: false, message: "Rode a migração 0022_twitch.sql no Supabase para cadastrar a Twitch." };
   }
 
+  // YouTube: só consulta o YouTube se o campo mudou (sem a migração 0067, o resto continua salvando).
+  let youtubePatch: Record<string, unknown> = {};
+  if (input.youtube !== undefined) {
+    const { data: ytRow, error: ytReadError } = await admin
+      .from("profiles")
+      .select("youtube_channel_id, youtube_handle")
+      .eq("id", userId)
+      .maybeSingle();
+    const currentId = (ytRow?.youtube_channel_id as string | null | undefined) ?? null;
+    const currentUrl = currentId ? youtubeChannelUrl(currentId, (ytRow?.youtube_handle as string | null) ?? null) : "";
+    const ytInput = input.youtube.trim();
+    if (ytReadError) {
+      if (ytInput)
+        return { ok: false, message: "Rode a migração 0067_youtube.sql no Supabase para cadastrar o YouTube." };
+    } else if (ytInput !== currentUrl) {
+      const yt = await resolveYoutubeChannel(ytInput);
+      if (!yt.ok) return { ok: false, message: yt.message };
+      if (
+        (yt.channel?.channelId ?? null) !== currentId ||
+        (yt.channel?.handle ?? null) !== (ytRow?.youtube_handle ?? null)
+      ) {
+        youtubePatch = {
+          youtube_channel_id: yt.channel?.channelId ?? null,
+          youtube_handle: yt.channel?.handle ?? null,
+        };
+      }
+    }
+  }
+
   if (email !== (target.email ?? "").toLowerCase()) {
     const { error } = await admin.auth.admin.updateUserById(userId, { email, email_confirm: true });
     if (error) {
@@ -156,6 +189,7 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
       full_name: fullName || null,
       ...steamPatch,
       ...(twitchChanged ? { twitch_login: twitch.login } : {}),
+      ...youtubePatch,
     })
     .eq("id", userId);
   if (error) {
@@ -165,7 +199,9 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
         error.code === "23505"
           ? error.message.includes("twitch")
             ? "Esse canal da Twitch já está cadastrado para outro jogador."
-            : "Esse perfil Steam já está vinculado a outro jogador."
+            : error.message.includes("youtube")
+              ? "Esse canal do YouTube já está cadastrado para outro jogador."
+              : "Esse perfil Steam já está vinculado a outro jogador."
           : error.code === "42703"
             ? "Rode as migrações 0008 e 0009 no Supabase."
             : "Não foi possível salvar.",
