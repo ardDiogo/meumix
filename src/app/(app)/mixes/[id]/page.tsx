@@ -40,6 +40,7 @@ import { ImportAllstarDialog } from "@/components/clips/import-allstar-dialog";
 import { ImportTwitchButton } from "@/components/clips/import-twitch-button";
 import { TwitchStreams } from "@/components/twitch/twitch-streams";
 import { mixBroadcasts, toStreamItems } from "@/services/twitch";
+import { mixYoutubeBroadcasts, toYoutubeStreamItems } from "@/services/youtube";
 import { toClipViews } from "@/services/clips";
 import { allstarProfileUrl } from "@/lib/allstar";
 import { MapIcon } from "@/components/maps/map-icon";
@@ -77,9 +78,15 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
   const { session, canManageMixes } = await getPermissions();
   const canSendClip = kind === "supabase" && !!session;
   const playerIds = [...new Set([...mix.teams[0].playerIds, ...mix.teams[1].playerIds])];
-  // Lives e gravações da Twitch dos jogadores deste mix.
-  const broadcasts = kind === "supabase" ? await mixBroadcasts(mix.scheduledAt, playerIds) : [];
-  const streams = toStreamItems(broadcasts, players);
+  // Lives e gravações da Twitch e do YouTube dos jogadores deste mix (ao vivo primeiro).
+  const [broadcasts, youtubeBroadcasts] =
+    kind === "supabase"
+      ? await Promise.all([mixBroadcasts(mix.scheduledAt, playerIds), mixYoutubeBroadcasts(mix.scheduledAt, playerIds)])
+      : [[], []];
+  const streams = [...toStreamItems(broadcasts, players), ...toYoutubeStreamItems(youtubeBroadcasts, players)].sort(
+    (a, b) => Number(b.live) - Number(a.live),
+  );
+  const liveOn = new Set(streams.filter((s) => s.live).map((s) => s.provider ?? "twitch"));
   // Perfil Allstar (pelo SteamID64) de quem jogou este mix, para achar os clipes da data.
   const allstarLinks = playerIds
     .map((id) => players.get(id))
@@ -112,11 +119,19 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
   const streamsCard =
     streams.length > 0 ? (
       <TwitchStreams
-        title={streams.some((s) => s.live) ? "Ao vivo na Twitch" : "Transmissões"}
+        title={
+          liveOn.size === 0
+            ? "Transmissões"
+            : liveOn.size > 1
+              ? "Ao vivo"
+              : liveOn.has("youtube")
+                ? "Ao vivo no YouTube"
+                : "Ao vivo na Twitch"
+        }
         description={`${streams.length} ${streams.length > 1 ? "canais" : "canal"} de jogadores deste mix`}
         items={streams}
         footnote={
-          streams.some((s) => !s.live && !s.meta.startsWith("Destaque"))
+          streams.some((s) => s.provider !== "youtube" && !s.live && !s.meta.startsWith("Destaque"))
             ? "A Twitch apaga as gravações depois de 7 dias (60 para Partner, Turbo ou Prime). Para guardar, o streamer transforma a gravação em Destaque."
             : undefined
         }

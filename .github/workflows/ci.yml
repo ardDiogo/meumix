@@ -44,6 +44,8 @@ jobs:
         run: npm run test:tempo-real
       - name: Importação da GC e perfil de jogo (radar)
         run: npm run test:gc
+      - name: Testes do YouTube (canal, ao vivo e gravações do mix)
+        run: npm run test:youtube
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix

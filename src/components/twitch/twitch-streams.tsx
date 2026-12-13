@@ -8,16 +8,19 @@ import { Avatar } from "../ui/avatar";
 import { Card, CardHeader } from "../ui/card";
 import { TwitchEmbed } from "./twitch-embed";
 import { TwitchIcon } from "./twitch-icon";
+import { YoutubeIcon } from "./youtube-icon";
 
 export interface StreamItem {
   key: string;
+  /** Plataforma (padrão: Twitch). */
+  provider?: "twitch" | "youtube";
   playerName: string;
   playerHref: string;
   avatarUrl: string | null;
   live: boolean;
   /** Player (sem o parent, acrescentado no navegador). */
   src: string;
-  /** Página na Twitch. */
+  /** Página do vídeo ou do canal na plataforma. */
   url: string;
   title: string;
   meta: string;
@@ -25,7 +28,14 @@ export interface StreamItem {
   thumbnailUrl?: string | null;
 }
 
-/** Lives ou gravações da Twitch, uma aba por jogador, tocando dentro do site. */
+const ProviderIcon = ({ item, className }: { item: StreamItem; className?: string }) =>
+  item.provider === "youtube" ? (
+    <YoutubeIcon className={cn("text-[#FF0033]", className)} />
+  ) : (
+    <TwitchIcon className={cn("text-[#9146FF]", className)} />
+  );
+
+/** Lives ou gravações da Twitch e do YouTube, uma aba por jogador, tocando dentro do site. */
 export function TwitchStreams({
   title,
   description,
@@ -45,12 +55,15 @@ export function TwitchStreams({
   const [playing, setPlaying] = useState<string | null>(null);
   const current = items.find((i) => i.key === selected) ?? items[0];
   if (!current) return null;
+  const providers = new Set(items.map((i) => i.provider ?? "twitch"));
+  const youtube = current.provider === "youtube";
   return (
     <Card className={className}>
       <CardHeader
         title={
           <span className="flex items-center gap-2">
-            <TwitchIcon className="size-4 text-[#9146FF]" /> {title}
+            {providers.has("twitch") && <TwitchIcon className="size-4 text-[#9146FF]" />}
+            {providers.has("youtube") && <YoutubeIcon className="size-4 text-[#FF0033]" />} {title}
           </span>
         }
         description={description}
@@ -73,6 +86,7 @@ export function TwitchStreams({
             >
               <Avatar name={i.playerName} src={i.avatarUrl} size="xs" />
               {i.playerName}
+              {providers.size > 1 && <ProviderIcon item={i} className="size-3.5" />}
               {i.live && <span className="size-2 rounded-full bg-loss" aria-label="ao vivo" />}
             </button>
           ))}
@@ -80,12 +94,19 @@ export function TwitchStreams({
       )}
       <div className="mx-auto max-w-4xl p-4">
         {playing === current.key ? (
-          <TwitchEmbed key={current.key} src={current.src} title={`${current.playerName} na Twitch`} />
+          <TwitchEmbed
+            key={current.key}
+            src={current.src}
+            title={`${current.playerName} ${youtube ? "no YouTube" : "na Twitch"}`}
+          />
         ) : (
           <button
             type="button"
             onClick={() => setPlaying(current.key)}
-            className="group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-md border border-border bg-gradient-to-br from-[#9146FF]/25 to-bg"
+            className={cn(
+              "group relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-md border border-border bg-gradient-to-br to-bg",
+              youtube ? "from-[#FF0033]/25" : "from-[#9146FF]/25",
+            )}
             aria-label={`Assistir ${current.playerName} aqui`}
           >
             {current.thumbnailUrl && (
@@ -97,7 +118,12 @@ export function TwitchStreams({
               />
             )}
             <span className="relative flex flex-col items-center gap-2">
-              <span className="flex size-16 items-center justify-center rounded-full bg-[#9146FF] text-white shadow-lg transition-transform group-hover:scale-110">
+              <span
+                className={cn(
+                  "flex size-16 items-center justify-center text-white shadow-lg transition-transform group-hover:scale-110",
+                  youtube ? "rounded-2xl bg-[#FF0033]" : "rounded-full bg-[#9146FF]",
+                )}
+              >
                 <Play className="size-7 translate-x-0.5" fill="currentColor" />
               </span>
               <span className="rounded bg-black/60 px-2 py-0.5 text-sm font-semibold text-white">
@@ -129,11 +155,11 @@ export function TwitchStreams({
             rel="noopener noreferrer"
             className="inline-flex shrink-0 items-center gap-1 text-muted hover:text-brand"
           >
-            Abrir na Twitch <ExternalLink className="size-3.5" />
+            {youtube ? "Abrir no YouTube" : "Abrir na Twitch"} <ExternalLink className="size-3.5" />
           </a>
         </div>
         {footnote && <p className="mt-3 text-xs text-subtle">{footnote}</p>}
-        {playing === current.key && (
+        {playing === current.key && !youtube && (
           <p className="mt-2 text-xs text-subtle">
             Apareceu “destinado a públicos específicos”? O canal está marcado como conteúdo adulto na Twitch e só toca
             para quem está logado nela: use “Abrir na Twitch”.

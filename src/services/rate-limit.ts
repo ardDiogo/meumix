@@ -19,7 +19,7 @@ export const RATE_LIMITS = {
   gc_ocr: [{ limit: 40, windowSeconds: 3600 }],
   /** Crônica e análise do mix pela IA (admin da liga). */
   mix_ai: [{ limit: 20, windowSeconds: 3600 }],
-  /** Vincular Steam ou canal da Twitch. */
+  /** Vincular Steam ou canal da Twitch/YouTube. */
   profile_link: [{ limit: 10, windowSeconds: 3600 }],
   /** Enviar um clipe. */
   clip_add: [{ limit: 20, windowSeconds: 3600 }],
@@ -34,7 +34,7 @@ const ACTION_NAMES: Record<RateLimitAction, string> = {
   csrep_ai: "Análise do CSRep pela IA",
   gc_ocr: "Leitura do print da GC pela IA",
   mix_ai: "Crônica / análise do mix pela IA",
-  profile_link: "Vincular Steam / Twitch",
+  profile_link: "Vincular Steam / Twitch / YouTube",
   clip_add: "Enviar clipe",
   clip_import: "Importar clipes",
 };

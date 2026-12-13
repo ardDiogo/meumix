@@ -8,6 +8,7 @@ import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { confirmLinkUrl, getOrCreateConfirmToken } from "@/services/confirm-links";
 import { resolveTwitchLogin } from "@/services/twitch";
+import { resolveYoutubeChannel } from "@/services/youtube";
 import type { ConfirmLinkResult } from "../admin/user-actions";
 import { checkRateLimit } from "@/services/rate-limit";
 
@@ -154,4 +155,52 @@ export async function setTwitchChannel(input: string, targetUserId?: string): Pr
   });
   refresh();
   return { ok: true, message: login ? `Canal da Twitch salvo: ${login}.` : "Canal da Twitch removido.", login };
+}
+
+export type YoutubeResult =
+  | { ok: true; message: string; channel: { channelId: string; handle: string | null } | null }
+  | { ok: false; message: string };
+
+/**
+ * Canal do YouTube (@nome, link do canal ou de um vídeo dele). Vazio remove.
+ * Confere no YouTube se o canal existe e guarda o ID (UC…) e o @nome.
+ */
+export async function setYoutubeChannel(input: string, targetUserId?: string): Promise<YoutubeResult> {
+  const auth = await authorize(targetUserId);
+  if ("error" in auth) return { ok: false, message: auth.error! };
+  const limited = await checkRateLimit("profile_link", auth.session.id);
+  if (limited) return { ok: false, message: limited };
+  const result = await resolveYoutubeChannel(input);
+  if (!result.ok) return result;
+  const { channel } = result;
+
+  const { error } = await auth.admin
+    .from("profiles")
+    .update({ youtube_channel_id: channel?.channelId ?? null, youtube_handle: channel?.handle ?? null })
+    .eq("id", auth.userId);
+  if (error) {
+    return {
+      ok: false,
+      message:
+        error.code === "23505"
+          ? "Esse canal do YouTube já está cadastrado para outro jogador."
+          : error.code === "42703" || error.code === "PGRST204"
+            ? "Rode a migração 0067_youtube.sql no Supabase."
+            : "Não foi possível salvar.",
+    };
+  }
+  await audit({
+    action: "profile.youtube_link",
+    outcome: "success",
+    actorId: auth.session.id,
+    detail: { userId: auth.userId, youtube: channel?.channelId ?? null },
+  });
+  refresh();
+  return {
+    ok: true,
+    message: channel
+      ? `Canal do YouTube salvo${channel.handle ? `: @${channel.handle}` : ""}.`
+      : "Canal do YouTube removido.",
+    channel,
+  };
 }

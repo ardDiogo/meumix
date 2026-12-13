@@ -154,6 +154,7 @@ export function toStreamItems(
     return [
       {
         key: `${e.playerId}:${videoId ?? "live"}`,
+        provider: "twitch" as const,
         playerName: p.nickname,
         playerHref: playerHref(p),
         avatarUrl: p.avatarUrl,

@@ -75,6 +75,9 @@ import { TwitchIcon } from "@/components/twitch/twitch-icon";
 import { TwitchStreams } from "@/components/twitch/twitch-streams";
 import { twitchChannelUrl } from "@/lib/twitch";
 import { liveChannels, profileTwitch, toStreamItems } from "@/services/twitch";
+import { YoutubeIcon } from "@/components/twitch/youtube-icon";
+import { youtubeChannelUrl } from "@/lib/youtube";
+import { liveYoutube, profileYoutube, toYoutubeStreamItems } from "@/services/youtube";
 
 export async function generateMetadata({ params }: PageProps<"/jogadores/[id]">): Promise<Metadata> {
   const profile = await resolvePlayerProfile((await params).id);
@@ -145,21 +148,34 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
       : null;
   const formPoints = formSeries(playedMixes, player.id);
   const mapRecs = mapRecords(playedMixes, player.id);
-  const [{ session, canManageMixes }, csrep, allBadges, feed, twitchLogin, live, catalog, progress] = await Promise.all(
-    [
-      getPermissions(),
-      kind === "supabase" ? getCsrepView(player.id, player.steamId) : null,
-      playerBadges([player.id], { history: true }),
-      getHighlightsFeed(),
-      kind === "supabase" ? profileTwitch([player.id]).then((m) => m.get(player.id) ?? null) : null,
-      kind === "supabase" ? liveChannels([player.id]) : [],
-      listBadges(),
-      badgeProgress([player.id]),
-    ],
-  );
+  const [
+    { session, canManageMixes },
+    csrep,
+    allBadges,
+    feed,
+    twitchLogin,
+    live,
+    catalog,
+    progress,
+    youtube,
+    youtubeLive,
+  ] = await Promise.all([
+    getPermissions(),
+    kind === "supabase" ? getCsrepView(player.id, player.steamId) : null,
+    playerBadges([player.id], { history: true }),
+    getHighlightsFeed(),
+    kind === "supabase" ? profileTwitch([player.id]).then((m) => m.get(player.id) ?? null) : null,
+    kind === "supabase" ? liveChannels([player.id]) : [],
+    listBadges(),
+    badgeProgress([player.id]),
+    kind === "supabase" ? profileYoutube([player.id]).then((m) => m.get(player.id) ?? null) : null,
+    kind === "supabase" ? liveYoutube([player.id]) : [],
+  ]);
   // No topo, só as ativas, das mais relevantes para as outras.
   const badges = byPriority(allBadges.filter((b) => !b.deactivatedAt));
-  const liveItems = toStreamItems(live, new Map([[player.id, player]]));
+  const twitchLive = toStreamItems(live, new Map([[player.id, player]]));
+  const youtubeLiveItems = toYoutubeStreamItems(youtubeLive, new Map([[player.id, player]]));
+  const liveItems = [...twitchLive, ...youtubeLiveItems];
   const clips = toClipViews(
     feed.highlights.filter((h) => h.playerId === player.id),
     { players: feed.players, mixes: feed.mixes, viewerId: session?.id ?? null, canManage: canManageMixes },
@@ -352,7 +368,23 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 <Button variant="outline" size="sm" asChild>
                   <a href={twitchChannelUrl(twitchLogin)} target="_blank" rel="noopener noreferrer">
                     <TwitchIcon className="text-[#9146FF]" /> Twitch
-                    {liveItems.length > 0 && (
+                    {twitchLive.length > 0 && (
+                      <span className="rounded-sm bg-loss px-1 text-[10px] font-bold text-white uppercase">
+                        Ao vivo
+                      </span>
+                    )}
+                  </a>
+                </Button>
+              )}
+              {youtube && (
+                <Button variant="outline" size="sm" asChild>
+                  <a
+                    href={youtubeChannelUrl(youtube.channelId, youtube.handle)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <YoutubeIcon className="text-[#FF0033]" /> YouTube
+                    {youtubeLiveItems.length > 0 && (
                       <span className="rounded-sm bg-loss px-1 text-[10px] font-bold text-white uppercase">
                         Ao vivo
                       </span>

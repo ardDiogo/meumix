@@ -25,8 +25,8 @@ export default function TermsPage() {
       <Section title="2. O que é público">
         <p>
           Nick, foto, nível, ELO, estatísticas, histórico de partidas, insígnias, clipes e as contas que você vincular
-          (Steam, Twitch, CSRep) aparecem para qualquer visitante. Isso faz parte do serviço: rankings, placares e
-          equilíbrio de times dependem disso.
+          (Steam, Twitch, YouTube, CSRep) aparecem para qualquer visitante. Isso faz parte do serviço: rankings,
+          placares e equilíbrio de times dependem disso.
         </p>
       </Section>
 
@@ -64,8 +64,8 @@ export default function TermsPage() {
 
       <Section title="6. Serviços de terceiros">
         <p>
-          Integrações com Steam, Twitch, Gamers Club, Faceit, Allstar e CSRep dependem desses serviços e podem parar de
-          funcionar sem aviso. O MeuMix não tem vínculo com eles.
+          Integrações com Steam, Twitch, YouTube, Gamers Club, Faceit, Allstar e CSRep dependem desses serviços e podem
+          parar de funcionar sem aviso. O MeuMix não tem vínculo com eles.
         </p>
       </Section>
 

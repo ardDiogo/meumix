@@ -51,8 +51,8 @@ export default function CookiesPage() {
 
       <Section title="Conteúdo incorporado">
         <p>
-          Lives, gravações e clipes da Twitch e do Allstar tocam dentro do site por players desses serviços, que podem
-          usar os próprios cookies conforme as políticas deles.
+          Lives, gravações e clipes da Twitch, do YouTube e do Allstar tocam dentro do site por players desses serviços,
+          que podem usar os próprios cookies conforme as políticas deles (o do YouTube, no modo sem cookies até o play).
         </p>
       </Section>
 

@@ -37,9 +37,9 @@ export default function PrivacyPage() {
             participantes. <em>Base legal: legítimo interesse (art. 7º, IX).</em>
           </li>
           <li>
-            <strong>Contas que você vincula (opcional):</strong> Steam (SteamID, link e foto), canal da Twitch e link do
-            CSRep, usados para foto do perfil, transmissões, clipes e análises que você pede. Você pode desvincular a
-            qualquer momento. <em>Base legal: execução do contrato, a seu pedido.</em>
+            <strong>Contas que você vincula (opcional):</strong> Steam (SteamID, link e foto), canais da Twitch e do
+            YouTube e link do CSRep, usados para foto do perfil, transmissões, clipes e análises que você pede. Você
+            pode desvincular a qualquer momento. <em>Base legal: execução do contrato, a seu pedido.</em>
           </li>
           <li>
             <strong>Participação nos mixes:</strong> inscrições, votos de mapa e capitão, palpites do bolão (que ficam
@@ -79,8 +79,8 @@ export default function PrivacyPage() {
             EUA); a transferência segue as garantias contratuais desses fornecedores (LGPD, art. 33).
           </li>
           <li>
-            <strong>Steam, Twitch, Faceit, Allstar e CSRep:</strong> consultamos dados públicos usando o identificador
-            que você vinculou (SteamID, canal ou sala). Não enviamos seu e-mail nem outros dados a eles.
+            <strong>Steam, Twitch, YouTube, Faceit, Allstar e CSRep:</strong> consultamos dados públicos usando o
+            identificador que você vinculou (SteamID, canal ou sala). Não enviamos seu e-mail nem outros dados a eles.
           </li>
           <li>
             <strong>Serviço de avisos do seu navegador</strong> (Google, Apple ou Mozilla), se você ativar os avisos:
@@ -114,7 +114,7 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-1 pl-5">
           <li>baixa uma cópia dos seus dados (arquivo JSON);</li>
           <li>exclui a sua conta;</li>
-          <li>altera a senha e, em Minha conta, desvincula Steam, Twitch e CSRep.</li>
+          <li>altera a senha e, em Minha conta, desvincula Steam, Twitch, YouTube e CSRep.</li>
         </ul>
         <p>
           Outros pedidos: <ContactEmail />. Respondemos em até 15 dias. Você também pode reclamar à Autoridade Nacional

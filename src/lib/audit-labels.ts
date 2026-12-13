@@ -105,6 +105,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "badge.reactivate": "Reativou insígnia de jogador",
   "profile.steam_link": "Vinculou Steam",
   "profile.twitch_link": "Cadastrou canal da Twitch",
+  "profile.youtube_link": "Cadastrou canal do YouTube",
   "profile.rotate_confirm_link": "Gerou novo link pessoal",
   "push.subscribe": "Ativou avisos no celular",
   "player.csrep_ai": "Análise do CSRep por IA",

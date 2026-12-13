@@ -7,8 +7,10 @@ import { PageHeader } from "@/components/page-header";
 import { ConfirmLinkBox } from "@/components/players/confirm-link-box";
 import { SteamLinkForm } from "@/components/players/steam-link-form";
 import { TwitchLinkForm } from "@/components/players/twitch-link-form";
+import { YoutubeLinkForm } from "@/components/players/youtube-link-form";
 import { PushSettings } from "@/components/push/push-settings";
 import { TwitchIcon } from "@/components/twitch/twitch-icon";
+import { YoutubeIcon } from "@/components/twitch/youtube-icon";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -20,6 +22,7 @@ import { profileAvatars } from "@/services/avatars";
 import { listLeagues, myLeagueIds } from "@/services/league";
 import { pushConfigured, vapidPublicKey } from "@/services/push";
 import { profileTwitch } from "@/services/twitch";
+import { profileYoutube } from "@/services/youtube";
 import { myConfirmLink } from "../configuracoes/actions";
 
 export const metadata: Metadata = { title: "Minha conta" };
@@ -157,9 +160,10 @@ async function ProfileTab({
   role: string;
 }) {
   const ds = getDataSource();
-  const [steam, twitch, leagues, mine] = await Promise.all([
+  const [steam, twitch, youtube, leagues, mine] = await Promise.all([
     profileAvatars([session.id]).then((m) => m.get(session.id)),
     profileTwitch([session.id]).then((m) => m.get(session.id) ?? null),
+    profileYoutube([session.id]).then((m) => m.get(session.id) ?? null),
     ds.kind === "supabase" ? listLeagues() : Promise.resolve([]),
     myLeagueIds(),
   ]);
@@ -202,6 +206,15 @@ async function ProfileTab({
         />
         <CardContent>
           <TwitchLinkForm login={twitch} />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader
+          title={title(YoutubeIcon, "YouTube")}
+          description="Se você transmite os mixes no YouTube, cadastre seu canal: a live aparece no site e a gravação fica na página do mix."
+        />
+        <CardContent>
+          <YoutubeLinkForm channel={youtube} />
         </CardContent>
       </Card>
     </div>
