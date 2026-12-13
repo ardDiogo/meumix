@@ -463,11 +463,11 @@ function PickStage({
       )}
 
       {draft.status === "completed" ? (
-        // Times definidos: a ordem das escolhas e o PPT viram histórico, recolhidos.
-        <details className="group border-t border-border pt-3 text-xs text-muted">
+        // Times definidos: a ordem das escolhas e o PPT viram histórico (aberto; dá para recolher).
+        <details open className="group border-t border-border pt-3 text-xs text-muted">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 select-none [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-            <span className="font-medium text-fg">Ver ordem das escolhas</span>
+            <span className="font-medium text-fg">Ordem das escolhas</span>
             {draft.winner && a && b && (
               <span className="hidden truncate sm:inline">
                 · {name(draft.winner)} venceu no PPT ({a.emoji} {a.label} × {b.emoji} {b.label}) e escolheu primeiro
