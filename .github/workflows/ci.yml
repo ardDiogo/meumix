@@ -46,6 +46,8 @@ jobs:
         run: npm run test:gc
       - name: Testes do YouTube (canal, ao vivo e gravações do mix)
         run: npm run test:youtube
+      - name: Ordem de chegada das inscrições
+        run: npm run test:ordem-chegada
       - name: Limite de requisições
         run: npm run test:limites
       - name: Crônica na liga do mix

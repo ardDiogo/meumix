@@ -93,6 +93,10 @@ export async function joinMix(
   device?: string,
   clientTimestamp?: number,
 ): Promise<ActionResult> {
+  // Hora de chegada no servidor, antes de qualquer consulta: é ela que define a ordem da lista
+  // (gravada em `created_at`). Assim, quem chegou primeiro fica na frente mesmo que a gravação
+  // de outro termine antes.
+  const serverTs = Date.now();
   // Logado, ou reconhecido pelo link pessoal de confirmação (sem login).
   const session = await getSession();
   const linked = session ? null : await confirmLinkUser();
@@ -101,7 +105,6 @@ export async function joinMix(
   const base = { action: "registration.join", actorId: userId, scheduleId, eventDate: date };
   // Dados da tentativa para o log (seção 1.2: inscription_audit_logs).
   const h = await headers();
-  const serverTs = Date.now();
   const meta = {
     via: linked ? "personal_link" : "session",
     device: device ?? null,
@@ -197,9 +200,11 @@ export async function joinMix(
   }
 
   // 4. Cliques simultâneos: a chave única do banco impede duplicidade.
+  //    `created_at` = hora de chegada (acima), não a hora em que a gravação terminou.
   const { data: inserted, error } = await ctx.admin
     .from("mix_registrations")
     .insert({
+      created_at: new Date(serverTs).toISOString(),
       schedule_id: scheduleId,
       event_date: date,
       user_id: userId,
@@ -216,7 +221,8 @@ export async function joinMix(
     return fail("Falha temporária ao registrar a inscrição.", "error");
   }
 
-  // O log é gravado depois da resposta; `ms_servidor` guarda quanto a inscrição levou aqui.
+  // O log é gravado depois da resposta; `ms_servidor` guarda quanto a inscrição levou aqui
+  // (da chegada até a gravação).
   const msServer = Date.now() - serverTs;
   after(() => audit({ ...base, outcome: "success", detail: { ...meta, ms_servidor: msServer } }));
   // Vaga aberta no time tirado (alguém saiu sem reserva): quem entrou ocupa a vaga.

@@ -32,6 +32,7 @@
     "test:lotes": "node --conditions=react-server --import tsx --test src/services/db-batch.test.mts",
     "test:banco-desempenho": "bash scripts/perf-db.sh",
     "test:p07": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/p07-access.test.mts",
+    "test:ordem-chegada": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/join-order.test.mts",
     "test:youtube": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/lib/youtube.test.ts src/services/youtube.test.mts"
   },
   "dependencies": {
