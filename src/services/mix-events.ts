@@ -489,7 +489,8 @@ export async function getNextMix(
       ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
       : null,
     viewerDiscipline(viewerId, next.schedule.id),
-    features.captain_proposal && draft?.status === "ppt"
+    // Com os times fechados também: diz se vieram da proposta aceita ou do PPT (e quem recusou).
+    (features.captain_proposal && draft?.status === "ppt") || draft?.status === "completed"
       ? loadCaptainProposal(next.schedule.id, next.occurrence.date, draft.captainA, draft.captainB)
       : null,
   ]);

@@ -108,6 +108,10 @@ export function DraftPanel({
           {draft.status === "ppt" && !proposing && <Badge variant="brand">Pedra, papel ou tesoura</Badge>}
           {draft.status === "draft" && <Badge variant="brand">Escolha dos times</Badge>}
           {draft.status === "completed" && <Badge variant="win">Times definidos</Badge>}
+          {draft.status === "completed" && (
+            // Sem vencedor do PPT, os times só podem ter vindo da proposta aceita pelos dois capitães.
+            <Badge variant={draft.winner ? "draw" : "brand"}>{draft.winner ? "✊ Pelo PPT" : "✨ Pela sugestão"}</Badge>
+          )}
         </div>
         {isAdmin && (
           // Reiniciar fica num menu (antes eram dois botões soltos, fáceis de clicar por engano).
@@ -194,6 +198,7 @@ export function DraftPanel({
           mySide={mySide}
           info={info}
           mapsPending={mapsPending}
+          proposal={proposal ?? null}
         />
       )}
     </Card>
@@ -340,10 +345,12 @@ function PickStage({
   mySide,
   info,
   mapsPending,
+  proposal,
 }: {
   scheduleId: string;
   date: string;
   mapsPending: boolean;
+  proposal: CaptainProposalView | null;
   draft: DraftView;
   name: (id: string | null) => string;
   avatar: (id: string | null) => string | null;
@@ -365,6 +372,13 @@ function PickStage({
   const left = draft.status === "draft" ? (TURN_PATTERN[draft.turnNumber] ?? 0) - draft.picksInTurn : 0;
   const a = choiceLabel(draft.revealedA);
   const b = choiceLabel(draft.revealedB);
+  // Quem recusou a proposta de times (o motivo de ter ido para o PPT), se houve proposta.
+  const refused =
+    proposal?.status === "rejected"
+      ? [proposal.answerA === false && name(draft.captainA), proposal.answerB === false && name(draft.captainB)]
+          .filter(Boolean)
+          .join(" e ")
+      : "";
 
   return (
     <div className="space-y-4 p-4 sm:p-5">
@@ -462,21 +476,27 @@ function PickStage({
         />
       )}
 
-      {draft.status === "completed" ? (
+      {draft.status === "completed" && !draft.winner ? (
+        // Times da proposta: os dois capitães aceitaram, sem PPT e sem PICK.
+        <p className="border-t border-border pt-3 text-xs text-muted">
+          <span aria-hidden>✨ </span>
+          <span className="font-medium text-fg">Como os times foram definidos:</span> {name(draft.captainA)} e{" "}
+          {name(draft.captainB)} aceitaram a sugestão de times do MeuMix
+          {proposal ? ` (${Math.round(proposal.probA * 100)}% × ${100 - Math.round(proposal.probA * 100)}%)` : ""}. Não
+          teve PPT nem PICK.
+        </p>
+      ) : draft.status === "completed" ? (
         // Times definidos: a ordem das escolhas e o PPT viram histórico (aberto; dá para recolher).
         <details open className="group border-t border-border pt-3 text-xs text-muted">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 select-none [&::-webkit-details-marker]:hidden">
             <ChevronRight className="size-3.5 transition-transform group-open:rotate-90" aria-hidden />
-            <span className="font-medium text-fg">Ordem das escolhas</span>
-            {draft.winner && a && b && (
-              <span className="hidden truncate sm:inline">
-                · {name(draft.winner)} venceu no PPT ({a.emoji} {a.label} × {b.emoji} {b.label}) e escolheu primeiro
-              </span>
-            )}
+            <span className="font-medium text-fg">Como os times foram definidos</span>
           </summary>
           <div className="mt-2 space-y-2 pl-5">
-            {draft.winner && a && b && (
-              <p className="sm:hidden">
+            {refused && <p>{refused} recusou a sugestão de times → PPT.</p>}
+            {a && b && (
+              <p>
+                <span aria-hidden>✊ </span>
                 {name(draft.winner)} venceu no PPT ({a.emoji} {a.label} × {b.emoji} {b.label}) e escolheu primeiro.
               </p>
             )}
