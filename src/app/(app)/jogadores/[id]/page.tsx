@@ -540,13 +540,12 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               <StatCard label="Lanternas" value={periodStats.lanterns} />
               <StatCard
                 label={
-                  <span className="inline-flex items-center gap-1 text-purple-400">
+                  <span className="inline-flex items-center gap-1">
                     <BetIcon kind="coringa" className="size-3.5" /> Coringas
                   </span>
                 }
                 value={myCoringas.length}
                 hint={bestCoringa != null ? `melhor: ${coringaPct(bestCoringa)}` : undefined}
-                className="border-purple-500/45 bg-gradient-to-br from-purple-500/15 via-surface to-surface"
               />
             </div>
           </>
