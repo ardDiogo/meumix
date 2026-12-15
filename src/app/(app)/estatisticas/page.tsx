@@ -20,10 +20,13 @@ import { getGcStats } from "@/services/gc-maps";
 import { LeagueProfiles } from "@/components/stats/league-profiles";
 import { MIN_PROFILE_MAPS } from "@/lib/gc-profile";
 import { playerHref } from "@/lib/player-slug";
+import { coringaHistory } from "@/services/coringa";
 
 export const metadata: Metadata = { title: "Estatísticas" };
 
-type Leader = { player: Player; stats: PlayerAggregate };
+/** Números do jogador no período, com os Coringas do mix. */
+type LeaderStats = PlayerAggregate & { coringas: number };
+type Leader = { player: Player; stats: LeaderStats };
 
 const pct = (part: number, total: number) => (total ? (part / total) * 100 : null);
 
@@ -85,12 +88,12 @@ const GC_GROUPS: { title: string; boards: GcBoard[] }[] = [
 
 type Board = {
   title: string;
-  value: (s: PlayerAggregate) => number | null;
+  value: (s: LeaderStats) => number | null;
   format: (n: number) => string;
   /** Texto ao lado do número (ex.: "de 20 mixes"). */
-  detail?: (s: PlayerAggregate) => string;
+  detail?: (s: LeaderStats) => string;
   /** Desempate (maior primeiro). */
-  tie?: (s: PlayerAggregate) => number;
+  tie?: (s: LeaderStats) => number;
   /** Soma (entra no "por mix"). */
   total?: boolean;
 };
@@ -111,6 +114,7 @@ const BOARDS: Board[] = [
   { title: "Mais assistências", value: (s) => s.assists, format: (n) => formatInt(n), total: true },
   { title: "Mais first kills (FK)", value: (s) => s.firstKills, format: (n) => formatInt(n), total: true },
   { title: "Mais lanternas", value: (s) => s.lanterns, format: (n) => String(n), total: true },
+  { title: "Mais Coringas", value: (s) => s.coringas, format: (n) => String(n), total: true },
 ];
 
 const TABS = { mapas: "Mapas", lideres: "Líderes", gc: "Dados da GC", perfis: "Perfis" } as const;
@@ -123,7 +127,18 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
   const tab: Tab = typeof sp.aba === "string" && sp.aba in TABS ? (sp.aba as Tab) : "mapas";
   const perMix = sp.media === "mix";
   const [stats, session] = await Promise.all([getCommunityStats({ period }), getSession().catch(() => null)]);
-  const { kind, community, totals, maps, leaders, minMixes, mapWinners, names, avatars, players, since } = stats;
+  const { kind, community, totals, maps, minMixes, mapWinners, names, avatars, players, since, mixIds } = stats;
+  // Coringas do período (o mesmo cálculo do bolão; nos mixes antigos, só para mostrar). Falha = zero.
+  const coringaCount = new Map<string, number>();
+  if (tab === "lideres") {
+    const history = await coringaHistory().catch(() => ({}) as Awaited<ReturnType<typeof coringaHistory>>);
+    for (const id of mixIds)
+      for (const u of history[id]?.ids ?? []) coringaCount.set(u, (coringaCount.get(u) ?? 0) + 1);
+  }
+  const leaders: Leader[] = stats.leaders.map((l) => ({
+    ...l,
+    stats: { ...l.stats, coringas: coringaCount.get(l.player.id) ?? 0 },
+  }));
   const gc = tab === "gc" || tab === "mapas" || tab === "perfis" ? await getGcStats(since) : { lines: [], sides: {} };
   const viewerId = session?.id ?? null;
 
@@ -297,7 +312,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
       )}
 
       {tab === "lideres" && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {BOARDS.map((board) => {
             const avg = perMix && board.total;
             return (
@@ -366,10 +381,10 @@ function LeaderBoard({
   title: string;
   leaders: Leader[];
   viewerId?: string | null;
-  value: (s: PlayerAggregate) => number | null;
+  value: (s: LeaderStats) => number | null;
   format: (n: number) => string;
-  detail?: (s: PlayerAggregate) => string;
-  tie?: (s: PlayerAggregate) => number;
+  detail?: (s: LeaderStats) => string;
+  tie?: (s: LeaderStats) => number;
 }) {
   const top = leaders
     .map((l) => ({ ...l, v: value(l.stats) }))

@@ -281,6 +281,8 @@ export async function getCommunityStats({ period = "all" }: { period?: RankingPe
       played: [...inMixes].filter((id) => registered.has(id)).length,
     },
     since,
+    /** Ids dos mixes do período (ex.: para contar os Coringas). */
+    mixIds: mixes.map((m) => m.id),
     maps: [...maps.entries()].map(([mapId, v]) => ({ mapId, ...v })).sort((a, b) => b.played - a.played),
     leaders,
     minMixes,
