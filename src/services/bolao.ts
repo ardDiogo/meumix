@@ -79,7 +79,7 @@ export interface BolaoView {
   /** Quem já palpitou (só nome e foto, sem o palpite), na ordem dos palpites. */
   voters: { userId: string; name: string; avatarUrl: string | null }[];
   outcome: MixOutcome | null;
-  /** Coringa neste mix: se vale (mixes a partir de 16/12) e quem pode ser escolhido. */
+  /** Coringa neste mix: se vale (mixes a partir de 15/12) e quem pode ser escolhido. */
   coringa: { active: boolean; eligible: string[] };
 }
 

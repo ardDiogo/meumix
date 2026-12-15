@@ -24,7 +24,7 @@ export const BOLAO_MAX = BOLAO_BASE_MAX + BOLAO_POINTS.coringa;
  * O Coringa vale a partir dos mixes desta data (AAAA-MM-DD). Os mixes anteriores ficam
  * como eram (máximo de 10, sem Coringa): nenhum ponto, gabarito ou aproveitamento muda.
  */
-export const CORINGA_SINCE = "2026-12-16";
+export const CORINGA_SINCE = "2026-12-15";
 /** Mixes que o jogador precisa ter antes deste para entrar no Coringa (ter média para comparar). */
 export const CORINGA_MIN_MIXES = 3;
 export const coringaActive = (eventDate: string) => eventDate >= CORINGA_SINCE;

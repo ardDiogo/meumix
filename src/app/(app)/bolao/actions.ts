@@ -28,7 +28,7 @@ export async function savePrediction(
     kind: BetKind;
     mvpId: string | null;
     lanternaId: string | null;
-    /** Coringa (mixes a partir de 16/12): pode ser o mesmo do MVP ou da lanterna. */
+    /** Coringa (mixes a partir de 15/12): pode ser o mesmo do MVP ou da lanterna. */
     coringaId?: string | null;
   },
 ): Promise<BolaoResult> {

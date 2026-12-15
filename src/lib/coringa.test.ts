@@ -30,7 +30,7 @@ const history = () =>
   );
 
 describe("coringaByMatch", () => {
-  it("mixes antigos (antes de 16/12) não têm Coringa", () => {
+  it("mixes antigos (antes de 15/12) não têm Coringa", () => {
     const old = history();
     const out = coringaByMatch(old);
     assert.deepEqual(Object.keys(out), []);

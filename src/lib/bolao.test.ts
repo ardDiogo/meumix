@@ -227,9 +227,9 @@ describe("Coringa", () => {
     assert.equal(scorePrediction(bet({ kind: "sweep" }), outcome()).points, 8);
   });
 
-  it("vale só a partir dos mixes de 16/12/2026", () => {
-    assert.equal(coringaActive("2026-12-15"), false);
-    assert.equal(coringaActive("2026-12-16"), true);
+  it("vale só a partir dos mixes de 15/12/2026", () => {
+    assert.equal(coringaActive("2026-12-14"), false);
+    assert.equal(coringaActive("2026-12-15"), true);
   });
 
   it("ranking: conta Coringas e o máximo de cada mix (aproveitamento)", () => {
