@@ -186,6 +186,7 @@ export function DraftPanel({
           name={name}
           avatar={avatar}
           mySide={mySide}
+          proposal={proposal ?? null}
         />
       ) : (
         <PickStage
@@ -205,6 +206,43 @@ export function DraftPanel({
   );
 }
 
+/** Sugestão de times recusada: quem recusou e os dois times sugeridos (o motivo de ir para o PPT). */
+function RejectedProposal({
+  proposal,
+  draft,
+  name,
+  className,
+}: {
+  proposal: CaptainProposalView | null;
+  draft: DraftView;
+  name: (id: string | null) => string;
+  className?: string;
+}) {
+  if (proposal?.status !== "rejected") return null;
+  const refused = [
+    proposal.answerA === false && name(draft.captainA),
+    proposal.answerB === false && name(draft.captainB),
+  ].filter(Boolean);
+  // Recusa sem resposta de capitão (ex.: o admin trocou os capitães) não é "não aceitou".
+  if (!refused.length) return null;
+  const pct = Math.round(proposal.probA * 100);
+  const team = (ids: string[]) => ids.map((id) => name(id)).join(", ");
+  return (
+    <div className={cn("rounded-md border border-border bg-surface-2 px-3 py-2 text-xs text-muted", className)}>
+      <p>
+        <span aria-hidden>👎 </span>
+        <span className="font-medium text-fg">{refused.join(" e ")}</span> não aceitou a sugestão de times ({pct}% ×{" "}
+        {100 - pct}%) → PPT.
+      </p>
+      <p className="mt-1">
+        <span className="font-medium text-fg">Time {name(draft.captainA)}:</span> {team(proposal.teamA)}
+        <span className="text-subtle"> contra </span>
+        <span className="font-medium text-fg">Time {name(draft.captainB)}:</span> {team(proposal.teamB)}
+      </p>
+    </div>
+  );
+}
+
 function PptStage({
   scheduleId,
   date,
@@ -212,6 +250,7 @@ function PptStage({
   name,
   avatar,
   mySide,
+  proposal,
 }: {
   scheduleId: string;
   date: string;
@@ -219,6 +258,7 @@ function PptStage({
   name: (id: string | null) => string;
   avatar: (id: string | null) => string | null;
   mySide: "a" | "b" | null;
+  proposal: CaptainProposalView | null;
 }) {
   const [choice, setChoice] = useState<PptChoice | null>(null);
   const [pending, run] = useRun();
@@ -296,6 +336,8 @@ function PptStage({
           {mySide ? "Jogada confirmada. Aguardando o outro capitão…" : "Os capitães estão escolhendo suas jogadas…"}
         </p>
       )}
+
+      <RejectedProposal proposal={proposal} draft={draft} name={name} />
     </div>
   );
 }
@@ -372,13 +414,6 @@ function PickStage({
   const left = draft.status === "draft" ? (TURN_PATTERN[draft.turnNumber] ?? 0) - draft.picksInTurn : 0;
   const a = choiceLabel(draft.revealedA);
   const b = choiceLabel(draft.revealedB);
-  // Quem recusou a proposta de times (o motivo de ter ido para o PPT), se houve proposta.
-  const refused =
-    proposal?.status === "rejected"
-      ? [proposal.answerA === false && name(draft.captainA), proposal.answerB === false && name(draft.captainB)]
-          .filter(Boolean)
-          .join(" e ")
-      : "";
 
   return (
     <div className="space-y-4 p-4 sm:p-5">
@@ -388,6 +423,7 @@ function PickStage({
           {b.emoji} {b.label}) e escolheu primeiro.
         </p>
       )}
+      {draft.status === "draft" && <RejectedProposal proposal={proposal} draft={draft} name={name} />}
 
       {draft.status === "draft" && mapsPending && (
         <div className="rounded-md border border-brand/50 bg-brand/10 px-3 py-2 text-center text-sm font-medium">
@@ -493,7 +529,7 @@ function PickStage({
             <span className="font-medium text-fg">Como os times foram definidos</span>
           </summary>
           <div className="mt-2 space-y-2 pl-5">
-            {refused && <p>{refused} recusou a sugestão de times → PPT.</p>}
+            <RejectedProposal proposal={proposal} draft={draft} name={name} />
             {a && b && (
               <p>
                 <span aria-hidden>✊ </span>

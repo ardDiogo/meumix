@@ -110,7 +110,8 @@ export async function getSimNextMix(viewerId: string | null): Promise<SimNextMix
     teams:
       r.mix.draft?.status === "completed"
         ? { a: r.mix.draft.teamA, b: r.mix.draft.teamB, source: "draft" }
-        : r.mix.captainProposal
+        : // Só na fase do PPT (como antes): na escolha dos times, a proposta recusada não é simulada.
+          r.mix.captainProposal && r.mix.draft?.status === "ppt"
           ? { a: r.mix.captainProposal.teamA, b: r.mix.captainProposal.teamB, source: "proposal" }
           : null,
   };
