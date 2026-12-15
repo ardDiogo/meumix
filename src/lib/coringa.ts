@@ -62,7 +62,9 @@ const statRow = (r: CoringaRecord) =>
  * Coringa de cada mix com Coringa (data a partir de `CORINGA_SINCE`), numa passada pela
  * história em ordem. Só entra quem tinha `CORINGA_MIN_MIXES` mixes antes. Sem ninguém
  * elegível, o mix fica sem Coringa (null). Com `all`, também os mixes antigos (histórico,
- * só para mostrar; o bolão só conta a partir de `CORINGA_SINCE`).
+ * só para mostrar; o bolão só conta a partir de `CORINGA_SINCE`): num mix antigo em que
+ * ninguém tinha `CORINGA_MIN_MIXES` mixes antes (começo da liga), o Coringa é o 1º do
+ * "Geral" do Desempenho no mix, com a média nos OUTROS mixes (antes e depois).
  */
 export function coringaByMatch(
   matches: CoringaMatch[],
@@ -74,6 +76,8 @@ export function coringaByMatch(
   );
   const acc = new Map<string, Acc>();
   const out: Record<string, CoringaResult | null> = {};
+  // Mixes antigos sem ninguém elegível: conferidos no fim, com a média de toda a história menos o mix.
+  const fallback: CoringaMatch[] = [];
   for (const m of ordered) {
     if (all || coringaActive(m.eventDate)) {
       let best: CoringaResult | null = null;
@@ -86,26 +90,48 @@ export function coringaByMatch(
         else if (Math.abs(value - best.pct) <= 1e-9 && !best.ids.includes(r.userId)) best.ids.push(r.userId);
       }
       out[m.id] = best;
+      if (!best && all && !coringaActive(m.eventDate)) fallback.push(m);
     }
     // Depois de conferir, este mix entra na média dos próximos.
+    for (const r of m.records) add(acc, r, 1);
+  }
+  // `acc` agora tem a história toda: tira o próprio mix e fica a média "nos outros mixes".
+  for (const m of fallback) {
+    const others = new Map<string, Acc>();
     for (const r of m.records) {
-      const a = acc.get(r.userId) ?? { mixes: 0, kills: 0, deaths: 0, fk: 0, adr: 0, adrN: 0, kast: 0, kastN: 0 };
-      a.mixes += 1;
-      a.kills += r.kills ?? 0;
-      a.deaths += r.deaths ?? 0;
-      a.fk += r.firstKills ?? 0;
-      const adr = num(r.adr);
-      if (adr != null) {
-        a.adr += adr;
-        a.adrN += 1;
-      }
-      const kast = num(r.kast);
-      if (kast != null) {
-        a.kast += kast;
-        a.kastN += 1;
-      }
-      acc.set(r.userId, a);
+      const a = others.get(r.userId) ?? { ...acc.get(r.userId)! };
+      add(others, r, -1, a);
     }
+    let best: CoringaResult | null = null;
+    for (const r of m.records) {
+      const a = others.get(r.userId)!;
+      if (a.mixes < 1) continue;
+      const value = overall(statRow(r), averageOf(a))?.value;
+      if (value == null) continue;
+      if (!best || value > best.pct + 1e-9) best = { ids: [r.userId], pct: value };
+      else if (Math.abs(value - best.pct) <= 1e-9 && !best.ids.includes(r.userId)) best.ids.push(r.userId);
+    }
+    out[m.id] = best;
   }
   return out;
+}
+
+/** Soma (sign 1) ou tira (sign -1) uma linha da média de um jogador. */
+function add(map: Map<string, Acc>, r: CoringaRecord, sign: 1 | -1, start?: Acc) {
+  const a = start ?? map.get(r.userId) ?? { mixes: 0, kills: 0, deaths: 0, fk: 0, adr: 0, adrN: 0, kast: 0, kastN: 0 };
+  a.mixes += sign;
+  a.kills += sign * (r.kills ?? 0);
+  a.deaths += sign * (r.deaths ?? 0);
+  a.fk += sign * (r.firstKills ?? 0);
+  const adr = num(r.adr);
+  if (adr != null) {
+    a.adr += sign * adr;
+    a.adrN += sign;
+  }
+  const kast = num(r.kast);
+  if (kast != null) {
+    a.kast += sign * kast;
+    a.kastN += sign;
+  }
+  map.set(r.userId, a);
 }

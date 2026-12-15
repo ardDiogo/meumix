@@ -41,11 +41,13 @@ describe("coringaByMatch", () => {
     const now = match("2026-12-16", [rec("a", 26, 20), rec("b", 20, 20), rec("c", 18, 20)]);
     const bolao = coringaByMatch([...old, now]);
     const all = coringaByMatch([...old, now], { all: true });
-    // Os 3 primeiros: ninguém tinha 3 mixes antes (sem Coringa); o de 08/12 já tem.
-    assert.deepEqual(
-      old.slice(0, 3).map((m) => all[m.id]),
-      [null, null, null],
-    );
+    // Os 3 primeiros: ninguém tinha 3 mixes antes; usa o "Geral" do Desempenho no mix
+    // (média nos OUTROS mixes). No 1º, c tem a menor média de KDR (76/80) e fica no topo.
+    assert.deepEqual(all[old[0]!.id]!.ids, ["c"]);
+    const avgC = { mixes: 4, kdr: 76 / 80, adr: 80, fk: 2, kast: 70, rating: null, swing: null };
+    const expected = overall({ k: 20, d: 20, fk: 2, adr: 80, kast: 70 } as StatRow, avgC)!.value;
+    assert.ok(Math.abs(all[old[0]!.id]!.pct - expected) < 1e-9);
+    assert.ok(old.slice(1, 3).every((m) => all[m.id] != null));
     assert.deepEqual(all[old[3]!.id]!.ids, ["b"]);
     assert.equal(old[3]!.id in bolao, false, "o bolão continua sem o mix antigo");
     assert.deepEqual(all[now.id], bolao[now.id]);
