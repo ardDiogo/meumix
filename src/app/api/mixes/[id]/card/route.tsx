@@ -13,6 +13,8 @@ import { getGcMaps } from "@/services/gc-maps";
 import { mapIcon, mapName } from "@/lib/maps";
 import { seriesScore, seriesWinner } from "@/lib/stats";
 import { getMatchReport, playerAverages } from "@/services/match-report";
+import { coringaResults } from "@/services/coringa";
+import { coringaPct } from "@/lib/bolao";
 import { NO_AVG, overall, toneColor } from "@/lib/performance";
 import { getDataSource } from "@/services";
 import { getSession } from "@/services/auth";
@@ -164,9 +166,9 @@ const COLS: { label: string; width: number; gc?: boolean; cell: (r: Row) => Cell
 ];
 
 const HL: Record<HighlightKey, { title: string; color: string; detail: (r: StatRow) => string }> = {
-  mvp: { title: "MVP", color: "#A855F7", detail: (r) => `${r.k}K / ${r.a}A / ${r.d}D` },
-  kills: { title: "Maior matador", color: "#EAB308", detail: (r) => `${r.k} kills` },
-  adr: { title: "Maior ADR", color: "#F97316", detail: (r) => `${fmt(r.adr, 2)} ADR` },
+  mvp: { title: "MVP", color: "#FBBF24", detail: (r) => `${r.k}K / ${r.a}A / ${r.d}D` },
+  kills: { title: "Maior matador", color: "#F97316", detail: (r) => `${r.k} kills` },
+  adr: { title: "Maior ADR", color: "#EC4899", detail: (r) => `${fmt(r.adr, 2)} ADR` },
   kdr: { title: "Maior KDR", color: "#10B981", detail: (r) => `${fmt(kdrOf(r), 2)} KDR` },
   fk: { title: "Mais first kills", color: "#06B6D4", detail: (r) => `${r.fk} first kills` },
   assists: { title: "Mais assistências", color: "#3B82F6", detail: (r) => `${r.a} assists` },
@@ -184,7 +186,8 @@ const GC_HL: Record<GcHighlightKey, string> = {
   entry: "#0EA5E9",
   trader: "#14B8A6",
   clutch: "#D946EF",
-  flash: "#FCD34D",
+  // Branco (a luz da flash), para não repetir o dourado do MVP.
+  flash: "#E4E4E7",
   nade: "#84CC16",
   aim: "#6366F1",
 };
@@ -276,11 +279,19 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
   const score = seriesScore(mix) ?? [0, 0];
   const origin = new URL(request.url).origin;
 
-  const [fonts, logo, hero, lanternImg, ...avatars] = await Promise.all([
+  // Coringa do mix (o mesmo do bolão); falha = sem o card.
+  const coringa = (await coringaResults().catch(() => ({}) as Awaited<ReturnType<typeof coringaResults>>))[id] ?? null;
+  const jokers = (coringa?.ids ?? []).map((u) => rows.find((r) => r.userId === u)).filter((r) => r != null);
+  const joker = jokers[0] ?? null;
+  // Coringa e lanterna lado a lado: cards mais compactos.
+  const both = !!(joker && worst);
+  const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  const [fonts, logo, hero, lanternImg, jokerImg, ...avatars] = await Promise.all([
     loadFonts(),
     toDataUri(`${origin}/brand/logo.png`),
     toDataUri(`${origin}/brand/share-hero.jpg`),
     toDataUri(`${origin}/brand/lanterna.svg`),
+    toDataUri(joker ? `${origin}/brand/coringa-chapeu.png` : null),
     ...rows.map((r) => toDataUri(r.avatarUrl)),
   ]);
   const avatarOf = new Map(rows.map((r, i) => [r.key, avatars[i] ?? null]));
@@ -677,13 +688,13 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                 alignItems: "center",
                 width: 300,
                 padding: 20,
-                border: "1px solid rgba(168,85,247,0.55)",
-                backgroundImage: "linear-gradient(180deg, rgba(168,85,247,0.24), rgba(18,20,25,0.94) 62%)",
+                border: "1px solid rgba(251,191,36,0.55)",
+                backgroundImage: "linear-gradient(180deg, rgba(251,191,36,0.2), rgba(18,20,25,0.94) 62%)",
               }}
             >
-              <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: 3, color: "#C084FC" }}>MVP DA PARTIDA</span>
-              <div style={{ display: "flex", position: "relative", marginTop: 14 }}>
-                <div style={{ display: "flex", borderRadius: 22, border: "3px solid #A855F7" }}>
+              <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: 3, color: "#FBBF24" }}>MVP DA PARTIDA</span>
+              <div style={{ display: "flex", position: "relative", marginTop: 26 }}>
+                <div style={{ display: "flex", borderRadius: 22, border: "3px solid #F59E0B" }}>
                   <Avatar name={mvp.name} src={avatar(mvp)} size={116} ring={ring(mvp)} />
                 </div>
                 {/* Coroa do MVP no canto superior esquerdo da foto. */}
@@ -714,8 +725,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                   borderRadius: 999,
                   fontSize: 14,
                   fontWeight: 700,
-                  color: "#C084FC",
-                  background: "rgba(168,85,247,0.16)",
+                  color: "#FCD34D",
+                  background: "rgba(251,191,36,0.14)",
                 }}
               >
                 {`${signed(mvp.rp)} ELO · ${fmt(kdrOf(mvp), 2)} KDR`}
@@ -753,62 +764,121 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                 </div>
               ))}
             </div>
-            {/* Lanterna: menor que o MVP, maior que os outros destaques. */}
-            {worst && (
-              <div
-                style={{
-                  ...card,
-                  alignItems: "center",
-                  gap: 16,
-                  marginTop: 10,
-                  padding: "14px 18px",
-                  border: "1px solid rgba(240,82,82,0.5)",
-                  backgroundImage: "linear-gradient(90deg, rgba(240,82,82,0.2), rgba(18,20,25,0.92) 70%)",
-                }}
-              >
-                <div style={{ display: "flex", position: "relative" }}>
-                  <div style={{ display: "flex", borderRadius: 14, border: `2px solid ${C.loss}` }}>
-                    <Avatar name={worst.name} src={avatar(worst)} size={72} ring={ring(worst)} />
+            {/* Coringa e lanterna: menores que o MVP, maiores que os outros destaques (lado a lado). */}
+            <div style={{ display: "flex", gap: 10, marginTop: 10 }}>
+              {joker && coringa && (
+                <div
+                  style={{
+                    ...card,
+                    flex: 1,
+                    alignItems: "center",
+                    gap: 14,
+                    padding: "14px 16px",
+                    border: "1px solid rgba(168,85,247,0.55)",
+                    backgroundImage: "linear-gradient(90deg, rgba(168,85,247,0.24), rgba(18,20,25,0.92) 75%)",
+                  }}
+                >
+                  <div style={{ display: "flex", position: "relative" }}>
+                    <div style={{ display: "flex", borderRadius: 14, border: "2px solid #A855F7" }}>
+                      <Avatar name={joker.name} src={avatar(joker)} size={both ? 60 : 72} ring={ring(joker)} />
+                    </div>
+                    {jokerImg && (
+                      // Chapéu de bobo no canto superior esquerdo da foto (como a coroa do MVP).
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={jokerImg}
+                        width={44}
+                        height={44}
+                        alt=""
+                        style={{ position: "absolute", left: -18, top: -18, transform: "rotate(-20deg)" }}
+                      />
+                    )}
                   </div>
-                  {lanternImg && (
-                    // Lanterna no canto inferior direito da foto (como a coroa do MVP).
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={lanternImg}
-                      width={52}
-                      height={65}
-                      alt=""
-                      style={{ position: "absolute", right: -22, bottom: -18 }}
-                    />
-                  )}
+                  <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: 3, color: "#C084FC" }}>CORINGA</span>
+                    <span
+                      style={{ fontFamily: display, fontSize: both ? 24 : 28, fontWeight: 700, whiteSpace: "nowrap" }}
+                    >
+                      {cut(jokers.map((r) => r.name).join(" e "), both ? 11 : 18)}
+                    </span>
+                    <span style={{ fontSize: 15, color: "#D4D4D8" }}>{`${joker.k}K / ${joker.a}A / ${joker.d}D`}</span>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                    <span
+                      style={{
+                        display: "flex",
+                        padding: "4px 12px",
+                        borderRadius: 999,
+                        fontSize: 15,
+                        fontWeight: 700,
+                        color: "#D8B4FE",
+                        background: "rgba(168,85,247,0.2)",
+                      }}
+                    >
+                      {coringaPct(coringa.pct)}
+                    </span>
+                    <span style={{ fontSize: 13, color: C.muted }}>da própria média</span>
+                  </div>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
-                  <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: C.loss }}>LANTERNA</span>
-                  <span style={{ fontFamily: display, fontSize: 28, fontWeight: 700, whiteSpace: "nowrap" }}>
-                    {worst.name.length > 18 ? `${worst.name.slice(0, 17)}…` : worst.name}
-                  </span>
-                  <span style={{ fontSize: 16, color: "#D4D4D8" }}>{`${worst.k}K / ${worst.a}A / ${worst.d}D`}</span>
+              )}
+              {worst && (
+                <div
+                  style={{
+                    ...card,
+                    flex: 1,
+                    alignItems: "center",
+                    gap: both ? 14 : 16,
+                    padding: both ? "14px 16px" : "14px 18px",
+                    border: "1px solid rgba(240,82,82,0.5)",
+                    backgroundImage: "linear-gradient(90deg, rgba(240,82,82,0.2), rgba(18,20,25,0.92) 70%)",
+                  }}
+                >
+                  <div style={{ display: "flex", position: "relative" }}>
+                    <div style={{ display: "flex", borderRadius: 14, border: `2px solid ${C.loss}` }}>
+                      <Avatar name={worst.name} src={avatar(worst)} size={both ? 60 : 72} ring={ring(worst)} />
+                    </div>
+                    {lanternImg && (
+                      // Lanterna no canto inferior direito da foto (como a coroa do MVP).
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={lanternImg}
+                        width={both ? 38 : 52}
+                        height={both ? 48 : 65}
+                        alt=""
+                        style={{ position: "absolute", right: both ? -14 : -22, bottom: both ? -14 : -18 }}
+                      />
+                    )}
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", flex: 1 }}>
+                    <span style={{ fontSize: 14, fontWeight: 700, letterSpacing: 3, color: C.loss }}>LANTERNA</span>
+                    <span
+                      style={{ fontFamily: display, fontSize: both ? 24 : 28, fontWeight: 700, whiteSpace: "nowrap" }}
+                    >
+                      {cut(worst.name, both ? 11 : 18)}
+                    </span>
+                    <span style={{ fontSize: 16, color: "#D4D4D8" }}>{`${worst.k}K / ${worst.a}A / ${worst.d}D`}</span>
+                  </div>
+                  <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                    <span
+                      style={{
+                        display: "flex",
+                        padding: "4px 12px",
+                        borderRadius: 999,
+                        fontSize: 15,
+                        fontWeight: 700,
+                        color: C.loss,
+                        background: "rgba(240,82,82,0.14)",
+                      }}
+                    >
+                      {`${fmt(kdrOf(worst), 2)} KDR`}
+                    </span>
+                    <span style={{ fontSize: 14, color: C.muted }}>
+                      {both ? `${signed(worst.rp)} ELO` : `${fmt(worst.adr, 1)} ADR · ${signed(worst.rp)} ELO`}
+                    </span>
+                  </div>
                 </div>
-                <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                  <span
-                    style={{
-                      display: "flex",
-                      padding: "4px 12px",
-                      borderRadius: 999,
-                      fontSize: 15,
-                      fontWeight: 700,
-                      color: C.loss,
-                      background: "rgba(240,82,82,0.14)",
-                    }}
-                  >
-                    {`${fmt(kdrOf(worst), 2)} KDR`}
-                  </span>
-                  <span
-                    style={{ fontSize: 14, color: C.muted }}
-                  >{`${fmt(worst.adr, 1)} ADR · ${signed(worst.rp)} ELO`}</span>
-                </div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
 
@@ -888,8 +958,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                       letterSpacing: 1,
                       padding: "3px 6px",
                       borderRadius: 5,
-                      color: r === mvp ? "#C084FC" : C.loss,
-                      background: r === mvp ? "rgba(168,85,247,0.18)" : "rgba(240,82,82,0.14)",
+                      color: r === mvp ? "#FCD34D" : C.loss,
+                      background: r === mvp ? "rgba(251,191,36,0.16)" : "rgba(240,82,82,0.14)",
                     }}
                   >
                     {r !== mvp && lanternImg ? (

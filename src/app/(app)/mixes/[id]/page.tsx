@@ -15,6 +15,7 @@ import { mapName } from "@/lib/maps";
 import { seriesScore, seriesWinner } from "@/lib/stats";
 import { cn } from "@/lib/utils";
 import { getMixDetail } from "@/services/queries";
+import { coringaResults } from "@/services/coringa";
 import { getMatchReport, playerAverages } from "@/services/match-report";
 import { byMixScore } from "@/lib/match-highlights";
 import { MatchPerformance } from "@/components/mixes/match-performance";
@@ -62,10 +63,16 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
   // Endereço amigável: /mixes/<id> vira /mixes/outubro13.
   if (decodeURIComponent(param) !== detail.slug) redirect(`/mixes/${detail.slug}`);
   const { kind, mix, players, scoreboard, mapScoreboards, highlights } = detail;
-  const [report, gcMaps, aiAnalysis] =
+  const [report, gcMaps, aiAnalysis, coringas] =
     kind === "supabase" && mix.status === "finished"
-      ? await Promise.all([getMatchReport(mix.id), getGcMaps(mix.id), getAnalysis(mix.id)])
-      : [null, [], null];
+      ? await Promise.all([
+          getMatchReport(mix.id),
+          getGcMaps(mix.id),
+          getAnalysis(mix.id),
+          // Coringa do mix (o mesmo do bolão); falha = sem o card.
+          coringaResults().catch(() => ({}) as Awaited<ReturnType<typeof coringaResults>>),
+        ])
+      : [null, [], null, {}];
   const PLATFORM = { gc: "GC", faceit: "Faceit", manual: "Manual" } as const;
   const guests = report?.rows.filter((r) => !r.userId) ?? [];
   // Base do gráfico de desempenho: média de cada um nos outros mixes (falha = sem o tracinho).
@@ -301,7 +308,7 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
                   profiles={linkable}
                 />
               )}
-              <MatchHighlights rows={report.rows} gc={gcMaps} />
+              <MatchHighlights rows={report.rows} gc={gcMaps} coringa={coringas[mix.id] ?? null} />
               <Card>
                 <CardHeader
                   title="Desempenho no mix"
