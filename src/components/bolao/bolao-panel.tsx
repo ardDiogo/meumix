@@ -497,7 +497,9 @@ function Hit({ ok, icon, children }: { ok: boolean | null; icon?: BetIconKind; c
       {icon && (
         <BetIcon
           kind={icon}
-          className={icon === "sweep" || icon === "close" || icon === "draw" ? "size-[18px]" : "size-4"}
+          className={
+            icon === "sweep" || icon === "close" || icon === "draw" || icon === "coringa" ? "size-[18px]" : "size-4"
+          }
         />
       )}
       {children}
@@ -621,7 +623,7 @@ function Results({
           {o.coringaIds && (
             <>
               {" "}
-              · <BetIcon kind="coringa" className="mx-0.5 inline-block size-4 align-[-3px]" /> Coringa{" "}
+              · <BetIcon kind="coringa" className="mx-0.5 inline-block size-5 align-[-5px]" /> Coringa{" "}
               <span className="text-fg">{o.coringaIds.map((id) => name(id)).join(" e ")}</span> (
               {coringaPct(o.coringaPct)})
             </>

@@ -46,7 +46,7 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
         {result.outcome.coringaIds && (
           <>
             {" · "}
-            <BetIcon kind="coringa" className="mx-0.5 inline-block size-4 align-[-3px]" /> Coringa{" "}
+            <BetIcon kind="coringa" className="mx-0.5 inline-block size-5 align-[-5px]" /> Coringa{" "}
             <span className="text-fg">
               {result.outcome.coringaIds.map((id) => result.names[id] ?? "?").join(" e ")}
             </span>{" "}

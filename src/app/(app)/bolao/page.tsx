@@ -251,7 +251,11 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     {icon && (
                       <BetIcon
                         kind={icon}
-                        className={icon === "sweep" || icon === "close" || icon === "draw" ? "size-5" : "size-4"}
+                        className={
+                          icon === "sweep" || icon === "close" || icon === "draw" || icon === "coringa"
+                            ? "size-5"
+                            : "size-4"
+                        }
                       />
                     )}
                     {label}
@@ -326,7 +330,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                   title="Acertos do Coringa (vale nos mixes a partir de 15/12)"
                 >
                   <span className="inline-flex items-center gap-1.5">
-                    <BetIcon kind="coringa" className="size-4" /> Coringa
+                    <BetIcon kind="coringa" className="size-[18px]" /> Coringa
                   </span>
                 </TH>
               </TR>
