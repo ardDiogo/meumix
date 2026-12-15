@@ -317,7 +317,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
   const display = fonts.some((f) => f.name === "Chakra Petch") ? "Chakra Petch" : "Inter";
 
   const rounds = mix.maps.reduce((s, m) => s + (m.scoreA ?? 0) + (m.scoreB ?? 0), 0);
-  // Desempenho no mix (Geral): cada um comparado com a média dele nos outros mixes, de quem mais passou a quem ficou mais abaixo.
+  // Desempenho no mix (Geral): cada um comparado com a média dele nos mixes anteriores, de quem mais passou a quem ficou mais abaixo.
   const averages = await playerAverages(
     mix.id,
     rows.map((r) => r.userId).filter((u): u is string => !!u),
@@ -1035,7 +1035,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
             ))}
           </div>
           <span style={{ fontSize: 11, color: C.subtle, marginTop: 8 }}>
-            comparado com a média de cada um nos outros mixes
+            comparado com a média de cada um nos mixes anteriores
           </span>
         </div>
       </div>

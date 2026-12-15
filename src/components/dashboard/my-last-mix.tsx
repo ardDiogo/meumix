@@ -274,7 +274,7 @@ export function MyLastMix({ data, compact = false }: { data: LastMixSummary; com
                     ? "border-win/40 bg-win/10 text-win"
                     : "border-loss/40 bg-loss/10 text-loss",
               )}
-              title="Média de KDR, ADR, FK e KAST contra a sua média nos outros mixes"
+              title="Média de KDR, ADR, FK e KAST contra a sua média nos mixes anteriores"
             >
               {me.perf.value > 3 ? "🔥 " : me.perf.value < -3 ? "🧊 " : ""}
               {signed(me.perf.value)}% {me.perf.value >= 0 ? "acima" : "abaixo"} da média

@@ -274,7 +274,7 @@ export function MatchPerformance({
                     {diff != null ? (
                       <span
                         style={{ color }}
-                        title={`Média nos outros mixes: ${fmt(avg!, spec.digits)}${spec.suffix ?? ""}`}
+                        title={`Média nos mixes anteriores: ${fmt(avg!, spec.digits)}${spec.suffix ?? ""}`}
                       >
                         {signed(diff, spec.digits)}
                       </span>

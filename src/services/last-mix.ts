@@ -137,7 +137,7 @@ export async function getLastMixSummary(viewerId: string | null): Promise<LastMi
       return text ? [{ ...person(r), text }] : [];
     });
 
-    // Quem superou a si mesmo (média de cada um nos outros mixes).
+    // Quem superou a si mesmo (média de cada um nos mixes anteriores).
     const averages = await playerAverages(
       mix.id,
       rows.map((r) => r.userId).filter((id): id is string => !!id),

@@ -1,7 +1,7 @@
 /** Testes do Coringa do bolão: `npm run test:bolao`. */
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { coringaByMatch, coringaByOverall, type CoringaMatch, type CoringaRecord } from "./coringa";
+import { coringaByMatch, coringaShown, type CoringaMatch, type CoringaRecord } from "./coringa";
 import { overall } from "./performance";
 import type { StatRow } from "./match-highlights";
 
@@ -36,26 +36,22 @@ describe("coringaByMatch", () => {
     assert.deepEqual(Object.keys(out), []);
   });
 
-  it("para mostrar: o 1º do Desempenho no mix (média nos outros mixes); o bolão fica congelado", () => {
+  it("para mostrar: o 1º do Desempenho no mix (média dos mixes anteriores, 1 mix basta); o bolão não muda", () => {
     const old = [...history(), match("2026-12-08", [rec("a", 20, 20), rec("b", 30, 20), rec("c", 18, 20)])];
     const now = match("2026-12-16", [rec("a", 26, 20), rec("b", 20, 20), rec("c", 18, 20)]);
     const bolao = coringaByMatch([...old, now]);
-    const shown = coringaByOverall([...old, now]);
-    // Todo mix tem Coringa, até os do começo (média nos OUTROS mixes, antes e depois).
-    // No 1º, c tem a menor média de KDR (76/80) e fica no topo.
-    assert.deepEqual(shown[old[0]!.id]!.ids, ["c"]);
-    const avgC = { mixes: 4, kdr: 76 / 80, adr: 80, fk: 2, kast: 70, rating: null, swing: null };
-    const expected = overall({ k: 20, d: 20, fk: 2, adr: 80, kast: 70 } as StatRow, avgC)!.value;
-    assert.ok(Math.abs(shown[old[0]!.id]!.pct - expected) < 1e-9);
+    const shown = coringaShown([...old, now]);
+    // O 1º mix: ninguém tem média (estreia), sem Coringa. O 2º: todos empatados com a média.
+    assert.equal(shown[old[0]!.id], null);
+    assert.deepEqual(shown[old[1]!.id], { ids: ["a", "b", "c"], pct: 0 });
     assert.deepEqual(shown[old[3]!.id]!.ids, ["b"]);
     assert.equal(old[3]!.id in bolao, false, "o bolão continua sem o mix antigo");
-    // No último mix, os "outros mixes" são os anteriores: o mesmo do bolão.
-    assert.deepEqual(shown[now.id]!.ids, bolao[now.id]!.ids);
-    assert.ok(Math.abs(shown[now.id]!.pct - bolao[now.id]!.pct) < 1e-9);
-    // Um mix depois muda o que aparece (acompanha o quadro), mas não o bolão.
+    // Quem tem 3 mixes antes: mostrar e bolão dão o mesmo.
+    assert.deepEqual(shown[now.id], bolao[now.id]);
+    // Um mix depois não muda nada (nem o que aparece, nem o bolão).
     const later = match("2026-12-17", [rec("a", 5, 30), rec("b", 60, 10), rec("c", 20, 20)]);
+    assert.deepEqual(coringaShown([...old, now, later])[now.id], shown[now.id]);
     assert.deepEqual(coringaByMatch([...old, now, later])[now.id], bolao[now.id]);
-    assert.deepEqual(coringaByOverall([...old, now, later])[now.id]!.ids, ["a"]);
   });
 
   it("quem mais passou da própria média, com a média só dos mixes anteriores", () => {

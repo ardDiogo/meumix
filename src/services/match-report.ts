@@ -93,7 +93,7 @@ export interface PlayerAverage {
   adr: number | null;
   fk: number;
   kast: number | null;
-  /** GC Rating e Swing médios nos outros mixes importados da GC (pelos rounds); null sem nenhum. */
+  /** GC Rating e Swing médios nos mixes anteriores importados da GC (pelos rounds); null sem nenhum. */
   rating?: number | null;
   swing?: number | null;
 }
@@ -197,9 +197,10 @@ export function averagesFromRpc(
 }
 
 /**
- * Média de cada jogador em todas as partidas, menos esta. O banco faz a conta (função
- * `player_averages`): antes o site baixava todos os mapas da GC de todas as ligas a cada
- * dashboard. Sem a migração 0066, faz a conta aqui, lendo tudo em partes.
+ * Média de cada jogador nos mixes ANTERIORES a este (de todas as ligas), na mesma ordem do
+ * Coringa: data, finalized_at, id. É a média "esperada" no dia do mix, que não muda com os
+ * mixes seguintes; assim o "Geral" do Desempenho no mix e o Coringa são a mesma conta. O banco
+ * faz a conta (função `player_averages_before`, migração 0069); sem ela, faz aqui.
  */
 export async function playerAverages(matchId: string, userIds: string[]): Promise<Record<string, PlayerAverage>> {
   if (!userIds.length) return {};
@@ -213,41 +214,49 @@ export async function playerAverages(matchId: string, userIds: string[]): Promis
 
 type Db = NonNullable<Awaited<ReturnType<typeof createSupabaseServerClient>>>;
 
+type MatchOrder = { id: string; event_date: string; finalized_at: string | null };
+/** Ordem do Coringa (src/lib/coringa.ts): data, finalized_at, id. */
+const orderKey = (m: MatchOrder) => [m.event_date, m.finalized_at ?? "", m.id] as const;
+const before = (a: MatchOrder, b: MatchOrder) => {
+  const [x, y] = [orderKey(a), orderKey(b)];
+  return x[0] !== y[0] ? x[0] < y[0] : x[1] !== y[1] ? x[1] < y[1] : x[2] < y[2];
+};
+
 export async function computeAverages(db: Db, matchId: string, ids: string[]) {
-  const rpc = await db.rpc("player_averages", { p_users: ids, p_exclude: matchId });
+  const rpc = await db.rpc("player_averages_before", { p_users: ids, p_match: matchId });
   if (!rpc.error) return averagesFromRpc(rpc.data ?? []);
-  // Sem a função: as linhas em partes (o Supabase corta em 1000 sem avisar).
+  // Sem a função: os mixes anteriores e as linhas em partes (o Supabase corta em 1000 sem avisar).
+  const matches = await allPages<MatchOrder>((from, to) =>
+    db.from("mix_matches").select("id, event_date, finalized_at").order("id").range(from, to),
+  ).catch(() => [] as MatchOrder[]);
+  const cur = matches.find((m) => m.id === matchId);
+  if (!cur) return {};
+  const prev = new Set(matches.filter((m) => before(m, cur)).map((m) => m.id));
   const [records, gcRows] = await Promise.all([
-    allPages<AvgRecord>((from, to) =>
+    allPages<AvgRecord & { match_id: string }>((from, to) =>
       db
         .from("player_match_records")
-        .select("user_id, kills, deaths, first_kills, adr, kast")
+        .select("match_id, user_id, kills, deaths, first_kills, adr, kast")
         .in("user_id", ids)
-        .neq("match_id", matchId)
         .order("id")
         .range(from, to),
-    ).catch(() => [] as AvgRecord[]),
-    // Rating e Swing: dos outros mixes importados da GC (sem a migração 0035, ficam sem).
-    allPages<{ data: AvgGcMap }>((from, to) =>
-      db
-        .from("match_gc_maps")
-        .select("data")
-        .neq("match_id", matchId)
-        .order("match_id")
-        .order("map_order")
-        .range(from, to),
-    ).catch(() => [] as { data: AvgGcMap }[]),
+    ).catch(() => [] as (AvgRecord & { match_id: string })[]),
+    // Rating e Swing: dos mixes anteriores importados da GC (sem a migração 0035, ficam sem).
+    allPages<{ match_id: string; data: AvgGcMap }>((from, to) =>
+      db.from("match_gc_maps").select("match_id, data").order("match_id").order("map_order").range(from, to),
+    ).catch(() => [] as { match_id: string; data: AvgGcMap }[]),
   ]);
   return averagesFromRows(
-    records,
-    gcRows.map((g) => g.data),
+    records.filter((r) => prev.has(r.match_id)),
+    gcRows.filter((g) => prev.has(g.match_id)).map((g) => g.data),
     ids,
   );
 }
 
 /** As médias de um mix finalizado mudam só quando algum mix muda: guardadas por mix. */
 const cachedPlayerAverages = sharedCache(
-  "mix:medias",
+  // Nome novo: agora é a média dos mixes anteriores (antes: todos os outros).
+  "mix:medias-antes",
   async (matchId: string, ids: string) => {
     const db = createSupabaseAdminClient();
     if (!db) throw new CacheUnavailable("sem a chave do servidor");

@@ -75,7 +75,7 @@ export default async function MixDetailPage({ params }: PageProps<"/mixes/[id]">
       : [null, [], null, {}];
   const PLATFORM = { gc: "GC", faceit: "Faceit", manual: "Manual" } as const;
   const guests = report?.rows.filter((r) => !r.userId) ?? [];
-  // Base do gráfico de desempenho: média de cada um nos outros mixes (falha = sem o tracinho).
+  // Base do gráfico de desempenho: média de cada um nos mixes anteriores (falha = sem o tracinho).
   const averages = report?.rows.length
     ? await playerAverages(
         mix.id,

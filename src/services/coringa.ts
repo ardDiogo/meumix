@@ -1,6 +1,6 @@
 import "server-only";
 import { CORINGA_MIN_MIXES, type CoringaResult } from "@/lib/bolao";
-import { coringaByMatch, coringaByOverall, type CoringaRecord, type CoringaMatch } from "@/lib/coringa";
+import { coringaByMatch, coringaShown, type CoringaRecord, type CoringaMatch } from "@/lib/coringa";
 import { CacheUnavailable, DATA_TAGS, sharedCache } from "@/lib/shared-cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allPages } from "./db-batch";
@@ -58,13 +58,13 @@ async function computeCoringas(admin: Admin): Promise<Coringas> {
     createdAt: m.finalized_at,
     records: byMatch.get(m.id) ?? [],
   }));
-  // Para mostrar: o 1º do Desempenho no mix. Bolão: congelado com a média de antes do mix.
-  return { all: coringaByOverall(list), bolao: coringaByMatch(list) };
+  // Os dois com a média dos mixes anteriores; o do bolão exige CORINGA_MIN_MIXES e só a partir de 15/12.
+  return { all: coringaShown(list), bolao: coringaByMatch(list) };
 }
 
 const cachedCoringas = sharedCache(
   // Nome novo: o valor guardado mudou de formato (para mostrar + o do bolão).
-  "coringa:v3",
+  "coringa:v4",
   async () => {
     const admin = createSupabaseAdminClient();
     if (!admin) throw new CacheUnavailable("sem a chave do servidor");
