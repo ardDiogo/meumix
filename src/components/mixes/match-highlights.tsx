@@ -47,42 +47,42 @@ const STYLE: Record<
   kills: {
     title: "Maior matador",
     icon: Trophy,
-    box: "border-orange-500/30 bg-orange-500/10",
+    box: "border-orange-500/50 bg-gradient-to-r from-orange-500/22 via-surface/90 to-surface",
     icon_: "text-orange-400",
     detail: (r) => `${r.k} kills`,
   },
   adr: {
     title: "Maior ADR",
     icon: Crosshair,
-    box: "border-pink-500/30 bg-pink-500/10",
+    box: "border-pink-500/50 bg-gradient-to-r from-pink-500/22 via-surface/90 to-surface",
     icon_: "text-pink-400",
     detail: (r) => `${fmt2(r.adr ?? 0)} ADR`,
   },
   kdr: {
     title: "Maior KDR",
     icon: Scale,
-    box: "border-emerald-500/30 bg-emerald-500/10",
+    box: "border-emerald-500/50 bg-gradient-to-r from-emerald-500/22 via-surface/90 to-surface",
     icon_: "text-emerald-400",
     detail: (r) => `${fmt2(kdrOf(r))} KDR`,
   },
   fk: {
     title: "Mais first kills",
     icon: Zap,
-    box: "border-cyan-500/30 bg-cyan-500/10",
+    box: "border-cyan-500/50 bg-gradient-to-r from-cyan-500/22 via-surface/90 to-surface",
     icon_: "text-cyan-400",
     detail: (r) => `${r.fk} first kills`,
   },
   assists: {
     title: "Mais assistências",
     icon: Target,
-    box: "border-blue-500/30 bg-blue-500/10",
+    box: "border-blue-500/50 bg-gradient-to-r from-blue-500/22 via-surface/90 to-surface",
     icon_: "text-blue-400",
     detail: (r) => `${r.a} assists`,
   },
   deaths: {
     title: "Mais mortes",
     icon: Skull,
-    box: "border-red-500/30 bg-red-500/10",
+    box: "border-red-500/50 bg-gradient-to-r from-red-500/22 via-surface/90 to-surface",
     icon_: "text-red-400",
     detail: (r) => `${r.d} mortes`,
   },
@@ -97,13 +97,37 @@ const STYLE: Record<
 
 /** Ícone e cores dos destaques que só existem com os dados importados da GC. */
 const GC_STYLE: Record<GcHighlightKey, { icon: typeof Crown; box: string; icon_: string }> = {
-  entry: { icon: DoorOpen, box: "border-sky-500/30 bg-sky-500/10", icon_: "text-sky-400" },
-  trader: { icon: Repeat, box: "border-teal-500/30 bg-teal-500/10", icon_: "text-teal-400" },
-  clutch: { icon: Flame, box: "border-fuchsia-500/30 bg-fuchsia-500/10", icon_: "text-fuchsia-400" },
+  entry: {
+    icon: DoorOpen,
+    box: "border-sky-500/50 bg-gradient-to-r from-sky-500/22 via-surface/90 to-surface",
+    icon_: "text-sky-400",
+  },
+  trader: {
+    icon: Repeat,
+    box: "border-teal-500/50 bg-gradient-to-r from-teal-500/22 via-surface/90 to-surface",
+    icon_: "text-teal-400",
+  },
+  clutch: {
+    icon: Flame,
+    box: "border-fuchsia-500/50 bg-gradient-to-r from-fuchsia-500/22 via-surface/90 to-surface",
+    icon_: "text-fuchsia-400",
+  },
   // Flash: branco (a luz da flash), para não repetir o dourado do MVP.
-  flash: { icon: Sun, box: "border-zinc-300/30 bg-zinc-300/10", icon_: "text-zinc-200" },
-  nade: { icon: Bomb, box: "border-lime-500/30 bg-lime-500/10", icon_: "text-lime-400" },
-  aim: { icon: Focus, box: "border-indigo-500/30 bg-indigo-500/10", icon_: "text-indigo-400" },
+  flash: {
+    icon: Sun,
+    box: "border-zinc-300/50 bg-gradient-to-r from-zinc-300/22 via-surface/90 to-surface",
+    icon_: "text-zinc-200",
+  },
+  nade: {
+    icon: Bomb,
+    box: "border-lime-500/50 bg-gradient-to-r from-lime-500/22 via-surface/90 to-surface",
+    icon_: "text-lime-400",
+  },
+  aim: {
+    icon: Focus,
+    box: "border-indigo-500/50 bg-gradient-to-r from-indigo-500/22 via-surface/90 to-surface",
+    icon_: "text-indigo-400",
+  },
 };
 
 type CardItem = {

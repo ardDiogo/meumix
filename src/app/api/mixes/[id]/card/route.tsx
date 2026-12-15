@@ -747,8 +747,9 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                     height: 80,
                     padding: "0 12px",
                     borderRadius: 12,
-                    border: `1px solid ${color}73`,
-                    background: `${color}1F`,
+                    border: `1px solid ${color}80`,
+                    // Degradê como o do Coringa e o da lanterna: a cor à esquerda, escurecendo até o fundo.
+                    backgroundImage: `linear-gradient(90deg, ${color}38, rgba(18,20,25,0.92) 80%)`,
                   }}
                 >
                   <Avatar name={name} src={avatar(row)} size={40} ring={ring(row)} />
