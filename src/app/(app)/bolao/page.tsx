@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { BET_KIND_LABEL, BOLAO_MAX, BOLAO_POINTS } from "@/lib/bolao";
+import { BET_KIND_LABEL, BOLAO_BASE_MAX, BOLAO_MAX, BOLAO_POINTS, coringaPct } from "@/lib/bolao";
 import { mixHref } from "@/lib/mix-slug";
 import { cn } from "@/lib/utils";
 import { getDataSource } from "@/services";
@@ -44,8 +44,8 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
   ]);
   const now = ds.now();
 
-  // Aproveitamento: pontos sobre o máximo possível nos mixes em que palpitou.
-  const base = (ranking?.rows ?? []).map((r) => ({ ...r, rate: r.bets ? r.points / (r.bets * BOLAO_MAX) : 0 }));
+  // Aproveitamento: pontos sobre o máximo possível nos mixes em que palpitou (10 nos antigos, 12 com o Coringa).
+  const base = (ranking?.rows ?? []).map((r) => ({ ...r, rate: r.maxPoints ? r.points / r.maxPoints : 0 }));
   // Posição compartilhada só no empate completo (pontos e todos os critérios de desempate).
   const tieKey = (r: (typeof base)[number]) => `${r.points}|${r.scores}|${r.mvps}|${r.bets}`;
   const positioned = base.map((r) => {
@@ -94,7 +94,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
 
   const lastMix = last ? recent.find((m) => m.id === last.matchId) : null;
   const nameOf = (id: string | null) => (id ? (last?.names[id] ?? "Jogador") : "—");
-  const hitters = (k: "winner" | "score" | "mvp" | "lanterna") =>
+  const hitters = (k: "winner" | "score" | "mvp" | "lanterna" | "coringa") =>
     last?.entries.filter((e) => e.score?.[k]).map((e) => e.name) ?? [];
 
   const sortHref = (rate: boolean) => (rate ? "/bolao?ordem=aproveitamento" : "/bolao");
@@ -168,7 +168,13 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
           <span>
             Lanterna <strong className="text-brand">+{BOLAO_POINTS.lanterna}</strong>
           </span>
-          <span className="text-muted">Máximo de {BOLAO_MAX} pontos por mix.</span>
+          <span>
+            Coringa <strong className="text-brand">+{BOLAO_POINTS.coringa}</strong>
+            <span className="text-muted"> (quem mais jogar acima da própria média)</span>
+          </span>
+          <span className="text-muted">
+            Máximo de {BOLAO_MAX} pontos por mix (os mixes antes do Coringa valiam até {BOLAO_BASE_MAX}).
+          </span>
         </CardContent>
       </Card>
 
@@ -189,7 +195,12 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
           <div className="border-b border-border bg-team-b/5 px-4 py-2">
             <BolaoWinners entries={last.entries} />
           </div>
-          <CardContent className="grid gap-3 pt-3 sm:grid-cols-2 lg:grid-cols-4">
+          <CardContent
+            className={cn(
+              "grid gap-3 pt-3 sm:grid-cols-2",
+              last.outcome.coringaIds ? "lg:grid-cols-5" : "lg:grid-cols-4",
+            )}
+          >
             {(
               [
                 [
@@ -210,6 +221,15 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                 ],
                 ["MVP", nameOf(last.outcome.mvpId), "mvp"],
                 ["Lanterna", nameOf(last.outcome.lanternaId), "lanterna"],
+                ...(last.outcome.coringaIds
+                  ? ([
+                      [
+                        "Coringa",
+                        `${last.outcome.coringaIds.map((id) => nameOf(id)).join(" e ")} (${coringaPct(last.outcome.coringaPct)})`,
+                        "coringa",
+                      ],
+                    ] as const)
+                  : []),
               ] as const
             ).map(([label, value, key]) => {
               const who = hitters(key);

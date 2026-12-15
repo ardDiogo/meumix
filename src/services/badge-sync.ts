@@ -8,7 +8,8 @@ import {
   type EngineMatch,
   type TopKey,
 } from "@/lib/badge-engine";
-import { betKindOf, outcomeOf, scorePrediction } from "@/lib/bolao";
+import { betKindOf, coringaActive, outcomeOf, scorePrediction } from "@/lib/bolao";
+import { coringaResults } from "./coringa";
 import type { GcMapStored } from "@/lib/gc-api";
 import { roundStory, winnerFirst } from "@/lib/gc-analysis";
 import { matchHighlights, type StatRow } from "@/lib/match-highlights";
@@ -184,6 +185,10 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
     predsOf.set(k, [...(predsOf.get(k) ?? []), p]);
   }
   const draftOf = new Map((drafts.data ?? []).map((d) => [`${d.schedule_id}|${d.event_date}`, d]));
+  // Coringa: só lê o histórico se algum mix já tem Coringa (mesma conta da página do bolão).
+  const coringas = (matches.data ?? []).some((m) => coringaActive(m.event_date as string))
+    ? await coringaResults()
+    : {};
   const betsOf = (m: Record<string, unknown>): EngineBet[] => {
     const k = `${m.schedule_id}|${m.event_date}`;
     const preds = predsOf.get(k);
@@ -203,6 +208,7 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
       captains: [captains[0] ?? "", captains[1] ?? ""],
       mvpId: rows.find((r) => r.isMvp)?.userId ?? null,
       lanternaId: rows.find((r) => r.isLanterna)?.userId ?? null,
+      coringa: coringaActive(m.event_date as string) ? (coringas[m.id as string] ?? null) : null,
     });
     return preds.map((p) => ({
       userId: p.user_id as string,
@@ -215,6 +221,7 @@ export async function recomputeBadges(): Promise<BadgeSyncResult> {
           kind: betKindOf(p),
           mvpId: (p.mvp_id as string | null) ?? null,
           lanternaId: (p.lanterna_id as string | null) ?? null,
+          coringaId: (p.coringa_id as string | null) ?? null,
         },
         outcome,
       ),

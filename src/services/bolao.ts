@@ -8,8 +8,11 @@ import {
   type MixOutcome,
   type Prediction,
   type PredictionScore,
+  type CoringaResult,
   betKindOf,
+  coringaActive,
 } from "@/lib/bolao";
+import { coringaEligible, coringaResults } from "./coringa";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { profileAvatars } from "./avatars";
 import { allPages, inChunks } from "./db-batch";
@@ -33,6 +36,8 @@ interface PredictionRow {
   maps_lost: number | null;
   mvp_id: string | null;
   lanterna_id: string | null;
+  /** Coringa (migração 0068; antes dela, a coluna não existe). */
+  coringa_id?: string | null;
   updated_at: string;
 }
 
@@ -45,6 +50,7 @@ const toPrediction = (r: PredictionRow): Prediction => ({
   kind: betKindOf(r),
   mvpId: r.mvp_id,
   lanternaId: r.lanterna_id,
+  coringaId: r.coringa_id ?? null,
 });
 
 export interface BolaoEntry {
@@ -73,6 +79,8 @@ export interface BolaoView {
   /** Quem já palpitou (só nome e foto, sem o palpite), na ordem dos palpites. */
   voters: { userId: string; name: string; avatarUrl: string | null }[];
   outcome: MixOutcome | null;
+  /** Coringa neste mix: se vale (mixes a partir de 16/12) e quem pode ser escolhido. */
+  coringa: { active: boolean; eligible: string[] };
 }
 
 async function names(admin: Admin, ids: string[]) {
@@ -94,6 +102,7 @@ function outcomeFromRows(
   maps: { score_a: number | null; score_b: number | null }[] | null,
   rows: OutcomeRecord[],
   captains: string[],
+  coringa: CoringaResult | null = null,
 ): MixOutcome {
   const team = new Map(rows.filter((r) => r.user_id).map((r) => [r.user_id as string, r.team as "A" | "B"]));
   return outcomeOf({
@@ -102,17 +111,20 @@ function outcomeFromRows(
     captains: [captains[0] ?? "", captains[1] ?? ""],
     mvpId: rows.find((r) => r.is_mvp)?.user_id ?? null,
     lanternaId: rows.find((r) => r.is_lanterna)?.user_id ?? null,
+    coringa,
   });
 }
 
 /** Resultado oficial de um mix finalizado, para conferir os palpites. */
 async function matchOutcome(admin: Admin, matchId: string, captains: string[]): Promise<MixOutcome | null> {
   const [{ data: match }, { data: records }] = await Promise.all([
-    admin.from("mix_matches").select("maps").eq("id", matchId).maybeSingle(),
+    admin.from("mix_matches").select("maps, event_date").eq("id", matchId).maybeSingle(),
     admin.from("player_match_records").select("user_id, team, is_mvp, is_lanterna").eq("match_id", matchId),
   ]);
   if (!match) return null;
-  return outcomeFromRows(match.maps as never, (records ?? []) as OutcomeRecord[], captains);
+  // Coringa só nos mixes com Coringa (os antigos ficam como eram).
+  const coringa = coringaActive(match.event_date as string) ? ((await coringaResults())[matchId] ?? null) : null;
+  return outcomeFromRows(match.maps as never, (records ?? []) as OutcomeRecord[], captains, coringa);
 }
 
 /** Capitães do mix: os do PICK; sem ele (seleção reiniciada), os que aparecem nos palpites. */
@@ -151,6 +163,9 @@ export async function loadBolao(opts: {
   const [nameMap, avatars] = ids.length
     ? await Promise.all([names(admin, ids), profileAvatars(ids)])
     : [new Map<string, string>(), new Map<string, { avatarUrl: string | null }>()];
+  const coringaOn = coringaActive(opts.date);
+  // Quem pode ser Coringa: só enquanto dá para palpitar (depois, o resultado diz).
+  const eligible = coringaOn && status === "open" ? await coringaEligible([...opts.teams[0], ...opts.teams[1]]) : [];
   const voters = rows.map((r) => ({
     userId: r.user_id,
     name: nameMap.get(r.user_id) ?? "Jogador",
@@ -184,6 +199,7 @@ export async function loadBolao(opts: {
     entries,
     voters,
     outcome,
+    coringa: { active: coringaOn, eligible },
   };
 }
 
@@ -210,11 +226,12 @@ export async function bolaoForMatch(matchId: string, { withProfiles = true } = {
   const ids = [
     ...new Set(
       [
-        ...rows.flatMap((r) => [r.user_id, r.winner_captain, r.mvp_id, r.lanterna_id]),
-        // O resultado oficial também (MVP ou lanterna em quem ninguém apostou).
+        ...rows.flatMap((r) => [r.user_id, r.winner_captain, r.mvp_id, r.lanterna_id, r.coringa_id]),
+        // O resultado oficial também (MVP, lanterna ou Coringa em quem ninguém apostou).
         ...captains,
         outcome.mvpId,
         outcome.lanternaId,
+        ...(outcome.coringaIds ?? []),
       ].filter((id): id is string => !!id),
     ),
   ];
@@ -310,6 +327,8 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
     else recordsOf.set(r.match_id!, [r]);
   }
 
+  // Coringa: só lê o histórico se algum mix palpitado já tem Coringa.
+  const coringas = withBets.some((m) => coringaActive(m.event_date as string)) ? await coringaResults() : {};
   const scored: { userId: string; score: PredictionScore; matchId: string }[] = [];
   let mixes = 0;
   let lastMatch: { id: string; date: string } | null = null;
@@ -320,6 +339,7 @@ export async function getBolaoRanking(): Promise<BolaoRankingView | null> {
       m.maps as never,
       recordsOf.get(m.id as string) ?? [],
       captainsOf(draftOf.get(k) ?? null, preds),
+      coringaActive(m.event_date as string) ? (coringas[m.id as string] ?? null) : null,
     );
     mixes++;
     const date = m.event_date as string;

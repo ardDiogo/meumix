@@ -542,9 +542,10 @@ export function computeBadges(input: EngineInput): { rows: DerivedBadge[]; progr
 
       for (const bet of bets) {
         // Mãe Diná (permanente): gabaritou um bolão.
-        if (bet.score.points >= BOLAO_MAX)
+        // O máximo é o do mix (10 nos antigos; 12 com o Coringa).
+        if (bet.score.points >= bet.score.max)
           for (const b of byRule("bolao_perfect"))
-            start(b, bet.userId, "gabarito", when, `Gabaritou o bolão do mix de ${label} (${BOLAO_MAX} pontos)`);
+            start(b, bet.userId, "gabarito", when, `Gabaritou o bolão do mix de ${label} (${bet.score.max} pontos)`);
         // Zicado: errou o vencedor em bolões seguidos (empate não conta).
         if (!bet.decided) continue;
         const n = bet.score.winner ? 0 : (missStreak.get(bet.userId) ?? 0) + 1;

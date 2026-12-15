@@ -11,9 +11,33 @@ export const BOLAO_POINTS = {
   score: 2,
   mvp: 3,
   lanterna: 2,
+  /** Coringa: quem mais jogou acima da própria média (mixes a partir de `CORINGA_SINCE`). */
+  coringa: 2,
 } as const;
 
-export const BOLAO_MAX = BOLAO_POINTS.winner + BOLAO_POINTS.score + BOLAO_POINTS.mvp + BOLAO_POINTS.lanterna;
+/** Máximo sem o Coringa (mixes antigos, ou Coringa sem resultado). */
+export const BOLAO_BASE_MAX = BOLAO_POINTS.winner + BOLAO_POINTS.score + BOLAO_POINTS.mvp + BOLAO_POINTS.lanterna;
+/** Máximo de um mix com o Coringa. */
+export const BOLAO_MAX = BOLAO_BASE_MAX + BOLAO_POINTS.coringa;
+
+/**
+ * O Coringa vale a partir dos mixes desta data (AAAA-MM-DD). Os mixes anteriores ficam
+ * como eram (máximo de 10, sem Coringa): nenhum ponto, gabarito ou aproveitamento muda.
+ */
+export const CORINGA_SINCE = "2026-12-16";
+/** Mixes que o jogador precisa ter antes deste para entrar no Coringa (ter média para comparar). */
+export const CORINGA_MIN_MIXES = 3;
+export const coringaActive = (eventDate: string) => eventDate >= CORINGA_SINCE;
+/** "+25%": quanto o Coringa passou da própria média. */
+export const coringaPct = (pct: number | null) =>
+  pct == null ? "" : `${pct >= 0 ? "+" : "−"}${Math.abs(Math.round(pct))}%`;
+
+/** Resultado do Coringa num mix: quem mais passou da própria média (mais de um no empate exato). */
+export interface CoringaResult {
+  ids: string[];
+  /** Quanto passou da média, em % (o "Geral" do Desempenho no mix). */
+  pct: number;
+}
 
 /**
  * Como termina o mix, sem depender de quantos mapas (2, 3 ou 4):
@@ -55,6 +79,8 @@ export interface Prediction {
   kind: BetKind;
   mvpId: string | null;
   lanternaId: string | null;
+  /** Coringa escolhido (só nos mixes com Coringa). */
+  coringaId?: string | null;
 }
 
 export interface MixOutcome {
@@ -67,6 +93,9 @@ export interface MixOutcome {
   mapsLost: number;
   mvpId: string | null;
   lanternaId: string | null;
+  /** Coringa(s) do mix; null: o Coringa não conta neste mix (antigo, ou sem estatísticas). */
+  coringaIds: string[] | null;
+  coringaPct: number | null;
 }
 
 export interface PredictionScore {
@@ -77,6 +106,9 @@ export interface PredictionScore {
   score: boolean;
   mvp: boolean;
   lanterna: boolean;
+  coringa: boolean;
+  /** Máximo possível neste mix (10, ou 12 com o Coringa). */
+  max: number;
 }
 
 /**
@@ -89,6 +121,8 @@ export function outcomeOf(input: {
   captains: [string, string];
   mvpId: string | null;
   lanternaId: string | null;
+  /** Coringa do mix (calculado à parte; null ou ausente: não conta). */
+  coringa?: CoringaResult | null;
 }): MixOutcome {
   let a = 0;
   let b = 0;
@@ -106,6 +140,8 @@ export function outcomeOf(input: {
     mapsLost: Math.min(a, b),
     mvpId: input.mvpId,
     lanternaId: input.lanternaId,
+    coringaIds: input.coringa?.ids.length ? input.coringa.ids : null,
+    coringaPct: input.coringa?.ids.length ? input.coringa.pct : null,
   };
 }
 
@@ -115,16 +151,21 @@ export function scorePrediction(p: Prediction, o: MixOutcome): PredictionScore {
   const score = winner && p.kind === o.kind;
   const mvp = p.mvpId != null && p.mvpId === o.mvpId;
   const lanterna = p.lanternaId != null && p.lanternaId === o.lanternaId;
+  // Empate exato no Coringa: quem votou em qualquer um dos empatados acerta.
+  const coringa = p.coringaId != null && (o.coringaIds?.includes(p.coringaId) ?? false);
   return {
     winner,
     score,
     mvp,
     lanterna,
+    coringa,
+    max: BOLAO_BASE_MAX + (o.coringaIds ? BOLAO_POINTS.coringa : 0),
     points:
       (winner ? BOLAO_POINTS.winner : 0) +
       (score ? BOLAO_POINTS.score : 0) +
       (mvp ? BOLAO_POINTS.mvp : 0) +
-      (lanterna ? BOLAO_POINTS.lanterna : 0),
+      (lanterna ? BOLAO_POINTS.lanterna : 0) +
+      (coringa ? BOLAO_POINTS.coringa : 0),
   };
 }
 
@@ -136,6 +177,9 @@ export interface BolaoRankingRow {
   scores: number;
   mvps: number;
   lanternas: number;
+  coringas: number;
+  /** Soma do máximo possível nos mixes palpitados (base do aproveitamento). */
+  maxPoints: number;
 }
 
 /**
@@ -145,8 +189,20 @@ export interface BolaoRankingRow {
 export function bolaoRanking(scored: { userId: string; score: PredictionScore }[]): BolaoRankingRow[] {
   const rows = new Map<string, BolaoRankingRow>();
   for (const { userId, score } of scored) {
-    const r = rows.get(userId) ?? { userId, points: 0, bets: 0, winners: 0, scores: 0, mvps: 0, lanternas: 0 };
+    const r = rows.get(userId) ?? {
+      userId,
+      points: 0,
+      bets: 0,
+      winners: 0,
+      scores: 0,
+      mvps: 0,
+      lanternas: 0,
+      coringas: 0,
+      maxPoints: 0,
+    };
     r.points += score.points;
+    r.maxPoints += score.max;
+    if (score.coringa) r.coringas += 1;
     r.bets += 1;
     if (score.winner) r.winners += 1;
     if (score.score) r.scores += 1;

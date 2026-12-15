@@ -32,6 +32,8 @@ jobs:
         run: npm run test:cache-dados
       - name: Ranking do bolão em lote
         run: npm run test:bolao-ranking
+      - name: Regras do bolão (pontos e Coringa)
+        run: npm run test:bolao
       - name: Leitura em partes (limite de 1000 linhas)
         run: npm run test:lotes
       - name: Mapas (trava, desempate entre capitães e registro)

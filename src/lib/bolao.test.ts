@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   betKindOf,
+  BOLAO_BASE_MAX,
   BOLAO_MAX,
+  coringaActive,
   bolaoRanking,
   kindOf,
   outcomeOf,
@@ -31,6 +33,8 @@ const outcome = (over: Partial<MixOutcome> = {}): MixOutcome => ({
   mapsLost: 1,
   mvpId: "a2",
   lanternaId: "b2",
+  coringaIds: null,
+  coringaPct: null,
   ...over,
 });
 
@@ -113,12 +117,20 @@ describe("outcomeOf", () => {
 
 describe("scorePrediction", () => {
   it("acerto total vale o máximo", () => {
-    assert.equal(scorePrediction(bet(), outcome()).points, BOLAO_MAX);
+    assert.equal(scorePrediction(bet(), outcome()).points, BOLAO_BASE_MAX);
   });
 
   it("tipo certo com vencedor errado não pontua o tipo", () => {
     const s = scorePrediction(bet({ winnerCaptain: "capB", mvpId: null, lanternaId: null }), outcome());
-    assert.deepEqual(s, { points: 0, winner: false, score: false, mvp: false, lanterna: false });
+    assert.deepEqual(s, {
+      points: 0,
+      winner: false,
+      score: false,
+      mvp: false,
+      lanterna: false,
+      coringa: false,
+      max: 10,
+    });
   });
 
   it("só o vencedor: 3 pontos", () => {
@@ -141,7 +153,7 @@ describe("scorePrediction", () => {
       bet({ winnerCaptain: null, kind: "draw", mvpId: null, lanternaId: null }),
       outcome({ winnerCaptain: null, kind: "draw", mapsWon: 2, mapsLost: 2 }),
     );
-    assert.deepEqual(s, { points: 5, winner: true, score: true, mvp: false, lanterna: false });
+    assert.deepEqual(s, { points: 5, winner: true, score: true, mvp: false, lanterna: false, coringa: false, max: 10 });
   });
 
   it("mix empatado: quem apostou num time não pontua o resultado", () => {
@@ -172,6 +184,62 @@ describe("bolaoRanking", () => {
         ["y", 8, 1],
         ["x", 7, 2],
       ],
+    );
+  });
+});
+
+describe("Coringa", () => {
+  const withCoringa = outcome({ coringaIds: ["b2"], coringaPct: 25 });
+
+  it("vale +2 e o máximo do mix passa a 12", () => {
+    const s = scorePrediction(bet({ coringaId: "b2" }), withCoringa);
+    assert.equal(s.coringa, true);
+    assert.equal(s.max, BOLAO_MAX);
+    assert.equal(s.points, BOLAO_MAX);
+    assert.equal(BOLAO_MAX, 12);
+  });
+
+  it("pode ser o mesmo jogador do MVP ou da Lanterna", () => {
+    const s = scorePrediction(bet({ lanternaId: "b2", coringaId: "b2" }), withCoringa);
+    assert.equal(s.lanterna && s.coringa, true);
+  });
+
+  it("empate exato: quem votou em qualquer um dos empatados acerta", () => {
+    const o = outcome({ coringaIds: ["a2", "b2"], coringaPct: 10 });
+    assert.equal(scorePrediction(bet({ coringaId: "a2" }), o).coringa, true);
+    assert.equal(scorePrediction(bet({ coringaId: "b2" }), o).coringa, true);
+    assert.equal(scorePrediction(bet({ coringaId: "capA" }), o).coringa, false);
+  });
+
+  it("mix sem Coringa (antigo ou sem estatísticas): ninguém ganha nem perde, máximo de 10", () => {
+    const s = scorePrediction(bet({ coringaId: "b2" }), outcome());
+    assert.equal(s.coringa, false);
+    assert.equal(s.max, BOLAO_BASE_MAX);
+    assert.equal(s.points, BOLAO_BASE_MAX);
+  });
+
+  it("mixes antigos: os pontos não mudam", () => {
+    for (const p of [bet(), bet({ mvpId: null }), bet({ kind: "sweep" }), bet({ winnerCaptain: "capB" })]) {
+      const s = scorePrediction(p, outcome());
+      assert.equal(s.max, 10);
+      assert.equal(s.coringa, false);
+    }
+    assert.equal(scorePrediction(bet({ kind: "sweep" }), outcome()).points, 8);
+  });
+
+  it("vale só a partir dos mixes de 16/12/2026", () => {
+    assert.equal(coringaActive("2026-12-15"), false);
+    assert.equal(coringaActive("2026-12-16"), true);
+  });
+
+  it("ranking: conta Coringas e o máximo de cada mix (aproveitamento)", () => {
+    const rows = bolaoRanking([
+      { userId: "z", score: scorePrediction(bet({ userId: "z", coringaId: "b2" }), withCoringa) },
+      { userId: "z", score: scorePrediction(bet({ userId: "z" }), outcome()) },
+    ]);
+    assert.deepEqual(
+      rows.map((r) => [r.points, r.maxPoints, r.coringas]),
+      [[22, 22, 1]],
     );
   });
 });

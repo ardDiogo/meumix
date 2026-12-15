@@ -3,6 +3,7 @@ import Link from "next/link";
 import { bolaoForMatch } from "@/services/bolao";
 import { Avatar } from "../ui/avatar";
 import { Card } from "../ui/card";
+import { coringaPct } from "@/lib/bolao";
 import { BolaoWinners, PredictionLine, PredictionPoints } from "./bolao-panel";
 
 /** Bolão conferido na página do mix finalizado (some se ninguém palpitou). */
@@ -36,6 +37,15 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
         <span className="text-fg">
           {result.outcome.lanternaId ? (result.names[result.outcome.lanternaId] ?? "?") : "—"}
         </span>
+        {result.outcome.coringaIds && (
+          <>
+            {" · "}Coringa{" "}
+            <span className="text-fg">
+              {result.outcome.coringaIds.map((id) => result.names[id] ?? "?").join(" e ")}
+            </span>{" "}
+            ({coringaPct(result.outcome.coringaPct)})
+          </>
+        )}
       </p>
       {top > 0 && (
         <div className="border-b border-border px-4 py-2">
@@ -55,7 +65,7 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
               </div>
               <PredictionLine p={e.prediction} score={e.score} names={result.names} />
             </div>
-            <PredictionPoints points={e.score?.points ?? 0} />
+            <PredictionPoints points={e.score?.points ?? 0} max={e.score?.max} />
           </li>
         ))}
       </ul>

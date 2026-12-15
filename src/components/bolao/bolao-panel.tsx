@@ -1,11 +1,20 @@
 "use client";
 
-import { Check, Flame, Loader2, Lock, Pencil, Target, Trophy, X } from "lucide-react";
+import { Check, Flame, Loader2, Lock, Pencil, Spade, Target, Trophy, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { savePrediction } from "@/app/(app)/bolao/actions";
-import { BET_KIND_HINT, BET_KIND_LABEL, BOLAO_MAX, BOLAO_POINTS, type BetKind, type Prediction } from "@/lib/bolao";
+import {
+  BET_KIND_HINT,
+  BET_KIND_LABEL,
+  BOLAO_MAX,
+  BOLAO_POINTS,
+  CORINGA_MIN_MIXES,
+  coringaPct,
+  type BetKind,
+  type Prediction,
+} from "@/lib/bolao";
 import { cn } from "@/lib/utils";
 import type { BolaoEntry, BolaoView } from "@/services/bolao";
 import { TeamDot } from "../mixes/badges";
@@ -111,6 +120,9 @@ function PlayerPicker({
   teams,
   people,
   disabled,
+  hint,
+  isNew = false,
+  eligible,
 }: {
   value: string | null;
   onChange: (id: string | null) => void;
@@ -121,6 +133,12 @@ function PlayerPicker({
   teams: [string[], string[]];
   people: People;
   disabled: boolean;
+  /** Explicação curta embaixo do título. */
+  hint?: string;
+  /** Selo "Novo" ao lado do título. */
+  isNew?: boolean;
+  /** Só estes podem ser escolhidos (os outros ficam apagados, com "poucos mixes"). */
+  eligible?: Set<string>;
 }) {
   const name = (id: string) => people[id]?.name ?? "Jogador";
   return (
@@ -128,7 +146,13 @@ function PlayerPicker({
       <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
         <Icon className="size-3.5" aria-hidden /> {label}{" "}
         <span className="font-normal tracking-normal normal-case">(+{points})</span>
+        {isNew && (
+          <span className="rounded border border-draw/40 bg-draw/10 px-1 text-[9px] font-bold tracking-wide text-draw">
+            NOVO
+          </span>
+        )}
       </div>
+      {hint && <p className="-mt-0.5 mb-1.5 text-xs text-muted">{hint}</p>}
       {/* Celular: uma coluna por time; telas largas: uma linha por time. */}
       <div
         className={cn(
@@ -138,23 +162,32 @@ function PlayerPicker({
             "grid-flow-col grid-rows-5 sm:grid-flow-row sm:grid-rows-none",
         )}
       >
-        {[...teams[0], ...teams[1]].map((id) => (
-          <button
-            key={id}
-            type="button"
-            disabled={disabled || id === other}
-            onClick={() => onChange(value === id ? null : id)}
-            aria-pressed={value === id}
-            className={cn(
-              "flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors disabled:opacity-40",
-              value === id ? "border-brand bg-brand/12 text-fg" : "border-border hover:border-border-strong",
-            )}
-          >
-            <TeamDot side={teams[0].includes(id) ? "A" : "B"} />
-            <Avatar name={name(id)} src={people[id]?.avatarUrl} size="xs" />
-            <span className="truncate">{name(id)}</span>
-          </button>
-        ))}
+        {[...teams[0], ...teams[1]].map((id) => {
+          const out = eligible != null && !eligible.has(id);
+          return (
+            <button
+              key={id}
+              type="button"
+              disabled={disabled || id === other || out}
+              title={out ? `Precisa de ${CORINGA_MIN_MIXES} mixes para ter média para comparar` : undefined}
+              onClick={() => onChange(value === id ? null : id)}
+              aria-pressed={value === id}
+              className={cn(
+                "flex min-w-0 items-center gap-1.5 rounded-md border px-2 py-1.5 text-left text-xs transition-colors disabled:opacity-40",
+                value === id ? "border-brand bg-brand/12 text-fg" : "border-border hover:border-border-strong",
+              )}
+            >
+              <TeamDot side={teams[0].includes(id) ? "A" : "B"} />
+              <Avatar name={name(id)} src={people[id]?.avatarUrl} size="xs" />
+              <span className="truncate">{name(id)}</span>
+              {out && (
+                <span className="ml-auto hidden shrink-0 rounded border border-dashed border-border-strong px-1 text-[9px] text-muted sm:inline">
+                  poucos mixes
+                </span>
+              )}
+            </button>
+          );
+        })}
       </div>
     </div>
   );
@@ -228,6 +261,7 @@ function OpenForm({
   const [kind, setKind] = useState<Exclude<BetKind, "draw">>(mine && mine.kind !== "draw" ? mine.kind : "sweep");
   const [mvp, setMvp] = useState<string | null>(mine?.mvpId ?? null);
   const [lanterna, setLanterna] = useState<string | null>(mine?.lanternaId ?? null);
+  const [coringa, setCoringa] = useState<string | null>(mine?.coringaId ?? null);
   const [pending, start] = useTransition();
   // Depois de palpitar, as opções ficam recolhidas; "Atualizar palpite" abre de novo.
   const [editing, setEditing] = useState(!mine);
@@ -239,6 +273,7 @@ function OpenForm({
     setKind(mine && mine.kind !== "draw" ? mine.kind : "sweep");
     setMvp(mine?.mvpId ?? null);
     setLanterna(mine?.lanternaId ?? null);
+    setCoringa(mine?.coringaId ?? null);
     setEditing(false);
   };
 
@@ -250,6 +285,7 @@ function OpenForm({
         kind: winner === "draw" ? "draw" : kind,
         mvpId: mvp,
         lanternaId: lanterna,
+        coringaId: bolao.coringa.active ? coringa : null,
       });
       if (r.ok) {
         toast.success(r.message);
@@ -362,6 +398,23 @@ function OpenForm({
             people={people}
             disabled={!loggedIn}
           />
+          {bolao.coringa.active && (
+            // Pode ser o mesmo do MVP ou da lanterna (other = null).
+            <PlayerPicker
+              value={coringa}
+              onChange={setCoringa}
+              other={null}
+              label="Coringa"
+              icon={Spade}
+              points={BOLAO_POINTS.coringa}
+              teams={bolao.teams}
+              people={people}
+              disabled={!loggedIn}
+              isNew
+              hint="Quem vai jogar mais acima da própria média. Vale qualquer um, até o MVP ou a Lanterna que você escolheu."
+              eligible={new Set(bolao.coringa.eligible)}
+            />
+          )}
         </>
       )}
 
@@ -375,6 +428,7 @@ function OpenForm({
                 {betLabel(mine, name)}
                 {mine.mvpId && ` · MVP ${name(mine.mvpId)}`}
                 {mine.lanternaId && ` · Lanterna ${name(mine.lanternaId)}`}
+                {mine.coringaId && ` · Coringa ${name(mine.coringaId)}`}
               </span>
               . Pode mudar até {hourMin(bolao.closesAt)}.
             </p>
@@ -456,6 +510,7 @@ export function PredictionLine({
         ...(p.kind !== "draw" ? [score.score] : []),
         ...(p.mvpId ? [score.mvp] : []),
         ...(p.lanternaId ? [score.lanterna] : []),
+        ...(p.coringaId ? [score.coringa] : []),
       ]
     : [];
   const hits = items.filter(Boolean).length;
@@ -471,19 +526,20 @@ export function PredictionLine({
         {p.kind !== "draw" && <Hit ok={score ? score.score : null}>{p.kind === "sweep" ? "Seca" : "Com deslize"}</Hit>}
         {p.mvpId && <Hit ok={score ? score.mvp : null}>MVP {name(p.mvpId)}</Hit>}
         {p.lanternaId && <Hit ok={score ? score.lanterna : null}>Lanterna {name(p.lanternaId)}</Hit>}
+        {p.coringaId && <Hit ok={score ? score.coringa : null}>Coringa {name(p.coringaId)}</Hit>}
       </div>
     </>
   );
 }
 
-/** Pontos do palpite: "8 de 10". */
-export function PredictionPoints({ points }: { points: number }) {
+/** Pontos do palpite: "8 de 10" (ou "de 12" nos mixes com Coringa). */
+export function PredictionPoints({ points, max = BOLAO_MAX }: { points: number; max?: number }) {
   return (
     <span className="shrink-0 text-right leading-tight">
       <span className={cn("font-display text-lg font-bold tabular", points ? "text-brand" : "text-subtle")}>
         {points}
       </span>
-      <span className="block text-[10px] text-muted">de {BOLAO_MAX}</span>
+      <span className="block text-[10px] text-muted">de {max}</span>
     </span>
   );
 }
@@ -528,6 +584,13 @@ function Results({
           {o.kind && o.kind !== "draw" ? ` (${o.kind === "sweep" ? "vitória seca" : "com deslize"})` : ""} · MVP{" "}
           <span className="text-fg">{name(o.mvpId)}</span> · Lanterna{" "}
           <span className="text-fg">{name(o.lanternaId)}</span>
+          {o.coringaIds && (
+            <>
+              {" "}
+              · Coringa <span className="text-fg">{o.coringaIds.map((id) => name(id)).join(" e ")}</span> (
+              {coringaPct(o.coringaPct)})
+            </>
+          )}
         </p>
       ) : (
         <Split bolao={bolao} teamName={teamName} />
@@ -542,7 +605,7 @@ function Results({
                 <div className="truncate text-sm font-medium">{e.name}</div>
                 <PredictionLine p={e.prediction} score={e.score} names={names} />
               </div>
-              {e.score && <PredictionPoints points={e.score.points} />}
+              {e.score && <PredictionPoints points={e.score.points} max={e.score.max} />}
             </li>
           ))}
         </ul>

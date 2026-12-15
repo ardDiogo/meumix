@@ -338,6 +338,8 @@ describe("Bolão", () => {
       score: hits.includes("p"),
       mvp: hits.includes("m"),
       lanterna: hits.includes("l"),
+      coringa: false,
+      max: 10,
     };
     return {
       userId,
@@ -408,7 +410,7 @@ describe("Bolão", () => {
         progress.some((p) => p.userId === "ze" && p.badgeId === b.id),
         `sem progresso de ${b.rule}`,
       );
-    assert.match(progress.find((p) => p.userId === "ze" && p.badgeId === "b-dina")!.detail, /Melhor bolão: 3 de 10/);
+    assert.match(progress.find((p) => p.userId === "ze" && p.badgeId === "b-dina")!.detail, /Melhor bolão: 3 de 12/);
   });
 
   it("mix sem bolão não mexe nas insígnias do bolão", () => {
