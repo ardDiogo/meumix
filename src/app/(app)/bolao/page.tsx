@@ -287,7 +287,10 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     Pontos{!byRate && " ↓"}
                   </Link>
                 </TH>
-                <TH className="text-right" title="Pontos por palpite (máximo de 10). Em cinza: menos de 3 palpites.">
+                <TH
+                  className="text-right"
+                  title={`Pontos por palpite (máximo de ${BOLAO_BASE_MAX} nos mixes antigos, ${BOLAO_MAX} com o Coringa). Em cinza: menos de 3 palpites.`}
+                >
                   <Link href={sortHref(true)} className={cn("hover:text-fg", byRate && "text-brand")}>
                     Pts/palpite{byRate && " ↓"}
                   </Link>
@@ -302,10 +305,30 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                   className="hidden text-right sm:table-cell"
                   title="Acertou também como foi: vitória seca, com deslize ou empate"
                 >
-                  Seca/deslize
+                  <span className="inline-flex items-center gap-1">
+                    <BetIcon kind="sweep" className="size-[18px]" />
+                    <BetIcon kind="close" className="-ml-1 size-[18px]" />
+                    Seca/deslize
+                  </span>
                 </TH>
-                <TH className="hidden text-right sm:table-cell">MVP</TH>
-                <TH className="hidden text-right sm:table-cell">Lanterna</TH>
+                <TH className="hidden text-right sm:table-cell">
+                  <span className="inline-flex items-center gap-1.5">
+                    <BetIcon kind="mvp" className="size-3.5" /> MVP
+                  </span>
+                </TH>
+                <TH className="hidden text-right sm:table-cell">
+                  <span className="inline-flex items-center gap-1.5">
+                    <BetIcon kind="lanterna" className="size-4" /> Lanterna
+                  </span>
+                </TH>
+                <TH
+                  className="hidden bg-purple-500/8 text-right text-purple-300 sm:table-cell"
+                  title="Acertos do Coringa (vale nos mixes a partir de 15/12)"
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    <BetIcon kind="coringa" className="size-4" /> Coringa
+                  </span>
+                </TH>
               </TR>
             </THead>
             <tbody>
@@ -403,12 +426,15 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     <TD className="hidden text-right sm:table-cell">{r.scores}</TD>
                     <TD className="hidden text-right sm:table-cell">{r.mvps}</TD>
                     <TD className="hidden text-right sm:table-cell">{r.lanternas}</TD>
+                    <TD className="hidden bg-purple-500/6 text-right font-semibold text-purple-300 sm:table-cell">
+                      {r.coringas}
+                    </TD>
                   </TR>
                 );
               })}
               {zeros.length > 0 && (
                 <TR className="hover:bg-transparent">
-                  <TD colSpan={9} className="text-sm text-muted">
+                  <TD colSpan={10} className="text-sm text-muted">
                     <details>
                       <summary className="cursor-pointer select-none">
                         <span className="font-semibold text-fg">{zeros.length} ainda sem pontos</span>
