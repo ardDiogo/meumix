@@ -12,7 +12,6 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Lantern } from "@/components/ui/lantern";
-import { BetIcon } from "@/components/bolao/bet-icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -539,11 +538,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               <StatCard label="MVPs" value={periodStats.mvps} />
               <StatCard label="Lanternas" value={periodStats.lanterns} />
               <StatCard
-                label={
-                  <span className="inline-flex items-center gap-1">
-                    <BetIcon kind="coringa" className="size-3.5" /> Coringas
-                  </span>
-                }
+                label="Coringas"
                 value={myCoringas.length}
                 hint={bestCoringa != null ? `melhor: ${coringaPct(bestCoringa)}` : undefined}
               />
