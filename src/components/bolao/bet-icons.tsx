@@ -3,11 +3,11 @@ import Image from "next/image";
 import { Lantern } from "@/components/ui/lantern";
 import { cn } from "@/lib/utils";
 
-/** O que se palpita no bolão: cada um com o seu ícone (coroa e lanterna dos Destaques; bonecos para o resto). */
+/** O que se palpita no bolão: cada um com o seu ícone (coroa e lanterna dos Destaques, chapéu do Coringa; bonecos para o resto). */
 export type BetIconKind = "mvp" | "lanterna" | "coringa" | "draw" | "sweep" | "close";
 
 const IMAGE: Partial<Record<BetIconKind, string>> = {
-  coringa: "/brand/coringa.png",
+  coringa: "/brand/coringa-chapeu.png",
   draw: "/brand/empate.png",
   sweep: "/brand/vitoria-seca.png",
   close: "/brand/vitoria-deslize.png",
