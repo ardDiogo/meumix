@@ -16,6 +16,7 @@ import { getBolaoRanking, lastBolaoResult, loadBolao } from "@/services/bolao";
 import { playerBadges } from "@/services/badges";
 import { getNextMix } from "@/services/mix-events";
 import { BadgeIcon } from "@/components/badges/badge-icon";
+import { BetIcon, type BetIconKind } from "@/components/bolao/bet-icons";
 import { BolaoWinners } from "@/components/bolao/bolao-panel";
 import { NotifyButton } from "@/components/registrations/mix-day";
 
@@ -233,9 +234,28 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
               ] as const
             ).map(([label, value, key]) => {
               const who = hitters(key);
+              // Ícone do card: o do palpite (no "Vencedor", só quando deu empate).
+              const icon: BetIconKind | null =
+                key === "winner"
+                  ? last.outcome.kind === "draw"
+                    ? "draw"
+                    : null
+                  : key === "score"
+                    ? last.outcome.kind === "draw"
+                      ? null
+                      : last.outcome.kind
+                    : key;
               return (
                 <div key={key} className="rounded-lg border border-border bg-surface-2/50 px-3 py-2">
-                  <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">{label}</div>
+                  <div className="flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
+                    {icon && (
+                      <BetIcon
+                        kind={icon}
+                        className={icon === "sweep" || icon === "close" || icon === "draw" ? "size-5" : "size-4"}
+                      />
+                    )}
+                    {label}
+                  </div>
                   <div className="truncate font-semibold" title={value}>
                     {value}
                   </div>

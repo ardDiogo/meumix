@@ -4,6 +4,7 @@ import { bolaoForMatch } from "@/services/bolao";
 import { Avatar } from "../ui/avatar";
 import { Card } from "../ui/card";
 import { coringaPct } from "@/lib/bolao";
+import { BetIcon } from "./bet-icons";
 import { BolaoWinners, PredictionLine, PredictionPoints } from "./bolao-panel";
 
 /** Bolão conferido na página do mix finalizado (some se ninguém palpitou). */
@@ -28,18 +29,24 @@ export async function BolaoResult({ matchId }: { matchId: string }) {
           {result.outcome.winnerCaptain ? `Time ${result.names[result.outcome.winnerCaptain] ?? "?"}` : "Empate"}{" "}
           {result.outcome.mapsWon}×{result.outcome.mapsLost}
         </span>
+        {result.outcome.kind && (
+          <BetIcon kind={result.outcome.kind} className="mx-0.5 inline-block size-5 align-[-5px]" />
+        )}
         {result.outcome.kind && result.outcome.kind !== "draw"
           ? ` (${result.outcome.kind === "sweep" ? "vitória seca" : "com deslize"})`
           : ""}
-        {" · "}MVP{" "}
+        {" · "}
+        <BetIcon kind="mvp" className="mx-0.5 inline-block size-4 align-[-3px]" /> MVP{" "}
         <span className="text-fg">{result.outcome.mvpId ? (result.names[result.outcome.mvpId] ?? "?") : "—"}</span>
-        {" · "}Lanterna{" "}
+        {" · "}
+        <BetIcon kind="lanterna" className="mx-0.5 inline-block size-4 align-[-3px]" /> Lanterna{" "}
         <span className="text-fg">
           {result.outcome.lanternaId ? (result.names[result.outcome.lanternaId] ?? "?") : "—"}
         </span>
         {result.outcome.coringaIds && (
           <>
-            {" · "}Coringa{" "}
+            {" · "}
+            <BetIcon kind="coringa" className="mx-0.5 inline-block size-4 align-[-3px]" /> Coringa{" "}
             <span className="text-fg">
               {result.outcome.coringaIds.map((id) => result.names[id] ?? "?").join(" e ")}
             </span>{" "}

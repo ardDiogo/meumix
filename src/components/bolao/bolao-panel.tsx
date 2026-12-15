@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Flame, Loader2, Lock, Pencil, Spade, Target, Trophy, X } from "lucide-react";
+import { Check, Loader2, Lock, Pencil, Target, X } from "lucide-react";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import {
 import { cn } from "@/lib/utils";
 import type { BolaoEntry, BolaoView } from "@/services/bolao";
 import { TeamDot } from "../mixes/badges";
+import { BetIcon, BetIconBox, type BetIconKind } from "./bet-icons";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -115,7 +116,7 @@ function PlayerPicker({
   onChange,
   other,
   label,
-  icon: Icon,
+  icon,
   points,
   teams,
   people,
@@ -128,7 +129,7 @@ function PlayerPicker({
   onChange: (id: string | null) => void;
   other: string | null;
   label: string;
-  icon: typeof Trophy;
+  icon: BetIconKind;
   points: number;
   teams: [string[], string[]];
   people: People;
@@ -144,7 +145,7 @@ function PlayerPicker({
   return (
     <div>
       <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-semibold tracking-wider text-muted uppercase">
-        <Icon className="size-3.5" aria-hidden /> {label}{" "}
+        <BetIcon kind={icon} className="size-5" /> {label}{" "}
         <span className="font-normal tracking-normal normal-case">(+{points})</span>
         {isNew && (
           <span className="rounded border border-draw/40 bg-draw/10 px-1 text-[9px] font-bold tracking-wide text-draw">
@@ -328,7 +329,10 @@ function OpenForm({
                     )}
                   >
                     {i === "draw" ? (
-                      "Empate"
+                      <>
+                        {/* No celular, sem ícone (o espaço é dos nomes dos times). */}
+                        <BetIcon kind="draw" className="hidden size-5 sm:block" /> Empate
+                      </>
                     ) : (
                       <>
                         <TeamDot side={i === 0 ? "A" : "B"} /> {teamName(i)}
@@ -362,14 +366,17 @@ function OpenForm({
                     onClick={() => setKind(k)}
                     aria-pressed={kind === k}
                     className={cn(
-                      "rounded-md border px-3 py-2 text-left transition-colors disabled:opacity-50",
+                      "flex items-center gap-2.5 rounded-md border px-2.5 py-2 text-left transition-colors disabled:opacity-50",
                       kind === k ? "border-brand bg-brand/12" : "border-border hover:border-border-strong",
                     )}
                   >
-                    <span className={cn("block text-sm font-semibold", kind === k && "text-brand")}>
-                      {BET_KIND_LABEL[k]}
+                    <BetIconBox kind={k} />
+                    <span className="min-w-0">
+                      <span className={cn("block text-sm font-semibold", kind === k && "text-brand")}>
+                        {BET_KIND_LABEL[k]}
+                      </span>
+                      <span className="block text-[11px] text-muted">{BET_KIND_HINT[k]}</span>
                     </span>
-                    <span className="block text-[11px] text-muted">{BET_KIND_HINT[k]}</span>
                   </button>
                 ))}
               </div>
@@ -381,7 +388,7 @@ function OpenForm({
             onChange={setMvp}
             other={lanterna}
             label="MVP"
-            icon={Trophy}
+            icon="mvp"
             points={BOLAO_POINTS.mvp}
             teams={bolao.teams}
             people={people}
@@ -392,7 +399,7 @@ function OpenForm({
             onChange={setLanterna}
             other={mvp}
             label="Lanterna"
-            icon={Flame}
+            icon="lanterna"
             points={BOLAO_POINTS.lanterna}
             teams={bolao.teams}
             people={people}
@@ -405,7 +412,7 @@ function OpenForm({
               onChange={setCoringa}
               other={null}
               label="Coringa"
-              icon={Spade}
+              icon="coringa"
               points={BOLAO_POINTS.coringa}
               teams={bolao.teams}
               people={people}
@@ -472,7 +479,7 @@ function betLabel(p: Prediction, name: (id: string) => string) {
   return `Time ${p.winnerCaptain ? name(p.winnerCaptain) : "?"} · ${p.kind === "sweep" ? "vitória seca" : "com deslize"}`;
 }
 
-function Hit({ ok, children }: { ok: boolean | null; children: React.ReactNode }) {
+function Hit({ ok, icon, children }: { ok: boolean | null; icon?: BetIconKind; children: React.ReactNode }) {
   return (
     <span
       className={cn(
@@ -487,6 +494,12 @@ function Hit({ ok, children }: { ok: boolean | null; children: React.ReactNode }
     >
       {ok != null &&
         (ok ? <Check className="size-3" aria-label="acertou" /> : <X className="size-3" aria-label="errou" />)}
+      {icon && (
+        <BetIcon
+          kind={icon}
+          className={icon === "sweep" || icon === "close" || icon === "draw" ? "size-[18px]" : "size-4"}
+        />
+      )}
       {children}
     </span>
   );
@@ -522,11 +535,29 @@ export function PredictionLine({
         </div>
       )}
       <div className={cn("flex-wrap gap-1 text-[11px]", score ? "hidden sm:flex" : "flex")}>
-        <Hit ok={score ? score.winner : null}>{p.kind === "draw" ? "Empate" : `Time ${name(p.winnerCaptain!)}`}</Hit>
-        {p.kind !== "draw" && <Hit ok={score ? score.score : null}>{p.kind === "sweep" ? "Seca" : "Com deslize"}</Hit>}
-        {p.mvpId && <Hit ok={score ? score.mvp : null}>MVP {name(p.mvpId)}</Hit>}
-        {p.lanternaId && <Hit ok={score ? score.lanterna : null}>Lanterna {name(p.lanternaId)}</Hit>}
-        {p.coringaId && <Hit ok={score ? score.coringa : null}>Coringa {name(p.coringaId)}</Hit>}
+        <Hit ok={score ? score.winner : null} icon={p.kind === "draw" ? "draw" : undefined}>
+          {p.kind === "draw" ? "Empate" : `Time ${name(p.winnerCaptain!)}`}
+        </Hit>
+        {p.kind !== "draw" && (
+          <Hit ok={score ? score.score : null} icon={p.kind}>
+            {p.kind === "sweep" ? "Seca" : "Com deslize"}
+          </Hit>
+        )}
+        {p.mvpId && (
+          <Hit ok={score ? score.mvp : null} icon="mvp">
+            MVP {name(p.mvpId)}
+          </Hit>
+        )}
+        {p.lanternaId && (
+          <Hit ok={score ? score.lanterna : null} icon="lanterna">
+            Lanterna {name(p.lanternaId)}
+          </Hit>
+        )}
+        {p.coringaId && (
+          <Hit ok={score ? score.coringa : null} icon="coringa">
+            Coringa {name(p.coringaId)}
+          </Hit>
+        )}
       </div>
     </>
   );
@@ -581,13 +612,17 @@ function Results({
           Deu{" "}
           <span className="font-semibold text-fg">{o.winnerCaptain ? `Time ${name(o.winnerCaptain)}` : "empate"}</span>{" "}
           {o.mapsWon}×{o.mapsLost}
-          {o.kind && o.kind !== "draw" ? ` (${o.kind === "sweep" ? "vitória seca" : "com deslize"})` : ""} · MVP{" "}
-          <span className="text-fg">{name(o.mvpId)}</span> · Lanterna{" "}
+          {o.kind && <BetIcon kind={o.kind} className="mx-0.5 inline-block size-5 align-[-5px]" />}
+          {o.kind && o.kind !== "draw" ? ` (${o.kind === "sweep" ? "vitória seca" : "com deslize"})` : ""} ·{" "}
+          <BetIcon kind="mvp" className="mx-0.5 inline-block size-4 align-[-3px]" /> MVP{" "}
+          <span className="text-fg">{name(o.mvpId)}</span> ·{" "}
+          <BetIcon kind="lanterna" className="mx-0.5 inline-block size-4 align-[-3px]" /> Lanterna{" "}
           <span className="text-fg">{name(o.lanternaId)}</span>
           {o.coringaIds && (
             <>
               {" "}
-              · Coringa <span className="text-fg">{o.coringaIds.map((id) => name(id)).join(" e ")}</span> (
+              · <BetIcon kind="coringa" className="mx-0.5 inline-block size-4 align-[-3px]" /> Coringa{" "}
+              <span className="text-fg">{o.coringaIds.map((id) => name(id)).join(" e ")}</span> (
               {coringaPct(o.coringaPct)})
             </>
           )}
