@@ -12,7 +12,7 @@ import {
   betKindOf,
   coringaActive,
 } from "@/lib/bolao";
-import { coringaEligible, coringaResults } from "./coringa";
+import { coringaEligible, coringaHistory, coringaResults } from "./coringa";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { profileAvatars } from "./avatars";
 import { allPages, inChunks } from "./db-batch";
@@ -223,6 +223,11 @@ export async function bolaoForMatch(matchId: string, { withProfiles = true } = {
   const captains = captainsOf(draft as { captain_a: string; captain_b: string } | null, rows);
   const outcome = await matchOutcome(admin, matchId, captains);
   if (!outcome) return null;
+  // Mix de antes do Coringa no bolão: o Coringa do mix só para mostrar (não entra nos pontos).
+  const pastCoringa =
+    withProfiles && !outcome.coringaIds
+      ? ((await coringaHistory().catch(() => ({}) as Record<string, CoringaResult | null>))[matchId] ?? null)
+      : null;
   const ids = [
     ...new Set(
       [
@@ -232,6 +237,7 @@ export async function bolaoForMatch(matchId: string, { withProfiles = true } = {
         outcome.mvpId,
         outcome.lanternaId,
         ...(outcome.coringaIds ?? []),
+        ...(pastCoringa?.ids ?? []),
       ].filter((id): id is string => !!id),
     ),
   ];
@@ -248,7 +254,7 @@ export async function bolaoForMatch(matchId: string, { withProfiles = true } = {
       score: scorePrediction(toPrediction(r), outcome),
     }))
     .sort((a, b) => b.score!.points - a.score!.points || a.name.localeCompare(b.name));
-  return { entries, outcome, names: Object.fromEntries(nameMap) as Record<string, string> };
+  return { entries, outcome, pastCoringa, names: Object.fromEntries(nameMap) as Record<string, string> };
 }
 
 export interface BolaoRankingView {

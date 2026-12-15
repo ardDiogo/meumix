@@ -95,6 +95,10 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
 
   const lastMix = last ? recent.find((m) => m.id === last.matchId) : null;
   const nameOf = (id: string | null) => (id ? (last?.names[id] ?? "Jogador") : "—");
+  // Coringa do mix: o do bolão; nos mixes de antes dele, o do mix (só para mostrar).
+  const coringaCard = last?.outcome.coringaIds
+    ? { ids: last.outcome.coringaIds, pct: last.outcome.coringaPct }
+    : (last?.pastCoringa ?? null);
   const hitters = (k: "winner" | "score" | "mvp" | "lanterna" | "coringa") =>
     last?.entries.filter((e) => e.score?.[k]).map((e) => e.name) ?? [];
 
@@ -197,10 +201,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
             <BolaoWinners entries={last.entries} />
           </div>
           <CardContent
-            className={cn(
-              "grid gap-3 pt-3 sm:grid-cols-2",
-              last.outcome.coringaIds ? "lg:grid-cols-5" : "lg:grid-cols-4",
-            )}
+            className={cn("grid gap-3 pt-3 sm:grid-cols-2", coringaCard ? "lg:grid-cols-5" : "lg:grid-cols-4")}
           >
             {(
               [
@@ -222,11 +223,11 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                 ],
                 ["MVP", nameOf(last.outcome.mvpId), "mvp"],
                 ["Lanterna", nameOf(last.outcome.lanternaId), "lanterna"],
-                ...(last.outcome.coringaIds
+                ...(coringaCard
                   ? ([
                       [
                         "Coringa",
-                        `${last.outcome.coringaIds.map((id) => nameOf(id)).join(" e ")} (${coringaPct(last.outcome.coringaPct)})`,
+                        `${coringaCard.ids.map((id) => nameOf(id)).join(" e ")} (${coringaPct(coringaCard.pct)})`,
                         "coringa",
                       ],
                     ] as const)
@@ -264,7 +265,9 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     {value}
                   </div>
                   <div className="mt-0.5 truncate text-xs text-muted" title={who.join(", ")}>
-                    {who.length ? (
+                    {key === "coringa" && !last.outcome.coringaIds ? (
+                      <span title="O Coringa entrou no bolão em 15/12">não valia no bolão</span>
+                    ) : who.length ? (
                       <span className="text-win">
                         ✓ {who.length} {who.length === 1 ? "acertou" : "acertaram"}
                       </span>
@@ -326,7 +329,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                   </span>
                 </TH>
                 <TH
-                  className="hidden bg-purple-500/8 text-right text-purple-300 sm:table-cell"
+                  className="hidden text-right sm:table-cell"
                   title="Acertos do Coringa (vale nos mixes a partir de 15/12)"
                 >
                   <span className="inline-flex items-center gap-1.5">
@@ -430,9 +433,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                     <TD className="hidden text-right sm:table-cell">{r.scores}</TD>
                     <TD className="hidden text-right sm:table-cell">{r.mvps}</TD>
                     <TD className="hidden text-right sm:table-cell">{r.lanternas}</TD>
-                    <TD className="hidden bg-purple-500/6 text-right font-semibold text-purple-300 sm:table-cell">
-                      {r.coringas}
-                    </TD>
+                    <TD className="hidden text-right sm:table-cell">{r.coringas}</TD>
                   </TR>
                 );
               })}
