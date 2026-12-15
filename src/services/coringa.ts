@@ -1,6 +1,6 @@
 import "server-only";
-import { CORINGA_MIN_MIXES, CORINGA_SINCE, type CoringaResult } from "@/lib/bolao";
-import { coringaByMatch, type CoringaRecord } from "@/lib/coringa";
+import { CORINGA_MIN_MIXES, type CoringaResult } from "@/lib/bolao";
+import { coringaByMatch, coringaByOverall, type CoringaRecord, type CoringaMatch } from "@/lib/coringa";
 import { CacheUnavailable, DATA_TAGS, sharedCache } from "@/lib/shared-cache";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { allPages } from "./db-batch";
@@ -12,10 +12,10 @@ import { allPages } from "./db-batch";
  */
 type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
 
-/** Coringa de todos os mixes (histórico) e quais valem no bolão (a partir de `CORINGA_SINCE`). */
+/** Coringa de cada mix para mostrar (todos) e o do bolão (a partir de `CORINGA_SINCE`, congelado). */
 interface Coringas {
   all: Record<string, CoringaResult | null>;
-  active: string[];
+  bolao: Record<string, CoringaResult | null>;
 }
 
 async function computeCoringas(admin: Admin): Promise<Coringas> {
@@ -52,21 +52,19 @@ async function computeCoringas(admin: Admin): Promise<Coringas> {
     });
     byMatch.set(r.match_id, list);
   }
-  const all = coringaByMatch(
-    matches.map((m) => ({
-      id: m.id,
-      eventDate: m.event_date,
-      createdAt: m.finalized_at,
-      records: byMatch.get(m.id) ?? [],
-    })),
-    { all: true },
-  );
-  return { all, active: matches.filter((m) => m.event_date >= CORINGA_SINCE).map((m) => m.id) };
+  const list: CoringaMatch[] = matches.map((m) => ({
+    id: m.id,
+    eventDate: m.event_date,
+    createdAt: m.finalized_at,
+    records: byMatch.get(m.id) ?? [],
+  }));
+  // Para mostrar: o 1º do Desempenho no mix. Bolão: congelado com a média de antes do mix.
+  return { all: coringaByOverall(list), bolao: coringaByMatch(list) };
 }
 
 const cachedCoringas = sharedCache(
-  // Nome novo: o valor guardado mudou de formato (histórico + os que valem no bolão).
-  "coringa:historico",
+  // Nome novo: o valor guardado mudou de formato (para mostrar + o do bolão).
+  "coringa:v3",
   async () => {
     const admin = createSupabaseAdminClient();
     if (!admin) throw new CacheUnavailable("sem a chave do servidor");
@@ -79,8 +77,8 @@ async function loadCoringas(): Promise<Coringas> {
   const cached = await cachedCoringas();
   if (cached) return cached;
   const admin = createSupabaseAdminClient();
-  if (!admin) return { all: {}, active: [] };
-  return computeCoringas(admin).catch(() => ({ all: {}, active: [] }));
+  if (!admin) return { all: {}, bolao: {} };
+  return computeCoringas(admin).catch(() => ({ all: {}, bolao: {} }));
 }
 
 /**
@@ -88,11 +86,10 @@ async function loadCoringas(): Promise<Coringas> {
  * Falha aberta: sem dados, sem Coringa.
  */
 export async function coringaResults(): Promise<Record<string, CoringaResult | null>> {
-  const { all, active } = await loadCoringas();
-  return Object.fromEntries(active.filter((id) => id in all).map((id) => [id, all[id] ?? null]));
+  return (await loadCoringas()).bolao;
 }
 
-/** Coringa de todos os mixes, inclusive os antigos (só para mostrar: destaques, tabela e perfil). */
+/** Coringa de cada mix para mostrar: o 1º do Desempenho no mix (destaques, tabela, imagem, perfil). */
 export async function coringaHistory(): Promise<Record<string, CoringaResult | null>> {
   return (await loadCoringas()).all;
 }

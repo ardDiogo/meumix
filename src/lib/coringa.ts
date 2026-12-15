@@ -59,61 +59,62 @@ const statRow = (r: CoringaRecord) =>
   }) as StatRow;
 
 /**
- * Coringa de cada mix com Coringa (data a partir de `CORINGA_SINCE`), numa passada pela
- * história em ordem. Só entra quem tinha `CORINGA_MIN_MIXES` mixes antes. Sem ninguém
- * elegível, o mix fica sem Coringa (null). Com `all`, também os mixes antigos (histórico,
- * só para mostrar; o bolão só conta a partir de `CORINGA_SINCE`): num mix antigo em que
- * ninguém tinha `CORINGA_MIN_MIXES` mixes antes (começo da liga), o Coringa é o 1º do
- * "Geral" do Desempenho no mix, com a média nos OUTROS mixes (antes e depois).
+ * Coringa do BOLÃO de cada mix com Coringa (data a partir de `CORINGA_SINCE`), numa passada
+ * pela história em ordem: média só dos mixes anteriores, para os pontos não mudarem depois.
+ * Só entra quem tinha `CORINGA_MIN_MIXES` mixes antes. Sem ninguém elegível, null.
  */
-export function coringaByMatch(
-  matches: CoringaMatch[],
-  { all = false }: { all?: boolean } = {},
-): Record<string, CoringaResult | null> {
+export function coringaByMatch(matches: CoringaMatch[]): Record<string, CoringaResult | null> {
   const ordered = [...matches].sort(
     (a, b) =>
       a.eventDate.localeCompare(b.eventDate) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
   );
   const acc = new Map<string, Acc>();
   const out: Record<string, CoringaResult | null> = {};
-  // Mixes antigos sem ninguém elegível: conferidos no fim, com a média de toda a história menos o mix.
-  const fallback: CoringaMatch[] = [];
   for (const m of ordered) {
-    if (all || coringaActive(m.eventDate)) {
-      let best: CoringaResult | null = null;
-      for (const r of m.records) {
+    if (coringaActive(m.eventDate))
+      out[m.id] = bestOf(m, (r) => {
         const a = acc.get(r.userId);
-        if (!a || a.mixes < CORINGA_MIN_MIXES) continue;
-        const value = overall(statRow(r), averageOf(a))?.value;
-        if (value == null) continue;
-        if (!best || value > best.pct + 1e-9) best = { ids: [r.userId], pct: value };
-        else if (Math.abs(value - best.pct) <= 1e-9 && !best.ids.includes(r.userId)) best.ids.push(r.userId);
-      }
-      out[m.id] = best;
-      if (!best && all && !coringaActive(m.eventDate)) fallback.push(m);
-    }
+        return a && a.mixes >= CORINGA_MIN_MIXES ? a : null;
+      });
     // Depois de conferir, este mix entra na média dos próximos.
     for (const r of m.records) add(acc, r, 1);
   }
-  // `acc` agora tem a história toda: tira o próprio mix e fica a média "nos outros mixes".
-  for (const m of fallback) {
+  return out;
+}
+
+/**
+ * Coringa de cada mix para MOSTRAR (destaques, tabela, imagem, perfil, líderes): o 1º do
+ * "Geral" do Desempenho no mix, com a média de cada um nos OUTROS mixes (antes e depois).
+ * Acompanha o quadro, então pode mudar quando novos mixes acontecem (o bolão não muda).
+ */
+export function coringaByOverall(matches: CoringaMatch[]): Record<string, CoringaResult | null> {
+  const total = new Map<string, Acc>();
+  for (const m of matches) for (const r of m.records) add(total, r, 1);
+  const out: Record<string, CoringaResult | null> = {};
+  for (const m of matches) {
+    // Média nos outros mixes = história toda menos este mix.
     const others = new Map<string, Acc>();
-    for (const r of m.records) {
-      const a = others.get(r.userId) ?? { ...acc.get(r.userId)! };
-      add(others, r, -1, a);
-    }
-    let best: CoringaResult | null = null;
-    for (const r of m.records) {
+    for (const r of m.records) add(others, r, -1, others.get(r.userId) ?? { ...total.get(r.userId)! });
+    out[m.id] = bestOf(m, (r) => {
       const a = others.get(r.userId)!;
-      if (a.mixes < 1) continue;
-      const value = overall(statRow(r), averageOf(a))?.value;
-      if (value == null) continue;
-      if (!best || value > best.pct + 1e-9) best = { ids: [r.userId], pct: value };
-      else if (Math.abs(value - best.pct) <= 1e-9 && !best.ids.includes(r.userId)) best.ids.push(r.userId);
-    }
-    out[m.id] = best;
+      return a.mixes >= 1 ? a : null;
+    });
   }
   return out;
+}
+
+/** Quem mais passou da própria média no mix (empate exato: todos). */
+function bestOf(m: CoringaMatch, avgOf: (r: CoringaRecord) => Acc | null): CoringaResult | null {
+  let best: CoringaResult | null = null;
+  for (const r of m.records) {
+    const a = avgOf(r);
+    if (!a) continue;
+    const value = overall(statRow(r), averageOf(a))?.value;
+    if (value == null) continue;
+    if (!best || value > best.pct + 1e-9) best = { ids: [r.userId], pct: value };
+    else if (Math.abs(value - best.pct) <= 1e-9 && !best.ids.includes(r.userId)) best.ids.push(r.userId);
+  }
+  return best;
 }
 
 /** Soma (sign 1) ou tira (sign -1) uma linha da média de um jogador. */
