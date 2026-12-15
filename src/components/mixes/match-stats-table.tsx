@@ -8,7 +8,10 @@ import { MapIcon } from "@/components/maps/map-icon";
 import type { GcMapStored } from "@/lib/gc-api";
 import { aggregateGc, type GcLine } from "@/lib/gc-analysis";
 import { mapName } from "@/lib/maps";
-import { byMixScore, diffOf, kdrOf, mixScore, type StatRow } from "@/lib/match-highlights";
+import { byMixScore, diffOf, kdrOf, matchHighlights, mixScore, type StatRow } from "@/lib/match-highlights";
+import { coringaPct, type CoringaResult } from "@/lib/bolao";
+import { BetIcon } from "../bolao/bet-icons";
+import { Lantern } from "../ui/lantern";
 import { deathSplit, PTS, ptsShown } from "@/lib/match-rules";
 import type { MapId } from "@/types/domain";
 import { cn } from "@/lib/utils";
@@ -424,13 +427,24 @@ export function MatchStatsTable({
   gcMaps = [],
   viewerId,
   teamNames,
+  coringa = null,
 }: {
   rows: StatRow[];
   gcMaps?: GcMapStored[];
   viewerId?: string | null;
   teamNames?: [string, string];
+  /** Coringa do mix (quem mais jogou acima da própria média), para a etiqueta. */
+  coringa?: CoringaResult | null;
 }) {
   const [byTeam, setByTeam] = useState(false);
+  // Etiquetas ao lado do nome: MVP e lanterna (os mesmos dos destaques) e o Coringa.
+  const tags = useMemo(() => {
+    const list = matchHighlights(rows);
+    return {
+      mvp: list.find((h) => h.key === "mvp")?.row.key ?? null,
+      worst: list.find((h) => h.key === "worst")?.row.key ?? null,
+    };
+  }, [rows]);
   const withGc = gcMaps.length > 0;
   const [tab, setTab] = useState<Tab>("geral");
   const [only, setOnly] = useState<number | null>(null);
@@ -664,6 +678,24 @@ export function MatchStatsTable({
                             </span>
                           )}
                           {r.elo != null && <LevelBadge elo={r.elo} />}
+                          {r.key === tags.mvp && (
+                            <span className="shrink-0 rounded bg-amber-400/15 px-1.5 text-[10px] font-bold tracking-wide text-amber-300">
+                              MVP
+                            </span>
+                          )}
+                          {r.key === tags.worst && (
+                            <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-loss/15 px-1.5 text-[10px] font-bold tracking-wide text-loss">
+                              <Lantern className="size-3" glow={false} /> LANTERNA
+                            </span>
+                          )}
+                          {coringa && r.userId && coringa.ids.includes(r.userId) && (
+                            <span
+                              className="inline-flex shrink-0 items-center gap-0.5 rounded bg-purple-500/20 px-1.5 text-[10px] font-bold tracking-wide text-purple-300"
+                              title={`Coringa do mix: ${coringaPct(coringa.pct)} da própria média`}
+                            >
+                              <BetIcon kind="coringa" className="size-3" /> CORINGA {coringaPct(coringa.pct)}
+                            </span>
+                          )}
                           {!!viewerId && r.userId === viewerId && (
                             <span className="rounded bg-brand/15 px-1 text-[10px] font-bold text-brand uppercase">
                               você

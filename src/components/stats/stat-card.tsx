@@ -7,7 +7,7 @@ export function StatCard({
   accent,
   className,
 }: {
-  label: string;
+  label: React.ReactNode;
   value: React.ReactNode;
   hint?: React.ReactNode;
   accent?: boolean;

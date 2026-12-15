@@ -12,6 +12,7 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Lantern } from "@/components/ui/lantern";
+import { BetIcon } from "@/components/bolao/bet-icons";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -50,6 +51,8 @@ import { MIN_PROFILE_MAPS, playerProfileView } from "@/lib/gc-profile";
 import { StyleBadge } from "@/components/stats/style-badge";
 import type { CompareSide } from "@/components/players/compare-players";
 import { mixesInPeriod, parsePlayerPeriod, playerPeriods } from "@/lib/player-period";
+import { coringaHistory } from "@/services/coringa";
+import { coringaPct } from "@/lib/bolao";
 import { PeriodSelect } from "@/components/players/period-select";
 import { getDataSource } from "@/services";
 import {
@@ -120,6 +123,13 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   const period = parsePlayerPeriod(periodo, playedMixes);
   const periodStats =
     period.value === "geral" ? stats : aggregatePlayer(player.id, mixesInPeriod(playedMixes, period.value, ds.now()));
+  // Vezes que foi o Coringa no período (inclusive nos mixes antes do Coringa do bolão) e o melhor %.
+  const coringas =
+    kind === "supabase" ? await coringaHistory().catch(() => ({}) as Awaited<ReturnType<typeof coringaHistory>>) : {};
+  const myCoringas = mixesInPeriod(playedMixes, period.value, ds.now())
+    .map((m) => coringas[m.id])
+    .filter((c) => c != null && c.ids.includes(player.id));
+  const bestCoringa = myCoringas.length ? Math.max(...myCoringas.map((c) => c!.pct)) : null;
   // Perfil de jogo (radar da GC): mixes do período, do mais novo para o mais antigo.
   const newestIds = (mixes: typeof playedMixes) =>
     [...mixes]
@@ -519,7 +529,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
                 className={periodStats.kd >= 1 ? "text-win" : "text-loss"}
               />
             </dl>
-            <div className="grid grid-cols-2 gap-3 border-t border-border p-4 sm:grid-cols-4 xl:grid-cols-8">
+            <div className="grid grid-cols-2 gap-3 border-t border-border p-4 sm:grid-cols-3 lg:grid-cols-5 xl:grid-cols-9">
               <StatCard label="Kills" value={periodStats.kills} />
               <StatCard label="Mortes" value={periodStats.deaths} />
               <StatCard label="First kills" value={periodStats.firstKills} />
@@ -528,6 +538,16 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               <StatCard label="KAST" value={formatPercent(periodStats.kast)} />
               <StatCard label="MVPs" value={periodStats.mvps} />
               <StatCard label="Lanternas" value={periodStats.lanterns} />
+              <StatCard
+                label={
+                  <span className="inline-flex items-center gap-1 text-purple-400">
+                    <BetIcon kind="coringa" className="size-3.5" /> Coringas
+                  </span>
+                }
+                value={myCoringas.length}
+                hint={bestCoringa != null ? `melhor: ${coringaPct(bestCoringa)}` : undefined}
+                className="border-purple-500/45 bg-gradient-to-br from-purple-500/15 via-surface to-surface"
+              />
             </div>
           </>
         ) : (

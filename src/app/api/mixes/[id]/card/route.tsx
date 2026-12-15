@@ -13,7 +13,7 @@ import { getGcMaps } from "@/services/gc-maps";
 import { mapIcon, mapName } from "@/lib/maps";
 import { seriesScore, seriesWinner } from "@/lib/stats";
 import { getMatchReport, playerAverages } from "@/services/match-report";
-import { coringaResults } from "@/services/coringa";
+import { coringaHistory } from "@/services/coringa";
 import { coringaPct } from "@/lib/bolao";
 import { NO_AVG, overall, toneColor } from "@/lib/performance";
 import { getDataSource } from "@/services";
@@ -279,8 +279,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
   const score = seriesScore(mix) ?? [0, 0];
   const origin = new URL(request.url).origin;
 
-  // Coringa do mix (o mesmo do bolão); falha = sem o card.
-  const coringa = (await coringaResults().catch(() => ({}) as Awaited<ReturnType<typeof coringaResults>>))[id] ?? null;
+  // Coringa do mix (o mesmo do bolão; nos mixes antigos, só para mostrar); falha = sem o card.
+  const coringa = (await coringaHistory().catch(() => ({}) as Awaited<ReturnType<typeof coringaHistory>>))[id] ?? null;
   const jokers = (coringa?.ids ?? []).map((u) => rows.find((r) => r.userId === u)).filter((r) => r != null);
   const joker = jokers[0] ?? null;
   // Coringa e lanterna lado a lado: cards mais compactos.
@@ -948,7 +948,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                 <div style={{ display: "flex", width: 5, height: 26, borderRadius: 3, background: barColor(r.team) }} />
                 <Avatar name={r.name} src={avatar(r)} size={34} ring={ring(r)} />
                 <span style={{ fontWeight: 700, whiteSpace: "nowrap" }}>
-                  {r.name.length > 18 ? `${r.name.slice(0, 17)}…` : r.name}
+                  {/* Com duas etiquetas (ex.: MVP e Coringa), o nome fica mais curto. */}
+                  {cut(r.name, jokers.includes(r) && (r === mvp || r === worst) ? 12 : 18)}
                 </span>
                 {(r === mvp || r === worst) && (
                   <span
@@ -968,6 +969,27 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
                       <img src={lanternImg} width={11} height={14} alt="" style={{ marginRight: 3 }} />
                     ) : null}
                     {r === mvp ? "MVP" : "LANTERNA"}
+                  </span>
+                )}
+                {jokers.includes(r) && (
+                  <span
+                    style={{
+                      display: "flex",
+                      alignItems: "center",
+                      fontSize: 10.5,
+                      fontWeight: 700,
+                      letterSpacing: 1,
+                      padding: "3px 6px",
+                      borderRadius: 5,
+                      color: "#D8B4FE",
+                      background: "rgba(168,85,247,0.2)",
+                    }}
+                  >
+                    {jokerImg ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img src={jokerImg} width={13} height={13} alt="" style={{ marginRight: 3 }} />
+                    ) : null}
+                    CORINGA
                   </span>
                 )}
               </div>

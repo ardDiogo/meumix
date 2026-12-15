@@ -61,9 +61,13 @@ const statRow = (r: CoringaRecord) =>
 /**
  * Coringa de cada mix com Coringa (data a partir de `CORINGA_SINCE`), numa passada pela
  * história em ordem. Só entra quem tinha `CORINGA_MIN_MIXES` mixes antes. Sem ninguém
- * elegível, o mix fica sem Coringa (null).
+ * elegível, o mix fica sem Coringa (null). Com `all`, também os mixes antigos (histórico,
+ * só para mostrar; o bolão só conta a partir de `CORINGA_SINCE`).
  */
-export function coringaByMatch(matches: CoringaMatch[]): Record<string, CoringaResult | null> {
+export function coringaByMatch(
+  matches: CoringaMatch[],
+  { all = false }: { all?: boolean } = {},
+): Record<string, CoringaResult | null> {
   const ordered = [...matches].sort(
     (a, b) =>
       a.eventDate.localeCompare(b.eventDate) || a.createdAt.localeCompare(b.createdAt) || a.id.localeCompare(b.id),
@@ -71,7 +75,7 @@ export function coringaByMatch(matches: CoringaMatch[]): Record<string, CoringaR
   const acc = new Map<string, Acc>();
   const out: Record<string, CoringaResult | null> = {};
   for (const m of ordered) {
-    if (coringaActive(m.eventDate)) {
+    if (all || coringaActive(m.eventDate)) {
       let best: CoringaResult | null = null;
       for (const r of m.records) {
         const a = acc.get(r.userId);

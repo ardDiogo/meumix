@@ -36,6 +36,21 @@ describe("coringaByMatch", () => {
     assert.deepEqual(Object.keys(out), []);
   });
 
+  it("histórico (all): mixes antigos também têm Coringa, e os que valem no bolão não mudam", () => {
+    const old = [...history(), match("2026-12-08", [rec("a", 20, 20), rec("b", 30, 20), rec("c", 18, 20)])];
+    const now = match("2026-12-16", [rec("a", 26, 20), rec("b", 20, 20), rec("c", 18, 20)]);
+    const bolao = coringaByMatch([...old, now]);
+    const all = coringaByMatch([...old, now], { all: true });
+    // Os 3 primeiros: ninguém tinha 3 mixes antes (sem Coringa); o de 08/12 já tem.
+    assert.deepEqual(
+      old.slice(0, 3).map((m) => all[m.id]),
+      [null, null, null],
+    );
+    assert.deepEqual(all[old[3]!.id]!.ids, ["b"]);
+    assert.equal(old[3]!.id in bolao, false, "o bolão continua sem o mix antigo");
+    assert.deepEqual(all[now.id], bolao[now.id]);
+  });
+
   it("quem mais passou da própria média, com a média só dos mixes anteriores", () => {
     const now = match("2026-12-16", [rec("a", 22, 20), rec("b", 30, 20), rec("c", 18, 20)]);
     // Um mix depois (b vai muito bem): não muda o Coringa do mix de 16/12.
