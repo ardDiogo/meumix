@@ -9,6 +9,7 @@ import { RankingTable } from "@/components/rankings/ranking-table";
 import { getDataSource } from "@/services";
 import { getRanking, parsePeriod, RANKING_PERIODS } from "@/services/queries";
 import { getSession } from "@/services/auth";
+import { coringaHistory } from "@/services/coringa";
 
 export const metadata: Metadata = { title: "Rankings" };
 
@@ -16,11 +17,17 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
   const sp = await searchParams;
   const period = parsePeriod(sp.periodo);
   const query = typeof sp.q === "string" ? sp.q.slice(0, 64) : "";
-  const [{ kind, rows, total }, community, session] = await Promise.all([
+  const [ranking, community, session, history] = await Promise.all([
     getRanking({ period, query }),
     getDataSource().getCommunity(),
     getSession().catch(() => null),
+    // Coringa de cada mix (o mesmo do Desempenho no mix); falha = zero.
+    coringaHistory().catch(() => ({}) as Awaited<ReturnType<typeof coringaHistory>>),
   ]);
+  const { kind, total } = ranking;
+  const coringas = new Map<string, number>();
+  for (const id of ranking.mixIds) for (const u of history[id]?.ids ?? []) coringas.set(u, (coringas.get(u) ?? 0) + 1);
+  const rows = ranking.rows.map((r) => ({ ...r, coringas: coringas.get(r.player.id) ?? 0 }));
 
   const href = (p: string) => {
     const params = new URLSearchParams({ periodo: p });

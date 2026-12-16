@@ -98,6 +98,13 @@ const COLS: Col[] = [
   { key: "fk", label: "FK", title: "First kills", value: (r) => r.stats.firstKills, wide: true },
   { key: "mvp", label: "MVP", title: "Vezes MVP do mix", value: (r) => r.stats.mvps },
   { key: "lant", label: "Lant.", title: "Vezes lanterna do mix", value: (r) => r.stats.lanterns, wide: true },
+  {
+    key: "coringa",
+    label: "Coringa",
+    title: "Vezes Coringa do mix (quem mais jogou acima da própria média)",
+    value: (r) => r.coringas ?? 0,
+    wide: true,
+  },
 ];
 
 /**

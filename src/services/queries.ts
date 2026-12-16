@@ -90,6 +90,8 @@ export function rankingFrom(
     kind: ds.kind,
     rows: q ? rows.filter((r) => normalize(r.player.nickname).includes(q)) : rows,
     total: rows.length,
+    /** Ids dos mixes do período (ex.: para contar os Coringas). */
+    mixIds: periodMixes.map((m) => m.id),
   };
 }
 

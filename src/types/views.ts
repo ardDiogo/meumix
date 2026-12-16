@@ -33,6 +33,8 @@ export interface RankingRow {
   stats: PlayerAggregate;
   /** Posições ganhas (+) ou perdidas (−) no período; Geral: null. */
   positionChange?: number | null;
+  /** Vezes Coringa do mix no período (só na página do ranking). */
+  coringas?: number;
 }
 
 export type RankingPeriod = "7d" | "30d" | "90d" | "all";
