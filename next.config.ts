@@ -30,6 +30,8 @@ function securityHeaders() {
     { key: "X-Content-Type-Options", value: "nosniff" },
     { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
     { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=(), usb=()" },
+    // HSTS: depois da 1ª visita, o navegador só abre o site por https (1 ano; sem subdomínios).
+    ...(dev ? [] : [{ key: "Strict-Transport-Security", value: "max-age=31536000" }]),
   ];
 }
 

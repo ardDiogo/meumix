@@ -9,5 +9,7 @@ let client: ReturnType<typeof createBrowserClient> | null = null;
 export function getSupabaseBrowserClient() {
   const config = supabaseConfig();
   if (!config) return null;
-  return (client ??= createBrowserClient(config.url, config.anonKey));
+  // No https, os cookies que o navegador renova também saem com Secure (como os do servidor).
+  const secure = typeof location !== "undefined" && location.protocol === "https:";
+  return (client ??= createBrowserClient(config.url, config.anonKey, secure ? { cookieOptions: { secure: true } } : {}));
 }
