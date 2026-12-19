@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { BET_KIND_LABEL, BOLAO_BASE_MAX, BOLAO_MAX, BOLAO_POINTS, coringaPct } from "@/lib/bolao";
+import { BET_KIND_LABEL, BOLAO_BASE_MAX, BOLAO_MAX, BOLAO_POINTS, bolaoClosesAt, coringaPct } from "@/lib/bolao";
 import { mixHref } from "@/lib/mix-slug";
 import { cn } from "@/lib/utils";
 import { getDataSource } from "@/services";
@@ -81,7 +81,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
       ? loadBolao({
           scheduleId: nm.schedule.id,
           date: nm.occurrence.date,
-          closesAt: nm.occurrence.eventAt,
+          closesAt: bolaoClosesAt(nm.occurrence.eventAt, nm.draft.completedAt),
           captains: [nm.draft.captainA, nm.draft.captainB],
           teams: [nm.draft.teamA, nm.draft.teamB],
           finalizedMatchId: nm.finalizedMatchId,
@@ -108,7 +108,7 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
     <>
       <PageHeader
         title="Bolão"
-        description="Palpite em todo mix, jogando ou não: vale só a glória (e a zoeira). O bolão abre quando os times são definidos e fecha no horário do mix."
+        description="Palpite em todo mix, jogando ou não: vale só a glória (e a zoeira). O bolão abre quando os times são definidos e fecha 15 minutos depois do horário do mix (ou do fechamento dos times, se atrasar)."
       />
 
       {/* Bolão do próximo mix */}
@@ -131,9 +131,9 @@ export default async function BolaoPage({ searchParams }: PageProps<"/bolao">) {
                 </div>
                 <div className="text-sm text-muted">
                   {!teamsSet
-                    ? `Abre quando os times forem definidos e fecha às ${hourMin(nm.occurrence.eventAt)} (no horário do mix).`
+                    ? `Abre quando os times forem definidos e fecha às ${hourMin(bolaoClosesAt(nm.occurrence.eventAt, null))} (ou 15 min depois do fechamento dos times, se atrasar).`
                     : nextBolao?.status === "open"
-                      ? `Fecha em ${until(nm.occurrence.eventAt, now)} (no horário do mix) · ${nextBolao.total} palpite${nextBolao.total === 1 ? "" : "s"}`
+                      ? `Fecha em ${until(new Date(nextBolao.closesAt), now)} (às ${hourMin(new Date(nextBolao.closesAt))}) · ${nextBolao.total} palpite${nextBolao.total === 1 ? "" : "s"}`
                       : "Aguardando o resultado do mix."}
                 </div>
               </div>

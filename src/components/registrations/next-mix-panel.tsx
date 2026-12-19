@@ -24,6 +24,7 @@ import { AdminActions, NotifyButton } from "./mix-day";
 import { getNextMixForRequest, playersOutsideList, type Registration } from "@/services/mix-events";
 import { getPickInfo } from "@/services/pick-info";
 import { loadBolao } from "@/services/bolao";
+import { bolaoClosesAt } from "@/lib/bolao";
 import { BolaoPanel } from "../bolao/bolao-panel";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
@@ -404,13 +405,13 @@ export async function NextMixPanel() {
         return {};
       })
     : {};
-  // Bolão: abre com os times definidos e fecha no horário do mix (falha = sem bolão).
+  // Bolão: abre com os times definidos e fecha 15 min depois do fechamento dos times (falha = sem bolão).
   const bolao =
     draft?.status === "completed"
       ? await loadBolao({
           scheduleId: schedule.id,
           date: occurrence.date,
-          closesAt: occurrence.eventAt,
+          closesAt: bolaoClosesAt(occurrence.eventAt, draft.completedAt),
           captains: [draft.captainA, draft.captainB],
           teams: [draft.teamA, draft.teamB],
           finalizedMatchId: result.mix.finalizedMatchId,

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import {
   betKindOf,
+  bolaoClosesAt,
   BOLAO_BASE_MAX,
   BOLAO_MAX,
   coringaActive,
@@ -241,5 +242,28 @@ describe("Coringa", () => {
       rows.map((r) => [r.points, r.maxPoints, r.coringas]),
       [[22, 22, 1]],
     );
+  });
+});
+
+describe("bolaoClosesAt", () => {
+  const mix = new Date("2026-12-19T21:00:00-03:00");
+  const at = (hm: string) => new Date(`2026-12-19T${hm}:00-03:00`);
+  const hm = (d: Date) =>
+    d.toLocaleTimeString("pt-BR", { timeZone: "America/Sao_Paulo", hour: "2-digit", minute: "2-digit" });
+
+  it("times fechados no horário (ou antes): horário do mix + 15", () => {
+    assert.equal(hm(bolaoClosesAt(mix, at("21:00"))), "21:15");
+    assert.equal(hm(bolaoClosesAt(mix, at("20:30"))), "21:15");
+  });
+  it("times fechados depois: fechamento real + 15", () => {
+    assert.equal(hm(bolaoClosesAt(mix, at("21:05"))), "21:20");
+    assert.equal(hm(bolaoClosesAt(mix, at("21:10"))), "21:25");
+    assert.equal(hm(bolaoClosesAt(mix, at("21:20"))), "21:35");
+    assert.equal(hm(bolaoClosesAt(mix, at("21:20").toISOString())), "21:35");
+  });
+  it("sem o horário do fechamento: horário do mix + 15", () => {
+    assert.equal(hm(bolaoClosesAt(mix, null)), "21:15");
+    assert.equal(hm(bolaoClosesAt(mix, undefined)), "21:15");
+    assert.equal(hm(bolaoClosesAt(mix, "lixo")), "21:15");
   });
 });

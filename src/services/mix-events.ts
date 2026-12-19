@@ -178,6 +178,8 @@ export interface DraftView {
   /** Ordem de escolha (o capitão é o 1º). */
   teamA: string[];
   teamB: string[];
+  /** Quando os times foram fechados (ISO; null sem a migração 0070 ou fora do "completed"). */
+  completedAt: string | null;
 }
 
 export interface NextMix {
@@ -547,6 +549,7 @@ export async function loadDraft(scheduleId: string, date: string): Promise<Draft
     picksInTurn: data.picks_in_turn,
     teamA: data.team_a ?? [],
     teamB: data.team_b ?? [],
+    completedAt: data.completed_at ?? null,
   };
 }
 

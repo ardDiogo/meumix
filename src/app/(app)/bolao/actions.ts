@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { CORINGA_MIN_MIXES, coringaActive, type BetKind } from "@/lib/bolao";
+import { bolaoClosesAt, CORINGA_MIN_MIXES, coringaActive, type BetKind } from "@/lib/bolao";
 import { currentOccurrence } from "@/lib/mix-schedule";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
@@ -13,10 +13,14 @@ export type BolaoResult = { ok: true; message: string } | { ok: false; message: 
 const fail = (message: string): BolaoResult => ({ ok: false, message });
 
 const KINDS = new Set(["sweep", "close", "draw"]);
+const hourMin = (d: Date) =>
+  d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" });
+const DRAFT_COLS = "status, captain_a, captain_b, team_a, team_b";
 
 /**
  * Palpite no bolão: qualquer usuário cadastrado (jogando ou não), com os times
- * definidos, até o horário de início do mix. Pode mudar até fechar.
+ * definidos, até 15 minutos depois do fechamento real dos times (nunca antes do horário
+ * do mix + 15). Pode mudar até fechar. Esta é a validação definitiva do prazo.
  */
 export async function savePrediction(
   scheduleId: string,
@@ -41,15 +45,23 @@ export async function savePrediction(
   if (!row) return fail("Este mix não está mais disponível.");
   const occurrence = currentOccurrence(toSchedule(row as ScheduleRow), new Date());
   if (!occurrence || occurrence.date !== date) return fail("Este mix não está mais disponível.");
-  if (Date.now() >= occurrence.eventAt.getTime()) return fail("O bolão fechou: o mix já começou.");
 
   const key = { schedule_id: scheduleId, event_date: date };
-  const [{ data: draft }, { data: match }] = await Promise.all([
-    admin.from("mix_draft_state").select("status, captain_a, captain_b, team_a, team_b").match(key).maybeSingle(),
+  const loadDraft = async () => {
+    const withTime = await admin.from("mix_draft_state").select(`${DRAFT_COLS}, completed_at`).match(key).maybeSingle();
+    if (!withTime.error) return withTime.data;
+    // Sem a migração 0070 (coluna completed_at): fecha no horário do mix + 15.
+    const { data } = await admin.from("mix_draft_state").select(DRAFT_COLS).match(key).maybeSingle();
+    return data ? { ...data, completed_at: null } : null;
+  };
+  const [draft, { data: match }] = await Promise.all([
+    loadDraft(),
     admin.from("mix_matches").select("id").match(key).maybeSingle(),
   ]);
   if (match) return fail("O bolão fechou: o mix já foi finalizado.");
   if (draft?.status !== "completed") return fail("O bolão abre quando os times estiverem definidos.");
+  const closesAt = bolaoClosesAt(occurrence.eventAt, draft.completed_at as string | null);
+  if (Date.now() >= closesAt.getTime()) return fail(`O bolão fechou às ${hourMin(closesAt)}.`);
 
   const players = new Set([...(draft.team_a as string[]), ...(draft.team_b as string[])]);
   if (!KINDS.has(input.kind)) return fail("Escolha como o mix termina.");
@@ -100,5 +112,5 @@ export async function savePrediction(
   await audit({ action: "vote.bolao", outcome: "success", actorId: session.id, scheduleId, eventDate: date });
   revalidatePath("/dashboard");
   revalidatePath("/bolao");
-  return { ok: true, message: "Palpite salvo! Dá para mudar até o mix começar." };
+  return { ok: true, message: `Palpite salvo! Dá para mudar até ${hourMin(closesAt)}.` };
 }

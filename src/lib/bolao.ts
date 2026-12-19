@@ -39,6 +39,21 @@ export interface CoringaResult {
   pct: number;
 }
 
+/** Minutos que o bolão fica aberto depois que os times são fechados. */
+export const BOLAO_EXTRA_MIN = 15;
+
+/**
+ * Quando o bolão fecha: 15 minutos depois do fechamento real dos times. Se os times
+ * fecharam antes do horário do mix, conta a partir do horário do mix (21:00 → 21:15);
+ * se fecharam depois, a partir do fechamento (21:10 → 21:25). Sem o horário do
+ * fechamento (dado antigo), usa o horário do mix.
+ */
+export function bolaoClosesAt(eventAt: Date, completedAt: Date | string | null | undefined): Date {
+  const done = completedAt ? new Date(completedAt).getTime() : NaN;
+  const from = Number.isFinite(done) ? Math.max(eventAt.getTime(), done) : eventAt.getTime();
+  return new Date(from + BOLAO_EXTRA_MIN * 60_000);
+}
+
 /**
  * Como termina o mix, sem depender de quantos mapas (2, 3 ou 4):
  * vitória seca (o vencedor não perde mapa), vitória com deslize (perde algum) ou empate.

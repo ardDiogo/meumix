@@ -1,6 +1,7 @@
 import "server-only";
 import { starterRule } from "@/services/starters";
 import { queueOrder } from "@/lib/strikes";
+import { bolaoClosesAt } from "@/lib/bolao";
 import { currentOccurrence } from "@/lib/mix-schedule";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { bolaoPointsForMatch } from "./bolao";
@@ -30,11 +31,13 @@ async function nameMap(ids: string[]) {
 async function draftOf(scheduleId: string, date: string) {
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
-  const { data } = await admin
-    .from("mix_draft_state")
-    .select("status, captain_a, captain_b, team_a, team_b, current_turn")
-    .match({ schedule_id: scheduleId, event_date: date })
-    .maybeSingle();
+  const cols = "status, captain_a, captain_b, team_a, team_b, current_turn";
+  const key = { schedule_id: scheduleId, event_date: date };
+  const first = await admin.from("mix_draft_state").select(`${cols}, completed_at`).match(key).maybeSingle();
+  // Sem a migração 0070 (coluna completed_at): lê sem ela.
+  const data = first.error
+    ? (await admin.from("mix_draft_state").select(cols).match(key).maybeSingle()).data
+    : first.data;
   return data as {
     status: string;
     current_turn: "a" | "b" | null;
@@ -42,6 +45,7 @@ async function draftOf(scheduleId: string, date: string) {
     captain_b: string;
     team_a: string[];
     team_b: string[];
+    completed_at?: string | null;
   } | null;
 }
 
@@ -339,7 +343,7 @@ export async function notifyTeamsDefined(scheduleId: string, date: string) {
     { topic: "bolao", once: `bolao-abre:${scheduleId}:${date}:${teamsKey(draft.team_a, draft.team_b)}` },
     {
       title: "Times definidos! Bolão aberto 🎲",
-      body: `Time ${names.get(draft.captain_a) ?? "A"} × Time ${names.get(draft.captain_b) ?? "B"}. Quem vence? Palpite até o mix começar.`,
+      body: `Time ${names.get(draft.captain_a) ?? "A"} × Time ${names.get(draft.captain_b) ?? "B"}. Quem vence? Palpite até 15 min depois do horário do mix (ou do fechamento dos times, se atrasar).`,
       tag: `bolao:${date}`,
     },
   );
@@ -562,7 +566,7 @@ export async function runScheduledNotices(now = new Date()) {
           leagueId,
         },
         {
-          title: `Bolão fecha às ${hourMin(o.eventAt)} 🎲`,
+          title: `Bolão fecha às ${hourMin(bolaoClosesAt(o.eventAt, draft.completed_at))} 🎲`,
           body: "Você ainda não palpitou. Quem vence (ou se empata), se é vitória seca ou com deslize, quem é o MVP e quem fica de lanterna?",
           tag: `bolao:${o.date}`,
         },

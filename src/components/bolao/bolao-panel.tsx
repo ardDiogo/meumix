@@ -30,7 +30,7 @@ const hourMin = (iso: string) =>
 
 type People = Record<string, { name: string; avatarUrl: string | null }>;
 
-/** Bolão do mix: todo cadastrado palpita (jogando ou não) até o mix começar. */
+/** Bolão do mix: todo cadastrado palpita (jogando ou não) até 15 min depois do fechamento dos times. */
 export function BolaoPanel({
   scheduleId,
   date,
