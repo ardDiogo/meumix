@@ -7,7 +7,7 @@
 - O site oficial (`meumix.app.br`, `/opt/meumix`, `meumix@3000/3001`) continua usando o Supabase da nuvem, sem nenhuma mudança.
 - Nenhuma variável de ambiente, chave, DNS ou configuração do Supabase da nuvem é alterada.
 - A nuvem só é **lida**: a cópia do banco e a comparação rodam em modo só leitura.
-- A virada fica para outro dia, só se o ensaio passar e você decidir (veja "Depois da quarta").
+- A virada fica para outro dia, só se o ensaio passar e você decidir (veja "A virada").
 
 Tudo do ensaio fica isolado:
 
