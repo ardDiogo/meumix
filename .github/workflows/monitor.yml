@@ -1,0 +1,101 @@
+# Monitoramento grátis: a cada ~5 min confere o site e o banco (login e API do Supabase).
+# Caiu (3 tentativas seguidas falhando) → abre uma issue "Site fora do ar" atribuída ao dono do
+# repositório (o GitHub avisa por e-mail e no app). Voltou → comenta quanto tempo ficou fora e
+# fecha a issue (novo aviso). Enquanto continua fora, não repete o aviso.
+#
+# Usa só valores públicos: as Variables NEXT_PUBLIC_SUPABASE_URL e
+# NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY (as mesmas do "Build da VPS"). Depois da virada para o
+# Supabase da VPS, passa a conferir o novo endereço sozinho (as Variables mudam).
+#
+# Limites do GitHub: o agendamento pode atrasar alguns minutos em horários de pico, e roda de
+# servidores nos EUA. Rodar na hora: Actions → Monitoramento → Run workflow.
+name: Monitoramento
+
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+permissions:
+  issues: write
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    env:
+      SITE: ${{ vars.MEUMIX_HOST && format('https://{0}', vars.MEUMIX_HOST) || 'https://meumix.app.br' }}
+      SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      SUPABASE_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY }}
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      OWNER: ${{ github.repository_owner }}
+      TITLE: "🔴 Site fora do ar"
+      LABEL: monitoramento
+    steps:
+      - name: Confere site e banco
+        id: check
+        run: |
+          # check NOME URL [header...]: até 3 tentativas (20 s entre elas), 15 s de limite cada.
+          fails=()
+          report=""
+          check() {
+            local name="$1" url="$2"; shift 2
+            local hdr=() code t
+            for h in "$@"; do hdr+=(-H "$h"); done
+            for attempt in 1 2 3; do
+              read -r code t < <(curl -s -o /dev/null -m 15 -w '%{http_code} %{time_total}\n' "${hdr[@]}" "$url" || echo "000 15")
+              if [[ "$code" =~ ^(200|204)$ ]]; then
+                report+="- ✅ $name: $code em ${t}s"$'\n'
+                return 0
+              fi
+              [[ $attempt -lt 3 ]] && sleep 20
+            done
+            report+="- ❌ $name: $code (3 tentativas)"$'\n'
+            fails+=("$name")
+          }
+          check "Site (versão)" "$SITE/api/version"
+          check "Site (página de login)" "$SITE/entrar"
+          if [[ -n "$SUPABASE_URL" && -n "$SUPABASE_KEY" ]]; then
+            check "Login (Supabase Auth)" "$SUPABASE_URL/auth/v1/health" "apikey: $SUPABASE_KEY"
+            check "Banco (API)" "$SUPABASE_URL/rest/v1/feature_settings?select=feature_key&limit=1" \
+              "apikey: $SUPABASE_KEY" "Authorization: Bearer $SUPABASE_KEY"
+          else
+            report+="- ⚠️ Banco não conferido: faltam as Variables do Supabase"$'\n'
+          fi
+          printf '%s' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
+          {
+            echo "down=$([[ ${#fails[@]} -gt 0 ]] && echo true || echo false)"
+            echo "report<<EOF"; printf '%s' "$report"; echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Avisa (abre ou fecha a issue)
+        env:
+          DOWN: ${{ steps.check.outputs.down }}
+          REPORT: ${{ steps.check.outputs.report }}
+        run: |
+          now="$(TZ=America/Sao_Paulo date '+%d/%m %H:%M')"
+          open="$(gh issue list --state open --label "$LABEL" --json number,createdAt -q '.[] | "\(.number) \(.createdAt)"' 2>/dev/null | head -1 || true)"
+          if [[ "$DOWN" == true ]]; then
+            if [[ -z "$open" ]]; then
+              gh label create "$LABEL" --color B60205 --description "Avisos do monitoramento" 2>/dev/null || true
+              gh issue create --title "$TITLE" --label "$LABEL" --assignee "$OWNER" --body "$(printf 'Detectado em %s (horário de Brasília).\n\n%s\nO monitoramento confere de novo a cada ~5 min e fecha esta issue quando voltar.\n\nLogs: sudo journalctl -u meumix@3000 -n 100 · Supabase: painel → Reports.' "$now" "$REPORT")"
+              echo "Aviso enviado."
+            else
+              echo "Continua fora (issue #${open%% *} já aberta)."
+            fi
+            # Sem "exit 1": a falha da execução geraria outro e-mail do GitHub a cada 5 min.
+          elif [[ -n "$open" ]]; then
+            num="${open%% *}"; since="${open#* }"
+            mins=$(( ( $(date +%s) - $(date -d "$since" +%s) ) / 60 ))
+            gh issue comment "$num" --body "$(printf '✅ Voltou em %s (fora por ~%s min).\n\n%s' "$now" "$mins" "$REPORT")"
+            gh issue close "$num"
+            echo "Voltou: issue #$num fechada."
+          else
+            echo "Tudo no ar."
+          fi
