@@ -3,6 +3,7 @@ import { currentOccurrence } from "@/lib/mix-schedule";
 import { hasValidCaptainVote, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
 import { queueOrder } from "@/lib/strikes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { cachedScheduleRows } from "./cached-reads";
 import { toSchedule, type ScheduleRow } from "./mix-events";
 
 export interface PendingVote {
@@ -34,7 +35,9 @@ export async function pendingVote(userId: string | null | undefined): Promise<Pe
     const now = new Date();
     // Os mixes da pessoa ao mesmo tempo; vale o primeiro pendente, na mesma ordem de antes.
     const pending = await Promise.all(
-      mine.map((reg) => pendingVoteIn(userId, reg.schedule_id as string, reg.event_date as string, now)),
+      mine.map((reg) =>
+        pendingVoteIn(userId, reg.schedule_id as string, reg.event_date as string, now, { cachedSchedule: true }),
+      ),
     );
     return pending.find((p) => p) ?? null;
   } catch (e) {
@@ -49,14 +52,21 @@ export async function pendingVoteIn(
   scheduleId: string,
   date: string,
   now = new Date(),
+  /** Aviso de toda página: a agenda vem do cache compartilhado (só agendas ativas; o admin apaga ao salvar). */
+  opts: { cachedSchedule?: boolean } = {},
 ): Promise<PendingVote | null> {
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
   const match = { schedule_id: scheduleId, event_date: date };
+  const cachedRows = opts.cachedSchedule ? await cachedScheduleRows() : null;
+  // Agenda inativa não entra no cache: dá o mesmo "sem pendência" de antes.
+  const cachedRow = cachedRows ? (cachedRows.find((r) => r.id === scheduleId) ?? null) : undefined;
   // Agenda, inscritos e partida ao mesmo tempo (cada consulta é uma ida e volta ao banco, e isto
   // roda em toda página aberta pelos inscritos).
   const [{ data: row }, { data: regs }, { data: done }] = await Promise.all([
-    admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle(),
+    cachedRow !== undefined
+      ? { data: cachedRow }
+      : admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle(),
     admin.from("mix_registrations").select("*").match(match).order("created_at"),
     admin.from("mix_matches").select("id").match(match).limit(1),
   ]);

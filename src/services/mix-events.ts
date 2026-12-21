@@ -6,7 +6,7 @@ import { queueOrder } from "@/lib/strikes";
 import { currentOccurrence, describeRecurrence, type Occurrence } from "@/lib/mix-schedule";
 import { isAuthConfigured } from "@/lib/supabase/config";
 import { readClient } from "./read-client";
-import { cachedSkips } from "./cached-reads";
+import { cachedSkips, cachedScheduleRows } from "./cached-reads";
 import { allClassifiedVoted, captainsDecided, tally } from "@/lib/mix-rules";
 import { loadReview, type DraftReviewView } from "./draft-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -39,6 +39,8 @@ export interface ScheduleRow {
   active: boolean;
   created_by: string | null;
   created_at: string;
+  /** Liga da agenda (quando a leitura trouxe a coluna). */
+  community_id?: string;
 }
 
 export interface Schedule {
@@ -50,6 +52,8 @@ export interface Schedule {
   active: boolean;
   createdBy: string | null;
   createdAt: string;
+  /** Liga da agenda, quando conhecida (evita perguntar ao banco de novo). */
+  leagueId?: string;
 }
 
 export function toSchedule(row: ScheduleRow): Schedule {
@@ -65,6 +69,7 @@ export function toSchedule(row: ScheduleRow): Schedule {
     active: row.active,
     createdBy: row.created_by,
     createdAt: row.created_at,
+    ...(row.community_id ? { leagueId: row.community_id } : {}),
   };
 }
 
@@ -227,9 +232,15 @@ export async function listSchedules(leagueIds?: string[]): Promise<Schedule[] | 
   const supabase = await readClient();
   if (!supabase) return null;
   const league = leagueIds ? null : await getCurrentLeague();
+  // Liga do topo (sempre uma que a pessoa pode ver): as agendas dela vêm do cache compartilhado,
+  // na mesma ordem (mais nova primeiro). Lida a cada recarga do painel em dia de mix.
+  if (league) {
+    const cached = await cachedScheduleRows();
+    if (cached) return cached.filter((r) => r.community_id === league.id).map(toSchedule);
+  }
   let query = supabase
     .from("mix_schedules")
-    .select(SCHEDULE_COLUMNS)
+    .select(`${SCHEDULE_COLUMNS}, community_id`)
     .eq("active", true)
     .order("created_at", { ascending: false });
   if (league) query = query.eq("community_id", league.id);
@@ -494,7 +505,7 @@ export async function getNextMix(
     draft?.status === "completed" && reviewClient
       ? loadReview(reviewClient, next.schedule.id, next.occurrence.date)
       : null,
-    viewerDiscipline(viewerId, next.schedule.id),
+    viewerDiscipline(viewerId, next.schedule.id, next.schedule.leagueId),
     // Depois da proposta também (escolha e times fechados): diz se os times vieram dela ou do PPT,
     // e mostra quem recusou e os times sugeridos.
     (features.captain_proposal && draft?.status === "ppt") || draft?.status === "draft" || draft?.status === "completed"

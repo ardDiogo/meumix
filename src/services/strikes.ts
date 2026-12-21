@@ -158,16 +158,22 @@ export async function recentStrikes(leagueIds: string[]): Promise<StrikeRow[]> {
 export async function viewerDiscipline(
   userId: string | null,
   scheduleId: string,
+  /** Liga da agenda, se já conhecida (é a mesma coluna que league_of_schedule lê): poupa a consulta. */
+  knownLeagueId?: string,
 ): Promise<{ points: number; suspension: { mixes: number; served: number } | null; starterDelay: number }> {
   const none = { points: 0, suspension: null, starterDelay: 0 };
   const admin = createSupabaseAdminClient();
   if (!admin || !userId) return none;
-  const { data: leagueId, error } = await admin.rpc("league_of_schedule", { p_schedule: scheduleId });
-  if (error || !leagueId) return none;
+  let leagueId: string | null = knownLeagueId ?? null;
+  if (!leagueId) {
+    const { data, error } = await admin.rpc("league_of_schedule", { p_schedule: scheduleId });
+    if (error || !data) return none;
+    leagueId = data as string;
+  }
   const [points, suspensions, starterDelay] = await Promise.all([
-    strikePoints(userId, leagueId as string),
+    strikePoints(userId, leagueId),
     activeSuspensions([userId]),
-    starterDelaySeconds(leagueId as string, userId),
+    starterDelaySeconds(leagueId, userId),
   ]);
   const s = suspensions.find((x) => x.leagueId === leagueId);
   return { points, suspension: s ? { mixes: s.mixes, served: s.served } : null, starterDelay };

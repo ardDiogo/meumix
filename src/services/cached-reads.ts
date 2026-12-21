@@ -317,6 +317,40 @@ export const cachedActiveSchedules = sharedCache(
   { ttl: 120, tags: [DATA_TAGS.config] },
 );
 
+/**
+ * Agendas ativas completas (as colunas que o mix usa + a liga). Leitura do servidor: quem usa
+ * filtra por uma liga que a pessoa já pode ver (a do topo) ou por uma agenda em que ela está
+ * inscrita. Só o admin grava agendas, por ações que apagam o cache na hora.
+ */
+export interface CachedScheduleRow {
+  id: string;
+  community_id: string;
+  recurrence_kind: "weekly" | "once";
+  weekday: number | null;
+  event_date: string | null;
+  event_time: string;
+  registration_opens_at: string;
+  max_players: number;
+  active: boolean;
+  created_by: string | null;
+  created_at: string;
+}
+export const cachedScheduleRows = sharedCache(
+  "config:agendas-completas",
+  async () => {
+    const { data, error } = await admin()
+      .from("mix_schedules")
+      .select(
+        "id, community_id, recurrence_kind, weekday, event_date, event_time, registration_opens_at, max_players, active, created_by, created_at",
+      )
+      .eq("active", true)
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CachedScheduleRow[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.config] },
+);
+
 /** Canal da Twitch de cada perfil que tem um. */
 export const cachedTwitchLogins = sharedCache(
   "perfis:twitch",

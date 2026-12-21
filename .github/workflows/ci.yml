@@ -56,6 +56,10 @@ jobs:
         run: npm run test:cronica-liga
       - name: Acesso por liga (card, histórico, /confirmar)
         run: npm run test:p07
+      - name: Atraso dos titulares igual à regra completa
+        run: npm run test:titulares
+      - name: Servidor no caminho interno mantém o cookie de login
+        run: npm run test:caminho-interno
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
       - name: Consultas com volume de ~3 anos (função das médias = conta em JavaScript)
