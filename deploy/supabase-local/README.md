@@ -1,8 +1,8 @@
-# Supabase na própria VPS — ensaio em paralelo (quarta, 23/12)
+# Supabase na própria VPS — ensaio em paralelo e virada
 
-**Objetivo de quarta:** montar o Supabase (Postgres, login, API e tempo real) dentro da VPS, copiar o banco da nuvem, provar que os dados ficam idênticos, testar o site em cima dele e medir a carga. Tudo isso **em paralelo**, sem trocar nada no site oficial.
+**Objetivo do ensaio:** montar o Supabase (Postgres, login, API e tempo real) dentro da VPS, copiar o banco da nuvem, provar que os dados ficam idênticos, testar o site em cima dele e medir a carga. Tudo isso **em paralelo**, sem trocar nada no site oficial.
 
-**O que NÃO acontece na quarta**
+**O que NÃO acontece no ensaio**
 
 - O site oficial (`meumix.app.br`, `/opt/meumix`, `meumix@3000/3001`) continua usando o Supabase da nuvem, sem nenhuma mudança.
 - Nenhuma variável de ambiente, chave, DNS ou configuração do Supabase da nuvem é alterada.
@@ -20,9 +20,9 @@ Tudo do ensaio fica isolado:
 
 Para desfazer tudo: `bash deploy/supabase-local/99-remover.sh`.
 
-## Antes de quarta (checklist)
+## Antes do ensaio (checklist)
 
-1. **Horário sem mix.** Confira se não há mix na quarta no horário do ensaio. A compilação e a cópia pesam a VPS e, por alguns minutos, o banco da nuvem. Reserve ~3 horas.
+1. **Horário sem mix.** Confira se não há mix no dia do ensaio, no horário. A compilação e a cópia pesam a VPS e, por alguns minutos, o banco da nuvem. Reserve ~3 horas.
 2. **Endereço do banco da nuvem.** Fica em Supabase → botão **Connect** → **Session pooler**: `postgresql://postgres.xxxx:SENHA@aws-...pooler.supabase.com:5432/postgres`.
    - Se não souber a senha do banco, dá para redefinir em Database → Settings → Reset database password. O site não usa essa senha (ele usa as chaves da API), então redefinir não afeta nada.
    - A senha nunca vai para o chat: os scripts pedem na hora, sem mostrar na tela e sem salvar.
@@ -30,7 +30,7 @@ Para desfazer tudo: `bash deploy/supabase-local/99-remover.sh`.
 4. **Acesso SSH à VPS** com o seu usuário (o mesmo do `setup.sh`).
 5. **Scripts na VPS.** Depois de publicados, chegam sozinhos em `/opt/meumix/deploy/supabase-local/` pela atualização automática. Para conferir: `ls /opt/meumix/deploy/supabase-local`.
 
-## Quarta: passo a passo
+## Ensaio: passo a passo
 
 Rode a partir de `/opt/meumix`, depois de criar a pasta dos relatórios: `cd /opt/meumix && mkdir -p ~/ensaio-supabase`. Cada script mostra o que vai fazer e pede confirmação antes de mudar algo. **Depois de cada etapa, cole a saída** (o `tee` grava em `~/ensaio-supabase/`); eu confiro antes da próxima.
 
@@ -82,26 +82,64 @@ Se qualquer um falhar, a gente analisa, corrige e repete. Ou desiste e remove tu
 - **Porta ocupada na etapa 2.** Outro programa da VPS usa a porta. O diagnóstico mostra qual, e a gente muda a porta do Supabase local no `.env` dele.
 - **O tempo real não atualiza no ensaio.** Ver `docker logs supabase-realtime --tail 50` e a política da 0071 (o script 03 reaplica).
 
-## Depois da quarta: a virada (outro dia, com a sua decisão)
+## A virada (outro dia, com a sua decisão)
 
-Só se o ensaio passar. Resumo do que muda, para planejarmos com calma:
+Só se o ensaio passar. Roteiro guiado em `11-virada.sh`: cada passo confere o anterior e espera você.
 
-1. **Endereço definitivo:** registro A `api.meumix.app.br` → IP da VPS (você faz no DNS). O Caddy publica só `/auth`, `/rest` e `/realtime`.
-2. **Chave do login (JWT).** Se o projeto da nuvem ainda tiver o "Legacy JWT secret", usar o mesmo no Supabase local mantém todo mundo logado na virada. Se não der, cada pessoa entra de novo uma vez.
-3. **E-mail do login** (confirmação e recuperação de senha): um serviço gratuito (Brevo ou Resend) configurado no Supabase local.
-4. **Variáveis (você troca, eu não mexo):**
-   - Variables do GitHub (`NEXT_PUBLIC_SUPABASE_URL` e a chave pública), que entram na compilação.
-   - `/opt/meumix/.env.production.local` (URL e chaves).
-5. **Janela de manutenção (~15–30 min, sem mix):**
-   1. O site mostra "em manutenção".
-   2. Cópia final da nuvem (etapas 3 e 4 de novo).
-   3. Troca das variáveis.
-   4. Compilação e site de volta.
-6. **Plano B por 2 semanas:** o projeto da nuvem fica intacto. Voltar é trocar as variáveis de volta (perde-se só o que foi gravado depois da virada).
-7. **Rotina:**
-   - Backup diário com o `07-backup.sh` no cron, mais uma cópia fora da VPS (ex.: Cloudflare R2 gratuito, com o `rclone`).
-   - Atualização mensal das imagens do Supabase.
-   - Monitoramento de "site no ar".
+**Antes (dias antes, sem pressa):**
+
+1. **DNS:** registro A `api.meumix.app.br` → IP da VPS. O script confere antes de começar.
+2. **E-mail do login:** crie uma conta grátis (Brevo ou Resend) e preencha na VPS, em `/opt/supabase-local/docker/.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` e `SMTP_SENDER_NAME`. Você edita direto na VPS, nunca pelo chat.
+3. **Modelos de e-mail em português:** se a nuvem usa textos próprios (Authentication → Email Templates), copie-os para arquivos HTML e aponte `MAILER_TEMPLATES_*` no mesmo `.env`. Senão, os e-mails saem no modelo padrão, em inglês.
+4. **Chave do login:** veja em Supabase → Settings → JWT Keys se existe o "Legacy JWT secret". O script pede o valor na hora (sem mostrar na tela). Com ele, todo mundo continua logado; sem ele, cada pessoa entra de novo uma vez.
+
+**No dia (~20–30 min de site em manutenção, sem mix):**
+
+```bash
+bash deploy/supabase-local/11-virada.sh 2>&1 | tee ~/ensaio-supabase/11-virada.txt
+```
+
+1. Liga a manutenção. O seu IP continua vendo o site, para testar.
+2. Aplica a configuração definitiva no Supabase local: endereços, cadastro ligado e a chave do login.
+3. Desliga o site de ensaio.
+4. Publica `https://api.meumix.app.br` (só `/auth`, `/rest` e `/realtime`).
+5. Faz a cópia final da nuvem.
+6. Compara. Só segue se der **IDÊNTICOS**.
+7. **Você troca as variáveis.** O script mostra exatamente quais e confere:
+   - `/opt/meumix/.env.production.local` (o anterior fica guardado para o plano B);
+   - as Variables do GitHub.
+8. Compila o site na própria VPS e reinicia.
+9. Você testa (login, painel, rankings, tempo real) e decide reabrir.
+
+**Plano B, a qualquer momento:**
+
+```bash
+bash deploy/supabase-local/12-voltar-nuvem.sh
+```
+
+O plano B:
+1. Liga a manutenção.
+2. Faz um backup da VPS.
+3. Você volta as variáveis.
+4. O site é compilado de novo e reabre na nuvem.
+
+Atenção: o que foi gravado na VPS depois da virada não volta sozinho para a nuvem (fica no backup).
+
+O projeto gratuito da nuvem pausa depois de 7 dias sem uso. Se precisar voltar depois disso, retome o projeto no painel (Restore) antes.
+
+**Depois da virada:**
+
+```bash
+bash deploy/supabase-local/13-backup-diario.sh
+```
+
+Agenda o backup diário (04:17) com restauração de teste. Para ter também uma cópia fora da VPS, configure o `rclone` (Cloudflare R2 gratuito); as instruções estão no topo do script.
+
+**Manutenção avulsa:**
+
+- `bash deploy/supabase-local/10-manutencao.sh on SEU_IP` liga a manutenção. Ela pausa a atualização automática enquanto está ligada.
+- `off` desliga e volta o arquivo original do Caddy, exatamente como era.
+- `status` mostra o estado atual.
 
 ## Arquivos
 
@@ -115,4 +153,8 @@ Só se o ensaio passar. Resumo do que muda, para planejarmos com calma:
 | `05-site-teste.sh` | Cópia do site no Supabase local, com senha, Caddy separado | adiciona o ensaio |
 | `carga.mjs`, `06-carga.sh` | 10/30/50 simultâneos no ensaio; 5 no oficial (leve) | não |
 | `07-backup.sh` | Backup e restauração de teste | só arquivos de backup |
+| `10-manutencao.sh` | Página de manutenção (on/off/status), com o seu IP liberado | Caddy do site (volta exato no off) |
+| `11-virada.sh` | Virada guiada para o Supabase da VPS | sim (com a sua confirmação a cada passo) |
+| `12-voltar-nuvem.sh` | Plano B: volta para a nuvem | sim (com a sua confirmação) |
+| `13-backup-diario.sh` | Backup diário no cron e cópia fora da VPS | cron |
 | `99-remover.sh` | Desfaz todo o ensaio | remove o ensaio |

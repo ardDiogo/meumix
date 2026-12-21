@@ -41,6 +41,18 @@ fi
 local_psql -qc "drop database restauracao_teste" >/dev/null
 ok "banco de teste apagado"
 
+# Cópia fora da VPS (opcional; configurado pelo 13-backup-diario.sh): guarda 30 dias lá.
+if [[ -f ~/.config/meumix-backup.env ]] && command -v rclone >/dev/null; then
+  RCLONE_DEST="$(sed -n 's/^RCLONE_DEST=//p' ~/.config/meumix-backup.env | tail -1)"
+  if [[ -n "$RCLONE_DEST" ]]; then
+    if rclone copy "$FILE" "$RCLONE_DEST" && rclone delete --min-age 30d "$RCLONE_DEST" 2>/dev/null; then
+      ok "cópia enviada para $RCLONE_DEST"
+    else
+      warn "não consegui enviar a cópia para $RCLONE_DEST (o backup local ficou)"
+    fi
+  fi
+fi
+
 say "3/3 Guardando só os 7 mais recentes"
 ls -1t "$BACKUP_DIR"/meumix-*.dump 2>/dev/null | tail -n +8 | xargs -r rm -f
 ls -lh "$BACKUP_DIR" | awk 'NR>1{print "  " $5 "  " $9}'
