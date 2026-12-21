@@ -2,6 +2,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { supabaseConfig } from "@/lib/supabase/config";
 import { REMEMBER_COOKIE, sessionCookieOptions } from "@/lib/supabase/cookies";
+import { fetchWithTimeout } from "@/lib/supabase/timeout-fetch";
 
 /** Renova a sessão do Supabase a cada requisição (tokens expiram). */
 export async function proxy(request: NextRequest) {
@@ -12,6 +13,7 @@ export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(config.url, config.anonKey, {
+    global: { fetch: fetchWithTimeout() },
     cookies: {
       getAll: () => request.cookies.getAll(),
       setAll(cookiesToSet, headers) {

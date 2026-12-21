@@ -11,6 +11,7 @@ import { formatInt } from "@/lib/format";
 import { playerHref } from "@/lib/player-slug";
 import { mixBroadcastWindow, parseTwitchLogin, twitchChannelUrl, twitchPlayerUrl, twitchVideoUrl } from "@/lib/twitch";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cachedTwitchLogins } from "./cached-reads";
 import type { Player } from "@/types/domain";
 
 /**
@@ -20,6 +21,13 @@ import type { Player } from "@/types/domain";
 export async function profileTwitch(ids?: string[]): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   if (ids && !ids.length) return map;
+  // Lido em várias páginas: todos os canais vêm do cache compartilhado e são filtrados aqui.
+  const cached = await cachedTwitchLogins();
+  if (cached) {
+    const wanted = ids ? new Set(ids) : null;
+    for (const p of cached) if (p.twitch_login && (!wanted || wanted.has(p.id))) map.set(p.id, p.twitch_login);
+    return map;
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) return map;
   let query = supabase.from("profiles").select("id, twitch_login").not("twitch_login", "is", null);

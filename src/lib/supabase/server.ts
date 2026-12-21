@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { supabaseConfig } from "./config";
 import { REMEMBER_COOKIE, sessionCookieOptions } from "./cookies";
+import { fetchWithTimeout } from "./timeout-fetch";
 
 /**
  * Cliente Supabase para Server Components, Server Actions e Route Handlers.
@@ -15,6 +16,7 @@ export async function createSupabaseServerClient({ remember }: { remember?: bool
   const keep = remember ?? cookieStore.get(REMEMBER_COOKIE)?.value !== "0";
 
   return createServerClient(config.url, config.anonKey, {
+    global: { fetch: fetchWithTimeout() },
     cookies: {
       getAll: () => cookieStore.getAll(),
       setAll(cookiesToSet) {

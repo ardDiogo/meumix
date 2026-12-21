@@ -6,6 +6,7 @@ import { queueOrder } from "@/lib/strikes";
 import { currentOccurrence, describeRecurrence, type Occurrence } from "@/lib/mix-schedule";
 import { isAuthConfigured } from "@/lib/supabase/config";
 import { readClient } from "./read-client";
+import { cachedSkips } from "./cached-reads";
 import { allClassifiedVoted, captainsDecided, tally } from "@/lib/mix-rules";
 import { loadReview, type DraftReviewView } from "./draft-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
@@ -376,6 +377,9 @@ export async function listRegistrations(
 
 /** Datas de mix deletadas pelo admin ("agenda|data"). Falha aberta: sem a migração 0027, nada é pulado. */
 async function cancelledOccurrences(): Promise<Set<string>> {
+  // Leitura pública lida em toda página do mix: vem do cache compartilhado (o admin apaga ao cancelar).
+  const cached = await cachedSkips();
+  if (cached) return new Set(cached.map((c) => `${c.schedule_id}|${c.event_date}`));
   const supabase = await readClient();
   if (!supabase) return new Set();
   const { data, error } = await supabase.from("mix_skips").select("schedule_id, event_date");

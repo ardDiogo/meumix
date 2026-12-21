@@ -231,3 +231,157 @@ export const cachedLeagueGcStats = sharedCache(
   },
   { ttl: 300, tags: [DATA_TAGS.history] },
 );
+
+/* ------------------------------------------------------------------------------------
+ * Leituras que TODA página fazia (incidente de 21/12: ~50 consultas por página aberta).
+ * São tabelas de leitura pública (feature_settings, app_settings, maps, mix_skips) ou
+ * colunas públicas dos perfis: a resposta pelo servidor é a mesma que cada pessoa lia.
+ * As ações do admin que gravam nelas usam o `revalidatePath` de shared-cache (apaga na hora).
+ * ------------------------------------------------------------------------------------ */
+
+/** Funções ligadas/desligadas (feature_settings). */
+export const cachedFeatureRows = sharedCache(
+  "config:funcoes",
+  async () => {
+    const { data, error } = await admin().from("feature_settings").select("feature_key, enabled");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { feature_key: string; enabled: boolean }[];
+  },
+  { ttl: 60, tags: [DATA_TAGS.config] },
+);
+
+/** Música de fundo (app_settings "music_url"). Embrulhado: `null` do cache = sem cache. */
+export const cachedMusicUrl = sharedCache(
+  "config:musica",
+  async () => {
+    const { data, error } = await admin().from("app_settings").select("value").eq("key", "music_url").maybeSingle();
+    if (error) throw new Error(error.message);
+    return { value: ((data?.value as string | null | undefined) ?? null) as string | null };
+  },
+  { ttl: 60, tags: [DATA_TAGS.config] },
+);
+
+export interface CachedMapRow {
+  id: string;
+  name: string;
+  short_name: string | null;
+  active: boolean;
+  sort_order: number | null;
+}
+
+/** Mapas cadastrados, na ordem do admin (sem a migração 0010: caminho antigo). */
+export const cachedMaps = sharedCache(
+  "config:mapas",
+  async () => {
+    const { data, error } = await admin()
+      .from("maps")
+      .select("id, name, short_name, active, sort_order")
+      .order("sort_order")
+      .order("name");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as CachedMapRow[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.config] },
+);
+
+/** Mixes cancelados (mix_skips). */
+export const cachedSkips = sharedCache(
+  "config:cancelados",
+  async () => {
+    const { data, error } = await admin().from("mix_skips").select("schedule_id, event_date");
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { schedule_id: string; event_date: string }[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.config] },
+);
+
+/**
+ * Agendas ativas de todas as ligas (para "qual liga tem mix hoje"). Quem usa só cruza com
+ * ligas que a pessoa já pode ver, então ler todas não mostra nada a mais.
+ */
+export const cachedActiveSchedules = sharedCache(
+  "config:agendas-ativas",
+  async () => {
+    const { data, error } = await admin()
+      .from("mix_schedules")
+      .select("community_id, recurrence_kind, weekday, event_date")
+      .eq("active", true);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as {
+      community_id: string;
+      recurrence_kind: string;
+      weekday: number | null;
+      event_date: string | null;
+    }[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.config] },
+);
+
+/** Canal da Twitch de cada perfil que tem um. */
+export const cachedTwitchLogins = sharedCache(
+  "perfis:twitch",
+  async () => {
+    const { data, error } = await admin().from("profiles").select("id, twitch_login").not("twitch_login", "is", null);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { id: string; twitch_login: string | null }[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.profiles] },
+);
+
+/** Canal do YouTube de cada perfil que tem um. */
+export const cachedYoutubeLinks = sharedCache(
+  "perfis:youtube",
+  async () => {
+    const { data, error } = await admin()
+      .from("profiles")
+      .select("id, youtube_channel_id, youtube_handle")
+      .not("youtube_channel_id", "is", null);
+    if (error) throw new Error(error.message);
+    return (data ?? []) as { id: string; youtube_channel_id: string | null; youtube_handle: string | null }[];
+  },
+  { ttl: 120, tags: [DATA_TAGS.profiles] },
+);
+
+/** Nome e papel na plataforma de quem está logado (lido em toda página pela sessão). */
+export const cachedSessionProfile = sharedCache(
+  "sessao:perfil",
+  async (userId: string) => {
+    const { data, error } = await admin().from("profiles").select("display_name, role").eq("id", userId).maybeSingle();
+    if (error) throw new Error(error.message);
+    return { row: (data ?? null) as { display_name: string | null; role: string | null } | null };
+  },
+  { ttl: 60, tags: [DATA_TAGS.profiles] },
+);
+
+export interface CachedMembershipRow {
+  league_id: string;
+  role: string;
+  slug: string;
+  sort_order: number | null;
+  weekday: number | null;
+}
+
+/** Ligas ativas de quem está logado, com o papel em cada uma (lido em toda página pela sessão). */
+export const cachedMemberships = sharedCache(
+  "sessao:ligas",
+  async (userId: string) => {
+    const { data, error } = await admin()
+      .from("league_members")
+      .select("league_id, role, active, communities(slug, sort_order, weekday)")
+      .eq("user_id", userId)
+      .eq("active", true);
+    if (error) throw new Error(error.message);
+    return (data ?? []).map((r) => {
+      const c = (Array.isArray(r.communities) ? r.communities[0] : r.communities) as
+        { slug: string; sort_order: number | null; weekday: number | null } | null | undefined;
+      return {
+        league_id: r.league_id as string,
+        role: r.role as string,
+        slug: c?.slug ?? "",
+        sort_order: c?.sort_order ?? null,
+        weekday: c?.weekday ?? null,
+      } satisfies CachedMembershipRow;
+    });
+  },
+  { ttl: 60, tags: [DATA_TAGS.members, DATA_TAGS.leagues] },
+);

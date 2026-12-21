@@ -1,5 +1,6 @@
 import "server-only";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cachedFeatureRows } from "./cached-reads";
 
 export type FeatureKey =
   "map_tiebreaker" | "captain_proposal" | "background_music" | "strike_late_leave" | "strike_no_show";
@@ -16,12 +17,21 @@ const DEFAULTS: Record<FeatureKey, boolean> = {
 };
 
 export async function getFeatures(): Promise<Record<FeatureKey, boolean>> {
-  const supabase = await createSupabaseServerClient();
-  if (!supabase) return { ...DEFAULTS };
-  const { data } = await supabase.from("feature_settings").select("feature_key, enabled");
+  // Lida em toda página: vem do cache compartilhado (o admin apaga ao salvar).
+  const cached = await cachedFeatureRows();
+  const data = cached ?? (await readFeatureRows());
+  if (!data) return { ...DEFAULTS };
   const result = { ...DEFAULTS };
   for (const row of data ?? []) {
     if (row.feature_key in result) result[row.feature_key as FeatureKey] = !!row.enabled;
   }
   return result;
+}
+
+/** Caminho sem cache (cache desligado ou indisponível). `null` sem Supabase. */
+async function readFeatureRows() {
+  const supabase = await createSupabaseServerClient();
+  if (!supabase) return null;
+  const { data } = await supabase.from("feature_settings").select("feature_key, enabled");
+  return data ?? [];
 }

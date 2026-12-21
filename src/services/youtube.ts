@@ -10,6 +10,7 @@ import {
 } from "@/lib/integrations/youtube-api";
 import { playerHref } from "@/lib/player-slug";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { cachedYoutubeLinks } from "./cached-reads";
 import { mixBroadcastWindow } from "@/lib/twitch";
 import {
   isYoutubeChannelId,
@@ -32,6 +33,18 @@ export interface YoutubeLink {
 export async function profileYoutube(ids?: string[]): Promise<Map<string, YoutubeLink>> {
   const map = new Map<string, YoutubeLink>();
   if (ids && !ids.length) return map;
+  // Lido em várias páginas: todos os canais vêm do cache compartilhado e são filtrados aqui.
+  const cached = await cachedYoutubeLinks();
+  if (cached) {
+    const wanted = ids ? new Set(ids) : null;
+    for (const p of cached) {
+      const channelId = p.youtube_channel_id;
+      if (channelId && isYoutubeChannelId(channelId) && (!wanted || wanted.has(p.id))) {
+        map.set(p.id, { channelId, handle: p.youtube_handle ?? null });
+      }
+    }
+    return map;
+  }
   const supabase = await createSupabaseServerClient();
   if (!supabase) return map;
   let query = supabase

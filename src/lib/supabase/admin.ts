@@ -1,6 +1,7 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
 import { supabaseConfig } from "./config";
+import { fetchWithTimeout } from "./timeout-fetch";
 
 /**
  * Cliente com a chave secreta (service role) — ignora RLS. Use SOMENTE no servidor,
@@ -13,5 +14,6 @@ export function createSupabaseAdminClient() {
   if (!config || !serviceKey) return null;
   return createClient(config.url, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
+    global: { fetch: fetchWithTimeout() },
   });
 }

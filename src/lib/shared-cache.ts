@@ -8,7 +8,9 @@ import { revalidatePath as nextRevalidatePath, revalidateTag, unstable_cache } f
  * apaga o cache na hora) ou até o tempo máximo de cada leitura (rede de segurança para
  * gravações feitas fora do site, ex.: SQL no painel do Supabase).
  *
- * O mix ao vivo (inscrições, votos, PICK, bolão) NÃO passa por aqui.
+ * O mix ao vivo (inscrições, votos, PICK, bolão) NÃO passa por aqui. Configurações que
+ * toda página lê (funções ligadas, música, mapas, agendas) passam: o admin salva por ações
+ * que apagam o cache na hora.
  *
  * Só guarda valores em JSON puro (linhas do banco): quem usa monta os objetos depois.
  * Desligar sem novo deploy: MEUMIX_SHARED_CACHE=0 (as leituras voltam ao caminho antigo).
@@ -19,6 +21,8 @@ export const DATA_TAGS = {
   profiles: "dados:perfis",
   leagues: "dados:ligas",
   levels: "dados:niveis",
+  /** Configurações do site: funções ligadas, música, mapas, agendas e mixes cancelados. */
+  config: "dados:config",
 } as const;
 export type DataTag = (typeof DATA_TAGS)[keyof typeof DATA_TAGS];
 
