@@ -277,4 +277,84 @@ begin
   raise notice 'ok  P-03 limpeza: apaga janelas com mais de 2 dias';
 end $$;
 rollback;
+-- 0071: tempo real por Broadcast (avisos por gatilho, sem dados, um por comando e canal)
+begin;
+do $$
+declare
+  c uuid;
+  s1 uuid;
+  s2 uuid;
+  n int;
+begin
+  insert into public.communities (slug, name) values ('aviso-teste', 'Aviso Teste') returning id into c;
+  insert into public.mix_schedules (community_id, recurrence_kind, weekday, event_time, registration_opens_at)
+    values (c, 'weekly', 1, '21:00', '20:00') returning id into s1;
+  insert into public.mix_schedules (community_id, recurrence_kind, weekday, event_time, registration_opens_at)
+    values (c, 'weekly', 2, '21:00', '20:00') returning id into s2;
+  if not exists (select 1 from realtime.avisos_teste where topic = 'geral') then
+    raise exception 'FALHOU 0071: agenda nova não avisou o canal geral';
+  end if;
+
+  delete from realtime.avisos_teste;
+  -- Duas inscrições num comando só: um aviso, no canal do mix certo.
+  insert into public.mix_registrations (schedule_id, event_date, user_id) values
+    (s1, current_date, '00000000-0000-4000-8000-000000000001'),
+    (s1, current_date, '00000000-0000-4000-8000-000000000002');
+  select count(*) into n from realtime.avisos_teste where topic = 'mix:' || s1;
+  if n <> 1 or exists (select 1 from realtime.avisos_teste where topic <> 'mix:' || s1) then
+    raise exception 'FALHOU 0071: inscrição em lote deveria dar 1 aviso em mix:%, deu %', s1,
+      (select string_agg(topic, ', ') from realtime.avisos_teste);
+  end if;
+  if exists (select 1 from realtime.avisos_teste where event <> 'mudou' or not private or payload <> '{}'::jsonb) then
+    raise exception 'FALHOU 0071: aviso deve ser privado, evento mudou e sem dados';
+  end if;
+
+  -- Exclusão avisa o mix da linha apagada (antes, toda exclusão atualizava todos os painéis).
+  delete from realtime.avisos_teste;
+  delete from public.mix_registrations where schedule_id = s1 and user_id = '00000000-0000-4000-8000-000000000002';
+  if (select array_agg(topic) from realtime.avisos_teste) is distinct from array['mix:' || s1] then
+    raise exception 'FALHOU 0071: exclusão deveria avisar só mix:%', s1;
+  end if;
+
+  -- Mudança que move a linha de mix avisa os dois.
+  delete from realtime.avisos_teste;
+  update public.mix_registrations set schedule_id = s2 where schedule_id = s1;
+  if (select count(distinct topic) from realtime.avisos_teste where topic in ('mix:' || s1, 'mix:' || s2)) <> 2 then
+    raise exception 'FALHOU 0071: mudança de mix deveria avisar os dois mixes';
+  end if;
+
+  -- Comando sem linhas: nenhum aviso.
+  delete from realtime.avisos_teste;
+  delete from public.mix_registrations where schedule_id = s1;
+  if exists (select 1 from realtime.avisos_teste) then
+    raise exception 'FALHOU 0071: comando sem linhas não deve avisar';
+  end if;
+
+  -- Configurações: liga/desliga avisa geral e config; app_settings só config.
+  delete from realtime.avisos_teste;
+  insert into public.app_settings (key, value) values ('aviso_teste', 'x');
+  if (select array_agg(topic) from realtime.avisos_teste) is distinct from array['config'] then
+    raise exception 'FALHOU 0071: app_settings deveria avisar só config';
+  end if;
+  delete from realtime.avisos_teste;
+  update public.feature_settings set enabled = enabled;
+  if (select array_agg(topic order by topic) from realtime.avisos_teste) is distinct from array['config', 'geral'] then
+    raise exception 'FALHOU 0071: feature_settings deveria avisar config e geral, deu %',
+      (select string_agg(topic, ', ') from realtime.avisos_teste);
+  end if;
+
+  -- Falha no envio nunca bloqueia a gravação.
+  alter table realtime.avisos_teste rename to avisos_teste_fora;
+  insert into public.mix_registrations (schedule_id, event_date, user_id)
+    values (s1, current_date, '00000000-0000-4000-8000-000000000002');
+  alter table realtime.avisos_teste_fora rename to avisos_teste;
+  if not exists (select 1 from public.mix_registrations where schedule_id = s1) then
+    raise exception 'FALHOU 0071: falha no aviso impediu a inscrição';
+  end if;
+  raise notice 'ok  0071 tempo real: aviso por comando e canal, privado e sem dados; falha não bloqueia gravação';
+end $$;
+-- Ninguém de fora chama as funções de aviso.
+select pg_temp.expect_denied('0071 jogador manda aviso pela API', $q$select public.meumix_aviso('geral')$q$, 'authenticated', '00000000-0000-4000-8000-000000000001');
+select pg_temp.expect_denied('0071 visitante manda aviso pela API', $q$select public.meumix_aviso('mix:x')$q$, 'anon');
+rollback;
 \echo 'Todos os testes de RLS passaram.'

@@ -22,3 +22,10 @@ grant execute on function auth.uid() to anon, authenticated;
 alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
 alter default privileges in schema public grant all on functions to anon, authenticated, service_role;
 create publication supabase_realtime;
+-- Realtime (Broadcast): realtime.send grava numa tabela para os testes conferirem os avisos (0071).
+create schema realtime;
+create table realtime.avisos_teste (topic text, event text, private boolean, payload jsonb);
+create function realtime.send(payload jsonb, event text, topic text, private boolean default true)
+returns void language sql as $$
+  insert into realtime.avisos_teste (topic, event, private, payload) values (topic, event, private, payload)
+$$;

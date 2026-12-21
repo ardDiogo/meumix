@@ -3,7 +3,7 @@
 import { Volume2, VolumeX } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { subscribeLive } from "@/lib/live-channel";
 
 const MUTE_KEY = "mm-music-muted";
 
@@ -120,16 +120,9 @@ export function MusicSettingsWatcher({ snapshot }: { snapshot: string }) {
   }, [router]);
 
   useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
-    const channel = supabase
-      .channel("app-settings")
-      .on("postgres_changes", { event: "*", schema: "public", table: "feature_settings" }, () => router.refresh())
-      .on("postgres_changes", { event: "*", schema: "public", table: "app_settings" }, () => router.refresh())
-      .subscribe();
-    return () => {
-      void supabase.removeChannel(channel);
-    };
+    // Avisos do banco (0071) quando liga/desliga ou configurações mudam. Sem fallback extra:
+    // a checagem de /api/flags acima já cobre a falha do tempo real.
+    return subscribeLive(["config"], () => router.refresh(), 0);
   }, [router]);
   return null;
 }

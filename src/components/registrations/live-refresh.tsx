@@ -5,17 +5,7 @@ import { useEffect, useRef } from "react";
 import { isLocalActionEcho } from "@/lib/local-action";
 import { createRefreshThrottle } from "@/lib/refresh-throttle";
 import { LIVE_TIMING, liveTiming, type LivePhase } from "@/lib/live-phase";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
-
-const TABLES = [
-  "mix_registrations",
-  "map_votes",
-  "captain_votes",
-  "mix_draft_state",
-  "map_tiebreaker_rounds",
-  "mix_team_suggestions",
-  "mix_team_suggestion_votes",
-] as const;
+import { subscribeLive } from "@/lib/live-channel";
 
 /**
  * Atualiza o painel sozinho quando inscrições ou votos mudam (seção 11).
@@ -52,8 +42,6 @@ export function LiveRefresh({
   }, [router, pollMs]);
 
   useEffect(() => {
-    const supabase = getSupabaseBrowserClient();
-    if (!supabase) return;
     // Junta os avisos (no dia do mix chegam dezenas: inscrições, cada voto, cada pick) em poucas
     // recargas. Fase crítica (inscrições, votação, PICK): até ~1 s; tranquila: no máximo 1 a cada 3 s.
     // A ação do próprio jogador já volta com a página nova.
@@ -79,41 +67,13 @@ export function LiveRefresh({
     };
     document.addEventListener("visibilitychange", onVisible);
 
-    const channel = supabase.channel(`mix-${scheduleId}`);
-    for (const table of TABLES) {
-      // Filtros não se aplicam a DELETE no Supabase Realtime: exclusões chegam sem filtro.
-      for (const event of ["INSERT", "UPDATE"] as const) {
-        channel.on(
-          "postgres_changes",
-          { event, schema: "public", table, filter: `schedule_id=eq.${scheduleId}` },
-          refresh,
-        );
-      }
-      // A exclusão só traz a chave primária. Onde ela inclui o schedule_id (votos, PICK,
-      // sugestão), a de outro mix é ignorada; sem ele (ex.: inscrições), atualiza sempre.
-      channel.on("postgres_changes", { event: "DELETE", schema: "public", table }, (payload: { old?: unknown }) => {
-        const other = (payload.old as { schedule_id?: string } | undefined)?.schedule_id;
-        if (other && other !== scheduleId) return;
-        refresh();
-      });
-    }
-    // Tabelas sem schedule_id (ou sem filtro útil): qualquer mudança atualiza.
-    for (const table of [
-      "mix_schedules",
-      "map_tiebreaker_votes",
-      "feature_settings",
-      "maps",
-      "mix_cancellations",
-      "mix_skips",
-    ]) {
-      channel.on("postgres_changes", { event: "*", schema: "public", table }, refresh);
-    }
-    channel.subscribe();
+    // Avisos do banco (0071): o deste mix e o geral (agendas, mapas, liga/desliga, pulos de data).
+    const unsubscribe = subscribeLive([`mix:${scheduleId}`, "geral"], refresh);
 
     return () => {
       throttle.cancel();
       document.removeEventListener("visibilitychange", onVisible);
-      void supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [router, scheduleId]);
 

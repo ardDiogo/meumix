@@ -13,7 +13,7 @@ import {
   undoLastPick,
 } from "@/app/(app)/campeonatos/draft-actions";
 import { snakeOrder } from "@/lib/championship-draft";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { subscribeLive } from "@/lib/live-channel";
 import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
@@ -87,21 +87,12 @@ function LiveDraft({ championshipId, active }: { championshipId: string; active:
     };
     // Reserva do tempo real (cada atualização refaz a página no servidor): a cada 30 s, só com a aba à vista.
     const poll = setInterval(() => document.visibilityState === "visible" && router.refresh(), 30_000);
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase?.channel(`campeonato-${championshipId}`);
-    if (supabase && channel) {
-      for (const table of ["championship_drafts", "championship_adedonha_rounds", "championship_picks"])
-        channel.on(
-          "postgres_changes",
-          { event: "*", schema: "public", table, filter: `championship_id=eq.${championshipId}` },
-          refresh,
-        );
-      channel.subscribe();
-    }
+    // Avisos do banco (0071). Sem fallback extra: a recarga periódica acima já cobre a falha.
+    const unsubscribe = subscribeLive([`campeonato:${championshipId}`], refresh, 0);
     return () => {
       clearTimeout(timer);
       clearInterval(poll);
-      if (supabase && channel) void supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [active, championshipId, router]);
   return null;

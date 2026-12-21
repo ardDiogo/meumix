@@ -16,7 +16,7 @@ import {
   setSchedule,
 } from "@/app/(app)/campeonatos/schedule-actions";
 import { formatWhen, MATCH_STATUS_LABEL, toLocal, type MatchStatus } from "@/lib/championship-schedule";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
+import { subscribeLive } from "@/lib/live-channel";
 import { cn } from "@/lib/utils";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -88,21 +88,12 @@ function LiveCalendar({ championshipId }: { championshipId: string }) {
     };
     // Reserva do tempo real: a cada 2 min, só com a aba à vista.
     const poll = setInterval(() => document.visibilityState === "visible" && router.refresh(), 120_000);
-    const supabase = getSupabaseBrowserClient();
-    const channel = supabase?.channel(`calendario-${championshipId}`);
-    if (supabase && channel) {
-      for (const table of ["championship_matches", "championship_match_proposals"])
-        channel.on(
-          "postgres_changes",
-          { event: "*", schema: "public", table, filter: `championship_id=eq.${championshipId}` },
-          refresh,
-        );
-      channel.subscribe();
-    }
+    // Avisos do banco (0071). Sem fallback extra: a recarga periódica acima já cobre a falha.
+    const unsubscribe = subscribeLive([`calendario:${championshipId}`], refresh, 0);
     return () => {
       clearTimeout(timer);
       clearInterval(poll);
-      if (supabase && channel) void supabase.removeChannel(channel);
+      unsubscribe();
     };
   }, [championshipId, router]);
   return null;
