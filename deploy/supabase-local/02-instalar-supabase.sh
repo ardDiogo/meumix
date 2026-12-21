@@ -13,7 +13,7 @@ source "$(dirname "$0")/00-config.sh"
 say "1/7 Conferências"
 FREE_GB=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
 ((FREE_GB >= 10)) || die "só $FREE_GB GB livres em / (precisa de 10+)"
-for p in 8000 8443 5432 6543 4000; do
+for p in 8000 5432 6543; do
   if [[ "$(ss -ltn "sport = :$p")" == *LISTEN* ]] && ! grep -q '^supabase-' <<<"$(docker ps --format '{{.Names}}' 2>/dev/null)"; then
     die "a porta $p já está em uso por outro programa (veja o diagnóstico)"
   fi
@@ -38,16 +38,16 @@ CV=$(docker compose version --short | sed 's/^v//')
 printf '%s\n2.24.4\n' "$CV" | sort -V -C 2>/dev/null && die "docker compose $CV é antigo (precisa de 2.24.4+): sudo apt-get install --only-upgrade docker-compose-plugin"
 ok "docker compose $CV"
 
-say "3/7 Arquivos oficiais do Supabase (pasta docker/ do repositório supabase/supabase)"
+say "3/7 Arquivos oficiais do Supabase (versão $SB_REF)"
 sudo mkdir -p "$SB_DIR" && sudo chown "$USER:$USER" "$SB_DIR"
 if [[ ! -d "$SB_DIR/repo/.git" ]]; then
-  git clone -q --depth 1 --filter=blob:none --sparse https://github.com/supabase/supabase "$SB_DIR/repo"
+  git clone -q --depth 1 --branch "$SB_REF" --filter=blob:none --sparse https://github.com/supabase/supabase "$SB_DIR/repo"
   git -C "$SB_DIR/repo" sparse-checkout set docker
 fi
 ln -sfn "$SB_DIR/repo/docker" "$SB_DOCKER"
-echo "Versão dos arquivos: $(git -C "$SB_DIR/repo" log -1 --format='%h %cs')"
+echo "Versão dos arquivos: $SB_REF ($(git -C "$SB_DIR/repo" log -1 --format='%h %cs'))"
 
-say "4/7 Segredos do Supabase local (gerados aqui; ficam só em $SB_DOCKER/.env)"
+say "4/7 Segredos do Supabase local (gerador oficial; ficam só em $SB_DOCKER/.env)"
 cd "$SB_DOCKER"
 setenv() { # setenv CHAVE VALOR: troca a linha ou acrescenta
   if grep -q "^$1=" .env; then
@@ -60,35 +60,27 @@ setenv() { # setenv CHAVE VALOR: troca a linha ou acrescenta
 if [[ ! -f .env.ensaio-gerado ]]; then
   cp .env.example .env
   chmod 600 .env
-  JWT_SECRET=$(openssl rand -hex 32)
-  mapfile -t KEYS < <(node -e '
-    const c = require("crypto"), s = process.argv[1], now = Math.floor(Date.now() / 1000);
-    const b = (o) => Buffer.from(JSON.stringify(o)).toString("base64url");
-    for (const role of ["anon", "service_role"]) {
-      const h = b({ alg: "HS256", typ: "JWT" }), p = b({ role, iss: "supabase", iat: now, exp: now + 10 * 365 * 86400 });
-      console.log(h + "." + p + "." + c.createHmac("sha256", s).update(h + "." + p).digest("base64url"));
-    }' "$JWT_SECRET")
-  setenv POSTGRES_PASSWORD "$(openssl rand -hex 24)"
-  setenv JWT_SECRET "$JWT_SECRET"
-  setenv ANON_KEY "${KEYS[0]}"
-  setenv SERVICE_ROLE_KEY "${KEYS[1]}"
+  sh utils/generate-keys.sh --update-env >/dev/null
   setenv DASHBOARD_USERNAME "ensaio"
-  setenv DASHBOARD_PASSWORD "$(openssl rand -hex 16)"
-  setenv SECRET_KEY_BASE "$(openssl rand -hex 32)"
-  setenv VAULT_ENC_KEY "$(openssl rand -hex 16)"
-  setenv PG_META_CRYPTO_KEY "$(openssl rand -hex 16)"
-  setenv LOGFLARE_PUBLIC_ACCESS_TOKEN "$(openssl rand -hex 24)"
-  setenv LOGFLARE_PRIVATE_ACCESS_TOKEN "$(openssl rand -hex 24)"
   setenv POOLER_TENANT_ID "meumix"
   touch .env.ensaio-gerado
-  ok "segredos novos gerados"
+  ok "segredos novos gerados (utils/generate-keys.sh)"
 else
   ok "segredos já existiam (mantidos)"
 fi
+# Mesma versão principal do Postgres da nuvem (Settings → Infrastructure): 15 ou 17 (padrão).
+PG_MAJOR="${PG_MAJOR:-}"
+if [[ -z "$PG_MAJOR" ]]; then read -rp "Versão principal do Postgres da NUVEM (15 ou 17): " PG_MAJOR; fi
+case "$PG_MAJOR" in
+  15) setenv COMPOSE_FILE "docker-compose.yml:docker-compose.pg15.yml:docker-compose.ensaio.yml" ;;
+  17) setenv COMPOSE_FILE "docker-compose.yml:docker-compose.ensaio.yml" ;;
+  *) die "versão inválida: $PG_MAJOR (use 15 ou 17)" ;;
+esac
+ok "Postgres $PG_MAJOR"
 setenv SITE_URL "https://$SITE_HOST"
 setenv ADDITIONAL_REDIRECT_URLS "https://$SITE_HOST/**"
-setenv API_EXTERNAL_URL "https://$API_HOST"
 setenv SUPABASE_PUBLIC_URL "https://$API_HOST"
+setenv API_EXTERNAL_URL "https://$API_HOST/auth/v1"
 setenv DISABLE_SIGNUP "true"
 setenv ENABLE_EMAIL_AUTOCONFIRM "false"
 setenv ENABLE_ANONYMOUS_USERS "false"
@@ -96,23 +88,19 @@ setenv ENABLE_PHONE_SIGNUP "false"
 setenv JWT_EXPIRY "3600"
 
 say "5/7 Portas só na própria máquina"
-cat > docker-compose.override.yml <<'YML'
-# Ensaio MeuMix: nenhuma porta aberta para a internet (o Caddy publica só o necessário).
+cat > docker-compose.ensaio.yml <<'YML'
+# MeuMix: nenhuma porta aberta para a internet (o Caddy publica só /auth, /rest e /realtime).
 services:
-  kong:
+  api-gw:
     ports: !override
-      - "127.0.0.1:${KONG_HTTP_PORT}:8000/tcp"
-      - "127.0.0.1:${KONG_HTTPS_PORT}:8443/tcp"
+      - "127.0.0.1:${API_GW_HTTP_PORT:-8000}:8000/tcp"
   supavisor:
     ports: !override
       - "127.0.0.1:${POSTGRES_PORT}:5432"
       - "127.0.0.1:${POOLER_PROXY_PORT_TRANSACTION}:6543"
-  analytics:
-    ports: !override
-      - "127.0.0.1:4000:4000"
 YML
 docker compose config --format json >"$WORK/compose.json" || die "docker compose não aceitou a configuração (cole a mensagem acima)"
-python3 - "$WORK/compose.json" <<'PY' || die "há porta aberta para a internet; nada foi iniciado"
+python3 - "$WORK/compose.json" <<'PY' || { rm -f "$WORK/compose.json"; die "há porta aberta para a internet; nada foi iniciado"; }
 import json, sys
 cfg = json.load(open(sys.argv[1]))
 bad = []

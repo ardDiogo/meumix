@@ -5,6 +5,7 @@ set -euo pipefail
 
 SB_DIR="${SB_DIR:-/opt/supabase-local}"        # Supabase local (Docker)
 SB_DOCKER="$SB_DIR/docker"                     # pasta docker/ do repositório oficial
+SB_REF="${SB_REF:-self-hosted/v0.8.7}"          # versão oficial do self-hosting (testada aqui)
 TESTE_DIR="${TESTE_DIR:-/opt/meumix-teste}"    # cópia do site só para o ensaio
 TESTE_PORT="${TESTE_PORT:-3100}"               # porta do site de ensaio (só da máquina)
 WORK="${WORK:-$HOME/ensaio-supabase}"          # dumps, comparações e relatórios do ensaio

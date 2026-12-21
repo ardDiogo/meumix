@@ -48,7 +48,7 @@ setenv() {
 cp -p .env ".env.antes-virada-$(date +%Y%m%d-%H%M%S)"
 setenv SITE_URL "https://$PROD_HOST"
 setenv ADDITIONAL_REDIRECT_URLS "https://$PROD_HOST/**"
-setenv API_EXTERNAL_URL "https://$PROD_API"
+setenv API_EXTERNAL_URL "https://$PROD_API/auth/v1"
 setenv SUPABASE_PUBLIC_URL "https://$PROD_API"
 setenv DISABLE_SIGNUP "false"
 echo "  Chave do login: se o Supabase da nuvem mostra o 'Legacy JWT secret' (Settings → JWT Keys),"
