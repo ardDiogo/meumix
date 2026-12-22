@@ -23,7 +23,7 @@ echo "API de ensaio: https://$API_HOST"
 confirm "Continuar com a instalação?" || exit 0
 
 say "2/7 Docker"
-if ! command -v docker >/dev/null; then
+if ! type -P docker >/dev/null; then
   sudo install -m 0755 -d /etc/apt/keyrings
   curl -fsSL https://download.docker.com/linux/ubuntu/gpg | sudo gpg --dearmor -o /etc/apt/keyrings/docker.gpg
   sudo chmod a+r /etc/apt/keyrings/docker.gpg
@@ -31,7 +31,7 @@ if ! command -v docker >/dev/null; then
     sudo tee /etc/apt/sources.list.d/docker.list >/dev/null
   sudo apt-get update -y
   sudo apt-get install -y docker-ce docker-ce-cli containerd.io docker-compose-plugin
-  sudo usermod -aG docker "$USER"
+  [[ "$(id -u)" == 0 ]] || sudo usermod -aG docker "$USER"
 fi
 docker --version
 CV=$(docker compose version --short | sed 's/^v//')

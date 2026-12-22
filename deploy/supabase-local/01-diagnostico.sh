@@ -23,12 +23,20 @@ for p in 3000 3001; do
 done
 
 say "Portas em uso (o ensaio usa 8000, 8443, 5432, 6543 e $TESTE_PORT, só na própria máquina)"
-for p in 8000 8443 5432 6543 4000 3000 9999 "$TESTE_PORT"; do
+for p in 8000 8443 5432 6543 4000 9999 "$TESTE_PORT"; do
   if [[ "$(ss -ltn "sport = :$p")" == *LISTEN* ]]; then echo "  $p: OCUPADA ($(ss -ltnp "sport = :$p" 2>/dev/null | awk 'NR==2{print $NF}'))"; else echo "  $p: livre"; fi
 done
 
+say "Outros programas na VPS (ardclicklist, ardboost...): o ensaio não pode encostar neles"
+echo "  Portas abertas e quem usa (as do ensaio precisam estar fora desta lista):"
+sudo ss -ltnpH 2>/dev/null | awk '{split($6,a,"\""); printf "    %-22s %s\n", $4, a[2]}' | sort -u
+echo "  Serviços rodando com 'ard' ou 'node' no nome:"
+systemctl list-units --type=service --state=running --plain --no-legend 2>/dev/null | awk '{print $1}' | grep -Ei 'ard|node|pm2|meumix' | sed 's/^/    /' || echo "    (nenhum)"
+command -v pm2 >/dev/null && { echo "  pm2:"; pm2 ls 2>/dev/null | sed 's/^/    /'; }
+echo "  Firewall:"; sudo ufw status 2>/dev/null | head -3 | sed 's/^/    /' || echo "    (ufw não instalado)"
+
 say "Docker"
-if command -v docker >/dev/null; then
+if type -P docker >/dev/null; then
   docker --version
   docker compose version 2>/dev/null || warn "falta o plugin docker compose"
   docker ps --format '  {{.Names}} ({{.Image}})' 2>/dev/null || warn "seu usuário ainda não usa o docker sem sudo"

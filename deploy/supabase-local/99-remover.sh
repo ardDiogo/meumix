@@ -22,7 +22,8 @@ fi
 
 say "Supabase local"
 if [[ -d "$SB_DOCKER" ]]; then
-  (cd "$SB_DOCKER" && docker compose down -v --remove-orphans) || true
+  # --rmi all: apaga só as imagens do Supabase; imagens de outros programas ficam.
+  (cd "$SB_DOCKER" && docker compose down -v --remove-orphans --rmi all) || true
 fi
 sudo rm -rf "$SB_DIR" && ok "removido (com o banco local)"
 
@@ -31,9 +32,6 @@ sudo rm -rf "$TESTE_DIR" "$WORK" && ok "removidos"
 
 if [[ -d "$BACKUP_DIR" ]] && confirm "Apagar também os backups de ensaio em $BACKUP_DIR?"; then
   sudo rm -rf "$BACKUP_DIR" && ok "backups apagados"
-fi
-if confirm "Liberar o espaço das imagens do Docker (~3-5 GB)?"; then
-  docker image prune -af >/dev/null && ok "imagens removidas"
 fi
 echo
 echo "Ensaio removido. O site oficial e o Supabase da nuvem seguem exatamente como estavam."
