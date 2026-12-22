@@ -49,7 +49,7 @@ CLOUD_DB_HOST="${CLOUD_DB_HOST:-aws-0-us-east-2.pooler.supabase.com}"
 ask_cloud_url() {
   if [[ -z "${CLOUD_DB_URL:-}" ]]; then
     local ref pw enc
-    ref="$(sed -n 's|^NEXT_PUBLIC_SUPABASE_URL="\{0,1\}https://\([a-z0-9]*\)\.supabase\.co.*|\1|p' /opt/meumix/.env.production.local "$WORK/env.production.local.antes-virada" 2>/dev/null | head -1)"
+    ref="$(sed -n 's|^NEXT_PUBLIC_SUPABASE_URL="\{0,1\}https://\([a-z0-9]*\)\.supabase\.co.*|\1|p' /opt/meumix/.env.production.local "$WORK/env.production.local.antes-virada" 2>/dev/null | head -1 || true)"
     [[ -n "$ref" ]] || read -rp "Código do projeto na nuvem (o xxxx de xxxx.supabase.co): " ref
     echo "Senha do banco da NUVEM (Supabase → Project Settings → Database). Só a senha."
     echo "Não aparece na tela e não é salva em lugar nenhum."
