@@ -15,9 +15,10 @@ import { loadBalancePlayers, syncCaptainProposal } from "./team-suggestion";
  *   Sem reserva, a vaga fica aberta até alguém entrar.
  * - "Tirar novamente" recomeça só o PICK: mesmos capitães e o vencedor do pedra, papel
  *   ou tesoura escolhe primeiro de novo (sem jogar outra vez).
- * - Se sai um capitão, o outro continua e entra no lugar o de maior nível do time dele
- *   (src/lib/captain-replace.ts); a seleção recomeça do pedra, papel ou tesoura. Se saem
- *   os dois, os capitães voltam a sair dos votos.
+ * - Se sai um capitão, o outro continua e o de maior nível do time dele vira capitão
+ *   (src/lib/captain-replace.ts), herdando o lado e a vitória no PPT. Time tirado: o time
+ *   fica (o reserva entra no lugar) e os 2 capitães respondem, como acima. Escolha em
+ *   andamento: recomeça o PICK. Antes do PICK: recomeça do PPT. Saindo os dois: votos.
  */
 
 type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
@@ -128,6 +129,7 @@ export async function reconcileTeams(
   const captains = [d.captain_a as string, d.captain_b as string] as [string, string];
 
   const gone = captains.filter((c) => !classified.has(c));
+  let newCaptain: { id: string; side: "A" | "B" } | null = null;
   // Os dois capitães fora da lista: tira de novo (com os capitães que os votos apontarem).
   if (gone.length === 2) {
     await redraft(admin, scheduleId, date);
@@ -148,9 +150,36 @@ export async function reconcileTeams(
     });
     const players = await loadBalancePlayers(admin, pool, scheduleId);
     const next = pickReplacementCaptain(players);
-    if (!next || !(await restartWithCaptains(admin, scheduleId, date, goneIsA ? next : stay, goneIsA ? stay : next)))
+    if (!next) {
       await redraft(admin, scheduleId, date);
-    return { kind: "redraft" };
+      return { kind: "redraft" };
+    }
+    const capA = goneIsA ? next : stay;
+    const capB = goneIsA ? stay : next;
+    // Antes do PICK (PPT ou proposta): recomeça do pedra, papel ou tesoura com a dupla nova.
+    if (d.status === "ppt") {
+      if (!(await restartWithCaptains(admin, scheduleId, date, capA, capB))) await redraft(admin, scheduleId, date);
+      return { kind: "redraft" };
+    }
+    // Já houve PPT: o capitão novo herda o lado (e a vitória no PPT, se era de quem saiu).
+    const winner = d.winner === gone[0] ? next : (d.winner as string | null);
+    const { error: capError } = await admin
+      .from("mix_draft_state")
+      .update({ captain_a: capA, captain_b: capB, winner, updated_at: new Date().toISOString() })
+      .match(occ(scheduleId, date));
+    if (capError) {
+      await redraft(admin, scheduleId, date);
+      return { kind: "redraft" };
+    }
+    // Escolha em andamento: recomeça o PICK com quem venceu o PPT escolhendo primeiro.
+    if (d.status !== "completed") {
+      await repick(admin, scheduleId, date);
+      return { kind: "repick" };
+    }
+    // Time tirado: o time fica; o reserva entra no lugar e os 2 capitães respondem (abaixo).
+    captains[0] = capA;
+    captains[1] = capB;
+    newCaptain = { id: next, side: goneIsA ? "A" : "B" };
   }
 
   if (d.status !== "completed") {
@@ -184,6 +213,13 @@ export async function reconcileTeams(
     const sub = incoming.shift()!;
     (side === "A" ? a : b).push(sub);
     changes.push({ out: null, in: sub, side });
+  }
+
+  // Capitão novo vai para o 1º lugar do time (o capitão é sempre o primeiro).
+  if (newCaptain) {
+    const team = newCaptain.side === "A" ? a : b;
+    const i = team.indexOf(newCaptain.id);
+    if (i > 0) team.unshift(...team.splice(i, 1));
   }
 
   const now = new Date().toISOString();
