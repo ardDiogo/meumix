@@ -1,6 +1,6 @@
 import "server-only";
 import { createClient } from "@supabase/supabase-js";
-import { supabaseConfig } from "./config";
+import { supabaseServerConfig } from "./config";
 import { fetchWithTimeout } from "./timeout-fetch";
 
 /**
@@ -8,7 +8,7 @@ import { fetchWithTimeout } from "./timeout-fetch";
  * depois de verificar a permissão do usuário. Retorna `null` sem a chave.
  */
 export function createSupabaseAdminClient() {
-  const config = supabaseConfig();
+  const config = supabaseServerConfig();
   // Chave nova (sb_secret_...) ou a antiga "service_role".
   const serviceKey = process.env.SUPABASE_SECRET_KEY ?? process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!config || !serviceKey) return null;

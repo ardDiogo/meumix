@@ -1,7 +1,7 @@
 import "server-only";
 import { invalidateData } from "@/lib/shared-cache";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-import { supabaseConfig } from "@/lib/supabase/config";
+import { supabaseServerConfig } from "@/lib/supabase/config";
 import { audit } from "./audit";
 
 /** Tentativas erradas de senha (troca de senha / exclusão) antes de bloquear por 15 minutos. */
@@ -20,7 +20,7 @@ export async function checkPassword(
   password: string,
   purpose: "password_change" | "account_delete",
 ): Promise<PasswordCheck> {
-  const config = supabaseConfig();
+  const config = supabaseServerConfig();
   if (!config || !user.email) return "unavailable";
 
   const since = new Date(Date.now() - WINDOW_MS).toISOString();

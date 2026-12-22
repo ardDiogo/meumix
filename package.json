@@ -34,6 +34,7 @@
     "test:p07": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/p07-access.test.mts",
     "test:ordem-chegada": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/join-order.test.mts",
     "test:tempo-limite": "tsx --test src/lib/supabase/timeout-fetch.test.ts",
+    "test:caminho-interno": "tsx --test src/lib/supabase/config.test.ts",
     "test:youtube": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/lib/youtube.test.ts src/services/youtube.test.mts"
   },
   "dependencies": {
