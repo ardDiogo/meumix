@@ -41,8 +41,13 @@ chmod 600 "$DUMP"/*.sql
 ls -lh "$DUMP" | awk 'NR>1{print "  " $5 "  " $9}'
 
 say "3/5 Gravando no banco LOCAL (uma transação só: ou entra tudo, ou nada)"
+# Permissões internas do Supabase sobre configurações do servidor (ex.: GRANT SET ON PARAMETER
+# "log_min_messages" TO supabase_realtime_admin): o Supabase local já cria as dele e o usuário
+# postgres não pode concedê-las. Não tocam em dados nem nas tabelas do MeuMix.
+SKIP=$(grep -c '^GRANT SET ON PARAMETER' "$DUMP/roles.sql" || true)
+((SKIP > 0)) && echo "  pulando $SKIP permissão(ões) interna(s) do Supabase (GRANT SET ON PARAMETER)"
 {
-  cat "$DUMP/roles.sql"
+  grep -v '^GRANT SET ON PARAMETER' "$DUMP/roles.sql" || true
   cat "$DUMP/schema.sql"
   echo "SET session_replication_role = replica;"
   cat "$DUMP/data.sql"
