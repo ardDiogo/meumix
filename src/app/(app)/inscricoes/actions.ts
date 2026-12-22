@@ -6,6 +6,7 @@ import { canJoinScheduleLeague, canManageLeagueOf } from "@/services/league";
 import { reconcileTeams } from "@/services/draft-review";
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
+import { ARRIVAL_HEADER, arrivalTime } from "@/lib/arrival";
 import { after } from "next/server";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { currentOccurrence, registrationWindow } from "@/lib/mix-schedule";
@@ -93,10 +94,13 @@ export async function joinMix(
   device?: string,
   clientTimestamp?: number,
 ): Promise<ActionResult> {
-  // Hora de chegada no servidor, antes de qualquer consulta: é ela que define a ordem da lista
-  // (gravada em `created_at`). Assim, quem chegou primeiro fica na frente mesmo que a gravação
-  // de outro termine antes.
-  const serverTs = Date.now();
+  // Hora de chegada na porta do servidor (o Caddy marca, antes da fila interna e da checagem do
+  // login): é ela que define a ordem da lista (gravada em `created_at`) e se já tinha aberto.
+  // Assim, quem chegou primeiro fica na frente mesmo que o servidor processe o pedido de outro
+  // antes. Sem o Caddy, vale a hora em que o site começou a processar (como antes).
+  const processingTs = Date.now();
+  const h = await headers();
+  const serverTs = arrivalTime(h.get(ARRIVAL_HEADER), processingTs);
   // Logado, ou reconhecido pelo link pessoal de confirmação (sem login).
   const session = await getSession();
   const linked = session ? null : await confirmLinkUser();
@@ -104,13 +108,14 @@ export async function joinMix(
   if (!userId) return fail("Entre na sua conta para participar do mix.", "denied");
   const base = { action: "registration.join", actorId: userId, scheduleId, eventDate: date };
   // Dados da tentativa para o log (seção 1.2: inscription_audit_logs).
-  const h = await headers();
   const meta = {
     via: linked ? "personal_link" : "session",
     device: device ?? null,
     client_timestamp: Number.isFinite(clientTimestamp) ? new Date(clientTimestamp!).toISOString() : null,
     server_timestamp: new Date(serverTs).toISOString(),
     time_diff_ms: Number.isFinite(clientTimestamp) ? serverTs - clientTimestamp! : null,
+    // Quanto o pedido esperou dentro do servidor entre chegar e começar a ser processado.
+    fila_ms: processingTs - serverTs,
     user_agent: h.get("user-agent")?.slice(0, 200) ?? null,
     ip: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null,
   };
@@ -154,7 +159,7 @@ export async function joinMix(
   const penalty = penalties.get(userId);
   if (starterDelay > 0) {
     const releaseAt = ctx.occurrence.opensAt.getTime() + (starterDelay + (penalty?.delaySeconds ?? 0)) * 1000;
-    const remaining = releaseAt - ctx.now.getTime();
+    const remaining = releaseAt - serverTs;
     if (remaining > EARLY_TOLERANCE_MS) {
       after(() =>
         audit({
@@ -172,7 +177,7 @@ export async function joinMix(
     }
   } else if (penalty) {
     const releaseAt = ctx.occurrence.opensAt.getTime() + penalty.delaySeconds * 1000;
-    const remaining = releaseAt - ctx.now.getTime();
+    const remaining = releaseAt - serverTs;
     if (remaining > 0) {
       after(() =>
         audit({
@@ -189,7 +194,7 @@ export async function joinMix(
   }
 
   // 3. Cedo demais (relógio do servidor, tolerância de 1s).
-  const msToOpen = ctx.occurrence.opensAt.getTime() - ctx.now.getTime();
+  const msToOpen = ctx.occurrence.opensAt.getTime() - serverTs;
   if (msToOpen > EARLY_TOLERANCE_MS) {
     after(() => audit({ ...base, outcome: "too_early", detail: { ...meta, ms_to_open: msToOpen } }));
     return fail(`As inscrições abrem em ${Math.ceil(msToOpen / 1000)}s.`, "too_early");

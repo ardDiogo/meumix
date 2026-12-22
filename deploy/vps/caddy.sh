@@ -25,10 +25,13 @@ PORTS="$(sed -n 's/^MEUMIX_PORTS=//p' "$APP/.env.instances" 2>/dev/null)"
 PORTS="${PORTS:-3000}"
 UPSTREAMS="$(for p in ${PORTS//,/ }; do printf '127.0.0.1:%s ' "$p"; done)"
 
+# X-MM-Chegada: hora (ms) em que o pedido chegou aqui, antes da fila do site. Decide a ordem da
+# lista de inscritos (src/lib/arrival.ts). Sempre substitui o valor que vier de fora.
 PROXY="reverse_proxy $UPSTREAMS{
       lb_policy least_conn
       lb_try_duration 15s
       lb_try_interval 250ms
+      header_up X-MM-Chegada {time.now.unix_ms}
     }"
 
 if [[ "${MEUMIX_STATIC_DIRECT:-1}" == "1" ]]; then
