@@ -14,6 +14,18 @@ import { LevelBadge } from "../players/level-badge";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 
+/** Evento que abre a edição de times no painel da seleção (vem do ⋯ do topo do mix). */
+export const EDIT_TEAMS_EVENT = "meumix:editar-times";
+
+/** Botão discreto no ⋯ do topo do mix: desce até os times e abre a edição. */
+export function EditTeamsButton() {
+  return (
+    <Button variant="ghost" size="sm" onClick={() => window.dispatchEvent(new Event(EDIT_TEAMS_EVENT))}>
+      <ArrowLeftRight /> Editar times
+    </Button>
+  );
+}
+
 type Teams = { a: string[]; b: string[] };
 type Side = keyof Teams;
 

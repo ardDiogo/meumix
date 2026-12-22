@@ -35,6 +35,7 @@ import { JoinButton } from "./join-button";
 import { LiveRefresh } from "./live-refresh";
 import { livePhase } from "@/lib/live-phase";
 import { DraftPanel } from "./draft-panel";
+import { EditTeamsButton } from "./team-editor";
 import {
   AddPlayerButton,
   RemoveButton,
@@ -560,6 +561,7 @@ export async function NextMixPanel() {
                       hasDraft={!!draft}
                     />
                   )}
+                  {draft?.status === "completed" && !result.mix.finalizedMatchId && <EditTeamsButton />}
                   {registrations.length > 0 && <ResetButton scheduleId={schedule.id} date={occurrence.date} />}
                   <Button variant="ghost" size="sm" asChild>
                     <Link prefetch={false} href="/admin">

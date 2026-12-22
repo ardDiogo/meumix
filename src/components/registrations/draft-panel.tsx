@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowLeftRight, Check, ChevronRight, Loader2, MoreHorizontal, RotateCcw, Swords } from "lucide-react";
-import { useOptimistic, useState, useTransition } from "react";
+import { useEffect, useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { pickPlayer, resetDraft, submitPpt, type DraftResult } from "@/app/(app)/draft/actions";
 import { localActionEnd, localActionStart } from "@/lib/local-action";
@@ -25,7 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PickPlayer } from "./pick-player";
 import type { PickInfo } from "@/lib/pick-types";
 import { StyleChip, TeamProfileCompare } from "./team-profile-compare";
-import { TeamEditor } from "./team-editor";
+import { EDIT_TEAMS_EVENT, TeamEditor } from "./team-editor";
 
 const CHOICES: { id: PptChoice; label: string; emoji: string }[] = [
   { id: "rock", label: "Pedra", emoji: "✊" },
@@ -95,10 +95,20 @@ export function DraftPanel({
   // Admin mudando os times arrastando (só com o time tirado).
   const [editingTeams, setEditingTeams] = useState(false);
   const editing = isAdmin && editingTeams && draft.status === "completed";
+  // "Editar times" no ⋯ do topo do mix: abre a edição aqui e desce até os times.
+  useEffect(() => {
+    if (!isAdmin) return;
+    const open = () => {
+      setEditingTeams(true);
+      document.querySelector("[data-draft-panel]")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    };
+    window.addEventListener(EDIT_TEAMS_EVENT, open);
+    return () => window.removeEventListener(EDIT_TEAMS_EVENT, open);
+  }, [isAdmin]);
 
   return (
     // Âncora do aviso no celular (abre a página já na proposta).
-    <Card id={proposing ? "proposta" : undefined} className="scroll-mt-20">
+    <Card data-draft-panel id={proposing ? "proposta" : undefined} className="scroll-mt-20">
       <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
         <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
           <Swords className="size-4 text-brand" aria-hidden />
