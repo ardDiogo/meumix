@@ -14,7 +14,9 @@ say "1/5 Conferências"
 [[ -w /var/run/docker.sock ]] || die "seu usuário ainda não usa o docker sem sudo: saia e entre de novo no SSH (ou rode: newgrp docker) e repita"
 grep -qx "$DB_CONTAINER" <<<"$(docker ps --format '{{.Names}}')" || die "Supabase local não está rodando (etapa 2)"
 ask_cloud_url
-echo "Nuvem: $(echo 'select version()' | cloud_read -tA | tail -1 | cut -d' ' -f1-2)"
+CLOUD_VER=$(echo 'select version()' | cloud_read -tA | tail -1 | cut -d' ' -f1-2) || true
+[[ "$CLOUD_VER" == PostgreSQL* ]] || die "não consegui entrar no banco da nuvem (veja a mensagem acima: senha errada? porta 5432?). Nada foi copiado."
+echo "Nuvem: $CLOUD_VER"
 echo "Local: $(local_psql -tAc 'select version()' | cut -d' ' -f1-2)"
 TABLES=$(local_psql -tAc "select count(*) from pg_tables where schemaname = 'public'")
 if ((TABLES > 0)); then
