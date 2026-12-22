@@ -1,5 +1,8 @@
 import "server-only";
+import { pickReplacementCaptain, replacementPool } from "@/lib/captain-replace";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
+import { getFeatures } from "./features";
+import { loadBalancePlayers, syncCaptainProposal } from "./team-suggestion";
 
 /**
  * Time tirado e mudanças na lista (docs/regras-do-mix.md).
@@ -12,7 +15,9 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
  *   Sem reserva, a vaga fica aberta até alguém entrar.
  * - "Tirar novamente" recomeça só o PICK: mesmos capitães e o vencedor do pedra, papel
  *   ou tesoura escolhe primeiro de novo (sem jogar outra vez).
- * - Se sai um capitão, a seleção recomeça do pedra, papel ou tesoura (capitão novo).
+ * - Se sai um capitão, o outro continua e entra no lugar o de maior nível do time dele
+ *   (src/lib/captain-replace.ts); a seleção recomeça do pedra, papel ou tesoura. Se saem
+ *   os dois, os capitães voltam a sair dos votos.
  */
 
 type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
@@ -70,6 +75,33 @@ export async function redraft(admin: Admin, scheduleId: string, date: string) {
 }
 
 /**
+ * Troca um capitão: recomeça do pedra, papel ou tesoura com a dupla nova (como o admin ao
+ * definir os capitães). Apaga o time, os palpites, o desempate de mapas e a troca pendente;
+ * a proposta de times pendente é recusada e refeita para a dupla nova. Votos continuam.
+ */
+async function restartWithCaptains(admin: Admin, scheduleId: string, date: string, capA: string, capB: string) {
+  const match = occ(scheduleId, date);
+  const { error } = await admin.from("mix_draft_state").delete().match(match);
+  if (error) return false;
+  await Promise.all([
+    admin.from("mix_predictions").delete().match(match),
+    admin.from("map_tiebreaker_rounds").delete().match(match),
+    admin.from("mix_draft_reviews").delete().match(match),
+    admin
+      .from("mix_team_suggestions")
+      .update({ status: "rejected", decided_at: new Date().toISOString() })
+      .match(match)
+      .eq("status", "pending"),
+  ]);
+  const { error: insertError } = await admin
+    .from("mix_draft_state")
+    .insert({ ...match, captain_a: capA, captain_b: capB });
+  if (insertError) return false;
+  if ((await getFeatures()).captain_proposal) await syncCaptainProposal(scheduleId, date, admin);
+  return true;
+}
+
+/**
  * Ajusta o time depois de uma mudança na lista. Devolve o que aconteceu, para o
  * aviso no celular: "review" (troca aguardando os capitães), "redraft" ou nada.
  */
@@ -95,9 +127,29 @@ export async function reconcileTeams(
   const b = [...((d.team_b as string[]) ?? [])];
   const captains = [d.captain_a as string, d.captain_b as string] as [string, string];
 
-  // Capitão fora da lista: tira de novo (com os capitães que os votos apontarem).
-  if (captains.some((c) => !classified.has(c))) {
+  const gone = captains.filter((c) => !classified.has(c));
+  // Os dois capitães fora da lista: tira de novo (com os capitães que os votos apontarem).
+  if (gone.length === 2) {
     await redraft(admin, scheduleId, date);
+    return { kind: "redraft" };
+  }
+  // Um capitão saiu: o outro continua e entra o de maior nível do time de quem saiu.
+  if (gone.length === 1) {
+    const goneIsA = gone[0] === captains[0];
+    const stay = goneIsA ? captains[1] : captains[0];
+    const order = (cls as string[] | null) ?? [];
+    const pool = replacementPool({
+      classified: order,
+      team: goneIsA ? a : b,
+      otherTeam: goneIsA ? b : a,
+      gone: gone[0]!,
+      stay,
+      teamsDone: d.status === "completed",
+    });
+    const players = await loadBalancePlayers(admin, pool, scheduleId);
+    const next = pickReplacementCaptain(players);
+    if (!next || !(await restartWithCaptains(admin, scheduleId, date, goneIsA ? next : stay, goneIsA ? stay : next)))
+      await redraft(admin, scheduleId, date);
     return { kind: "redraft" };
   }
 

@@ -17,7 +17,7 @@
     "test:analise": "tsx --test src/lib/match-analysis.test.ts",
     "test:ligas": "tsx --test src/lib/league.test.ts",
     "test:faltas": "tsx --test src/lib/strikes.test.ts",
-    "test:votos": "tsx --test src/lib/mix-rules.test.ts",
+    "test:votos": "tsx --test src/lib/mix-rules.test.ts src/lib/captain-replace.test.ts",
     "test:tempo-real": "tsx --test src/lib/live-phase.test.ts src/lib/refresh-crowd.test.ts",
     "test:rp": "tsx --test src/lib/rp.test.ts",
     "test:mapas": "tsx --test src/lib/map-tiebreak-lock.test.ts src/lib/tiebreak-log.test.ts src/lib/team-sim.test.ts",
