@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarClock, Loader2, X } from "lucide-react";
+import { CalendarClock, Loader2, Star, X } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "sonner";
 import { deactivateSchedule } from "@/app/(app)/admin/actions";
@@ -22,28 +22,47 @@ export function ScheduleList({
   if (!schedules.length) return <EmptyState icon={CalendarClock} title="Nenhum mix ativo" className="py-8" />;
   return (
     <ul className="divide-y divide-border">
-      {schedules.map((s) => (
-        <li key={s.id} className="flex items-center justify-between gap-3 px-4 py-3">
-          <div className="min-w-0">
-            <div className="font-medium">{describeRecurrence(s.recurrence)}</div>
-            <div className="text-xs text-muted">
-              Mix às <span className="text-fg tabular">{s.eventTime}</span> · inscrições às{" "}
-              <span className="text-fg tabular">{s.registrationOpensAt}</span> · {s.maxPlayers} vagas
-            </div>
-            {nextDates[s.id] && (
-              <div className="mt-0.5 text-xs text-brand">
-                Próximo: <b className="tabular">{br(nextDates[s.id]!)}</b>
+      {schedules.map((s) => {
+        // Semanal = mix fixo da liga (o padrão, que não deve ser encerrado); data única = avulso.
+        const fixed = s.recurrence.kind === "weekly";
+        return (
+          <li
+            key={s.id}
+            className={
+              fixed
+                ? "flex items-center justify-between gap-3 border-l-2 border-brand bg-brand/5 px-4 py-3"
+                : "flex items-center justify-between gap-3 px-4 py-3"
+            }
+          >
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-1.5 font-medium">
+                {fixed && <Star className="size-4 shrink-0 fill-brand text-brand" aria-hidden />}
+                {describeRecurrence(s.recurrence)}
+                {fixed && (
+                  <span className="rounded border border-brand/40 px-1.5 py-px text-[10px] font-semibold tracking-wide text-brand uppercase">
+                    Mix fixo
+                  </span>
+                )}
               </div>
-            )}
-          </div>
-          <DeactivateButton id={s.id} label={describeRecurrence(s.recurrence).toLowerCase()} />
-        </li>
-      ))}
+              <div className="text-xs text-muted">
+                Mix às <span className="text-fg tabular">{s.eventTime}</span> · inscrições às{" "}
+                <span className="text-fg tabular">{s.registrationOpensAt}</span> · {s.maxPlayers} vagas
+              </div>
+              {nextDates[s.id] && (
+                <div className="mt-0.5 text-xs text-brand">
+                  Próximo: <b className="tabular">{br(nextDates[s.id]!)}</b>
+                </div>
+              )}
+            </div>
+            <DeactivateButton id={s.id} label={describeRecurrence(s.recurrence).toLowerCase()} fixed={fixed} />
+          </li>
+        );
+      })}
     </ul>
   );
 }
 
-function DeactivateButton({ id, label }: { id: string; label: string }) {
+function DeactivateButton({ id, label, fixed }: { id: string; label: string; fixed: boolean }) {
   const [pending, start] = useTransition();
   return (
     <Button
@@ -51,12 +70,10 @@ function DeactivateButton({ id, label }: { id: string; label: string }) {
       size="sm"
       disabled={pending}
       onClick={() => {
-        if (
-          !confirm(
-            `Encerrar o mix (${label})? Ele sai da agenda: as próximas datas deixam de aparecer e não aceitam mais inscrições. Os mixes já jogados, o ranking e o ELO continuam como estão.`,
-          )
-        )
-          return;
+        const warning = fixed
+          ? `ATENÇÃO: este é o MIX FIXO da liga (${label}). Encerrar tira ele da agenda de vez: as próximas semanas deixam de aparecer e ninguém mais consegue se inscrever.\n\nSe o mix só não vai acontecer numa data, use "Descartar este mix" no painel do mix.\n\nEncerrar mesmo assim?`
+          : `Encerrar o mix (${label})? Ele sai da agenda: as próximas datas deixam de aparecer e não aceitam mais inscrições. Os mixes já jogados, o ranking e o ELO continuam como estão.`;
+        if (!confirm(warning)) return;
         start(async () => {
           const r = await deactivateSchedule(id);
           if (r.ok) toast.success(r.message);
