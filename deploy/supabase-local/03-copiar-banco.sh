@@ -46,12 +46,18 @@ say "3/5 Gravando no banco LOCAL (uma transação só: ou entra tudo, ou nada)"
 # postgres não pode concedê-las. Não tocam em dados nem nas tabelas do MeuMix.
 SKIP=$(grep -c '^GRANT SET ON PARAMETER' "$DUMP/roles.sql" || true)
 ((SKIP > 0)) && echo "  pulando $SKIP permissão(ões) interna(s) do Supabase (GRANT SET ON PARAMETER)"
+# Conecta como supabase_admin (o administrador do Supabase local). Papéis e esquema entram como
+# postgres (SET ROLE), para as tabelas terem o mesmo dono da nuvem. Os dados entram como
+# administrador, porque as tabelas internas do Supabase (ex.: storage.buckets_vectors) não
+# aceitam gravação do postgres.
 {
+  echo "SET ROLE postgres;"
   grep -v '^GRANT SET ON PARAMETER' "$DUMP/roles.sql" || true
   cat "$DUMP/schema.sql"
+  echo "RESET ROLE;"
   echo "SET session_replication_role = replica;"
   cat "$DUMP/data.sql"
-} | local_psql --single-transaction -q >"$WORK/03-restore.log" 2>&1 || {
+} | LOCAL_PGUSER=supabase_admin local_psql --single-transaction -q >"$WORK/03-restore.log" 2>&1 || {
   tail -20 "$WORK/03-restore.log"
   die "a gravação falhou e foi desfeita (log completo: $WORK/03-restore.log). Cole as linhas acima."
 }
