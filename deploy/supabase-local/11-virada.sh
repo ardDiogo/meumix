@@ -51,6 +51,12 @@ setenv ADDITIONAL_REDIRECT_URLS "https://$PROD_HOST/**"
 setenv API_EXTERNAL_URL "https://$PROD_API/auth/v1"
 setenv SUPABASE_PUBLIC_URL "https://$PROD_API"
 setenv DISABLE_SIGNUP "false"
+# Igual à nuvem: Authentication → Sign In / Providers → Email → "Confirm email".
+if confirm "  Na nuvem, 'Confirm email' está LIGADO (conta nova precisa confirmar o e-mail)?"; then
+  setenv ENABLE_EMAIL_AUTOCONFIRM "false"
+else
+  setenv ENABLE_EMAIL_AUTOCONFIRM "true"
+fi
 echo "  Chave do login: se o Supabase da nuvem mostra o 'Legacy JWT secret' (Settings → JWT Keys),"
 echo "  usar o mesmo aqui mantém todo mundo logado. Sem ele, cada pessoa entra de novo uma vez."
 read -rsp "  Cole o Legacy JWT secret (não aparece; vazio = gerar novo/manter o atual): " LEGACY
@@ -143,11 +149,18 @@ step "9/9 Teste seu (só o seu IP vê o site agora)"
 echo "  Em https://$PROD_HOST: entrar, painel do mix, rankings, perfil, bolão e o tempo real"
 echo "  (dois aparelhos: mude algo como admin num deles e veja o outro atualizar)."
 if confirm "Tudo certo? Reabrir o site para todo mundo?"; then
+  # A atualização automática baixa o build do GitHub, feito com as Variables de lá. Se elas ainda
+  # apontarem para a nuvem, a próxima atualização levaria o site de volta à nuvem (dados divididos).
+  VARS_OK=0
+  confirm "As Variables do GitHub (passo 7b) já apontam para https://$PROD_API?" && VARS_OK=1
   bash "$HERE/10-manutencao.sh" off
+  if ((VARS_OK == 0)); then
+    touch /opt/meumix/.auto-update-off
+    warn "atualização automática PAUSADA até você trocar as Variables do GitHub (passo 7b)."
+    echo "  Depois de trocar: rm /opt/meumix/.auto-update-off"
+  fi
   echo
   echo "VIRADA FEITA. O Supabase da nuvem fica intacto por 2 semanas (plano B: 12-voltar-nuvem.sh)."
-  echo "IMPORTANTE: confira se as Variables do GitHub (passo 7b) já apontam para https://$PROD_API."
-  echo "Se não, o próximo build automático volta o site para a nuvem (dados divididos)."
   echo "Agora: bash deploy/supabase-local/13-backup-diario.sh (backup diário)."
 else
   echo "Site segue em manutenção. Para voltar à nuvem: bash deploy/supabase-local/12-voltar-nuvem.sh"
