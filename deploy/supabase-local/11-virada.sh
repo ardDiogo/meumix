@@ -8,7 +8,7 @@
 #   - DNS: registro A  api.meumix.app.br → IP da VPS (o script confere).
 #   - E-mail do login (Brevo/Resend): SMTP_* preenchidos em /opt/supabase-local/docker/.env
 #     (você edita na VPS; o script só confere se estão preenchidos).
-#   - Modelos de e-mail em português: veja o README (seção da virada).
+#   - Modelos de e-mail em português: a própria virada configura (supabase/email-templates).
 # Plano B a qualquer momento: bash deploy/supabase-local/12-voltar-nuvem.sh
 source "$(dirname "$0")/00-config.sh"
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -24,9 +24,11 @@ grep -qx "$DB_CONTAINER" <<<"$(docker ps --format '{{.Names}}')" || die "Supabas
 [[ "$(getent ahostsv4 "$PROD_API" | awk 'NR==1{print $1}')" == "$VPS_IP" ]] ||
   die "o DNS de $PROD_API ainda não aponta para $VPS_IP (crie o registro A e espere propagar)"
 ok "DNS de $PROD_API → $VPS_IP"
-for v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_ADMIN_EMAIL; do
+for v in SMTP_HOST SMTP_PORT SMTP_USER SMTP_PASS SMTP_ADMIN_EMAIL SMTP_SENDER_NAME; do
   val="$(sb_env "$v")"
-  [[ -n "$val" && "$val" != *example* && "$val" != your-* ]] || die "$v não preenchido em $SB_DOCKER/.env (e-mail do login)"
+  # Valores de exemplo do .env oficial: supabase-mail, 2500, fake_*, admin@example.com.
+  [[ -n "$val" && "$val" != *example* && "$val" != your-* && "$val" != fake_* &&
+    "$val" != supabase-mail && "$val" != 2500 ]] || die "$v não preenchido em $SB_DOCKER/.env (e-mail do login)"
 done
 ok "e-mail do login configurado"
 echo
@@ -75,6 +77,33 @@ if [[ -n "$LEGACY" ]]; then
   ok "chave do login igual à da nuvem (sessões continuam)"
 fi
 unset LEGACY
+# Modelos de e-mail em português (os mesmos da nuvem, guardados em supabase/email-templates).
+# O login busca cada modelo por endereço; o Caddy da API serve a pasta (passo 4).
+sudo mkdir -p "$SB_DIR/email-templates"
+sudo cp /opt/meumix/supabase/email-templates/*.html "$SB_DIR/email-templates/"
+sudo chmod 755 "$SB_DIR/email-templates" && sudo chmod 644 "$SB_DIR/email-templates/"*.html
+T="https://$PROD_API/email-templates"
+cat >docker-compose.emails.yml <<YML
+# Gerado por deploy/supabase-local/11-virada.sh: modelos e assuntos dos e-mails do login.
+services:
+  auth:
+    environment:
+      GOTRUE_MAILER_TEMPLATES_CONFIRMATION: "$T/confirm-signup.html"
+      GOTRUE_MAILER_TEMPLATES_INVITE: "$T/invite-user.html"
+      GOTRUE_MAILER_TEMPLATES_MAGIC_LINK: "$T/magic-link.html"
+      GOTRUE_MAILER_TEMPLATES_EMAIL_CHANGE: "$T/change-email.html"
+      GOTRUE_MAILER_TEMPLATES_RECOVERY: "$T/reset-password.html"
+      GOTRUE_MAILER_TEMPLATES_REAUTHENTICATION: "$T/reauthentication.html"
+      GOTRUE_MAILER_SUBJECTS_CONFIRMATION: "Confirme seu cadastro no MeuMix"
+      GOTRUE_MAILER_SUBJECTS_INVITE: "Você foi convidado para o MeuMix"
+      GOTRUE_MAILER_SUBJECTS_MAGIC_LINK: "Seu link de acesso ao MeuMix"
+      GOTRUE_MAILER_SUBJECTS_EMAIL_CHANGE: "Confirme seu novo e-mail no MeuMix"
+      GOTRUE_MAILER_SUBJECTS_RECOVERY: "Redefinir sua senha do MeuMix"
+      GOTRUE_MAILER_SUBJECTS_REAUTHENTICATION: "Seu código de confirmação do MeuMix"
+YML
+CF="$(sb_env COMPOSE_FILE)"
+[[ ":$CF:" == *":docker-compose.emails.yml:"* ]] || setenv COMPOSE_FILE "${CF:-docker-compose.yml}:docker-compose.emails.yml"
+ok "modelos de e-mail em português configurados"
 docker compose up -d --force-recreate >/dev/null
 for _ in $(seq 1 60); do
   [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $(sb_env ANON_KEY)" http://127.0.0.1:8000/auth/v1/health)" == 200 ]] && break
@@ -94,6 +123,10 @@ $PROD_API {
   @api path /auth/v1/* /rest/v1/* /realtime/v1/*
   handle @api {
     reverse_proxy 127.0.0.1:8000
+  }
+  handle_path /email-templates/* {
+    root * $SB_DIR/email-templates
+    file_server
   }
   handle {
     respond 404

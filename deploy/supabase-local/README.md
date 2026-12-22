@@ -90,7 +90,7 @@ Só se o ensaio passar. Roteiro guiado em `11-virada.sh`: cada passo confere o a
 
 1. **DNS:** registro A `api.meumix.app.br` → IP da VPS. O script confere antes de começar.
 2. **E-mail do login:** crie uma conta grátis (Brevo ou Resend) e preencha na VPS, em `/opt/supabase-local/docker/.env`: `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_ADMIN_EMAIL` e `SMTP_SENDER_NAME`. Você edita direto na VPS, nunca pelo chat.
-3. **Modelos de e-mail em português:** se a nuvem usa textos próprios (Authentication → Email Templates), copie-os para arquivos HTML e aponte `MAILER_TEMPLATES_*` no mesmo `.env`. Senão, os e-mails saem no modelo padrão, em inglês.
+3. **Modelos de e-mail em português:** automáticos. A virada copia `supabase/email-templates` (os mesmos da nuvem), o Caddy da API serve a pasta em `/email-templates/` e o login usa os modelos e assuntos de lá (`docker-compose.emails.yml`).
 4. **Chave do login:** veja em Supabase → Settings → JWT Keys se existe o "Legacy JWT secret". O script pede o valor na hora (sem mostrar na tela). Com ele, todo mundo continua logado; sem ele, cada pessoa entra de novo uma vez.
 
 **No dia (~20–30 min de site em manutenção, sem mix):**
