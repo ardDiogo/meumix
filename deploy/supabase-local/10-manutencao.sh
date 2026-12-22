@@ -34,7 +34,9 @@ on)
   confirm "Ligar a página de manutenção em $(head -c 200 "$SITE" | sed -n 's/^\([^ #][^ ]*\) {.*/\1/p' | head -1)?" || exit 0
   # Atualização automática: pausa (se ainda não estava pausada).
   if [[ ! -f "$FLAG" ]]; then touch "$FLAG" "$OURFLAG"; ok "atualização automática pausada"; fi
-  MATCH="@fora not remote_ip $MY_IP"
+  # O site passa pelo Cloudflare (proxy laranja): o Caddy vê o IP do Cloudflare, e o IP real
+  # vem no cabeçalho Cf-Connecting-Ip. Basta um dos dois bater para você ver o site.
+  MATCH="@fora {\n      not remote_ip $MY_IP\n      not header Cf-Connecting-Ip $MY_IP\n    }"
   [[ -z "$MY_IP" ]] && MATCH="@fora path *"
   NEW=$(mktemp)
   # Envolve o corpo do site num "route" (executa na ordem escrita) com a manutenção na frente.

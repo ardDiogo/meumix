@@ -110,6 +110,8 @@ for _ in $(seq 1 30); do
   [[ "$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $(sb_env ANON_KEY)" "https://$PROD_API/auth/v1/health")" == 200 ]] && break
   sleep 3
 done
+c=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $(sb_env ANON_KEY)" "https://$PROD_API/auth/v1/health" || true)
+[[ "$c" == 200 ]] || die "https://$PROD_API não respondeu ($c). Manutenção continua ligada: 10-manutencao.sh off para reabrir na nuvem. Veja: sudo journalctl -u caddy -n 30"
 ok "https://$PROD_API respondendo (certificado emitido)"
 
 step "5/9 Cópia final da nuvem (site parado: nada muda no meio)"
