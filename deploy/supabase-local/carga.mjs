@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 const [base, n = "10", cookieFile] = process.argv.slice(2);
 const cookie = cookieFile && fs.existsSync(cookieFile) ? fs.readFileSync(cookieFile, "utf8").trim() : "";
-const pages = (process.env.PAGINAS ?? (cookie ? "/dashboard,/rankings,/mixes" : "/,/login,/termos")).split(",");
+const pages = (process.env.PAGINAS ?? (cookie ? "/dashboard,/rankings,/mixes" : "/,/entrar,/termos")).split(",");
 const times = [];
 let errors = 0;
 const codes = {};
