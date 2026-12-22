@@ -118,9 +118,10 @@ docker compose pull -q
 docker compose up -d
 echo "Esperando ficar pronto..."
 ANON=$(sb_env ANON_KEY)
+SRV=$(sb_env SERVICE_ROLE_KEY) # a raiz da API (/rest/v1/) só abre com a chave de serviço
 for _ in $(seq 1 60); do
   a=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $ANON" http://127.0.0.1:8000/auth/v1/health || true)
-  r=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $ANON" -H "Authorization: Bearer $ANON" http://127.0.0.1:8000/rest/v1/ || true)
+  r=$(curl -s -o /dev/null -w '%{http_code}' -H "apikey: $SRV" -H "Authorization: Bearer $SRV" http://127.0.0.1:8000/rest/v1/ || true)
   [[ "$a" == 200 && "$r" == 200 ]] && break
   sleep 5
 done
