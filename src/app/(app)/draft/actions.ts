@@ -21,6 +21,7 @@ import {
 } from "@/services/notify";
 import { detectTiebreaker, mapsPendingForPick, resolveCaptainRounds } from "@/services/tiebreaker";
 import { repick } from "@/services/draft-review";
+import { teamEditChanges, teamEditError } from "@/lib/team-edit";
 
 export type DraftResult = { ok: true; message: string } | { ok: false; message: string };
 const fail = (message: string): DraftResult => ({ ok: false, message });
@@ -421,5 +422,80 @@ export async function answerDraftReview(scheduleId: string, date: string, keep: 
     ok: true,
     message:
       other === true ? "Time mantido! Os dois capitães concordaram." : "Resposta registrada. Falta o outro capitão.",
+  };
+}
+
+/**
+ * Admin da liga ou super admin: muda os times já tirados (arrastando no painel). Vale na hora:
+ * os palpites do bolão são zerados (o bolão reabre com os times novos e avisa), uma troca
+ * pendente para os capitães deixa de valer e fica no histórico quem mudou de lado.
+ * `base` são os times que o admin estava vendo: se alguém mudou antes, recusa.
+ */
+export async function setTeams(
+  scheduleId: string,
+  date: string,
+  teamA: string[],
+  teamB: string[],
+  base: { a: string[]; b: string[] },
+): Promise<DraftResult> {
+  const session = await getSession();
+  if (!canManageMixes(session) || !(await canManageLeagueOf({ scheduleId })))
+    return fail("Apenas administradores da liga podem mudar os times.");
+  const admin = createSupabaseAdminClient();
+  if (!admin) return fail("Servidor não configurado.");
+  const match = { schedule_id: scheduleId, event_date: date };
+  const [{ data: draft }, { data: classified, error }, { data: finalized }] = await Promise.all([
+    admin
+      .from("mix_draft_state")
+      .select("status, captain_a, captain_b, team_a, team_b, updated_at")
+      .match(match)
+      .maybeSingle(),
+    admin.rpc("mix_classified", { p_schedule: scheduleId, p_date: date }),
+    admin.from("mix_matches").select("id").match(match).limit(1).maybeSingle(),
+  ]);
+  if (error) return fail("Não foi possível consultar a lista.");
+  if (finalized) return fail("Este mix já foi finalizado.");
+  if (!draft || draft.status !== "completed") return fail("Os times só podem ser mudados depois de tirados.");
+  const before = { a: (draft.team_a as string[]) ?? [], b: (draft.team_b as string[]) ?? [] };
+  const same = (x: string[], y: string[]) => x.length === y.length && x.every((id, i) => id === y[i]);
+  if (!same(before.a, base.a) || !same(before.b, base.b))
+    return fail("Os times mudaram enquanto você editava. Confira e tente de novo.");
+  const problem = teamEditError({
+    teamA,
+    teamB,
+    captainA: draft.captain_a as string,
+    captainB: draft.captain_b as string,
+    classified: (classified as string[] | null) ?? [],
+  });
+  if (problem) return fail(problem);
+  const moves = teamEditChanges(before, { a: teamA, b: teamB });
+  if (!moves.length) return fail("Nenhum jogador mudou de time.");
+
+  const now = new Date().toISOString();
+  const { data: saved, error: saveError } = await admin
+    .from("mix_draft_state")
+    .update({ team_a: teamA, team_b: teamB, updated_at: now })
+    .match({ ...match, status: "completed", updated_at: draft.updated_at as string })
+    .select("schedule_id");
+  if (saveError) return fail("Não foi possível salvar os times.");
+  if (!saved?.length) return fail("Os times mudaram enquanto você editava. Confira e tente de novo.");
+  // Times novos: os palpites do bolão deixam de valer e a troca pendente dos capitães sai.
+  await Promise.all([
+    admin.from("mix_predictions").delete().match(match),
+    admin.from("mix_draft_reviews").delete().match(match),
+  ]);
+  await audit({
+    action: "admin.set_teams",
+    outcome: "success",
+    actorId: session!.id,
+    scheduleId,
+    eventDate: date,
+    detail: { antes: before, depois: { a: teamA, b: teamB }, trocas: moves },
+  });
+  after(() => notifyTeamsDefined(scheduleId, date));
+  refresh();
+  return {
+    ok: true,
+    message: `Times salvos (${moves.length} ${moves.length > 1 ? "jogadores mudaram" : "jogador mudou"} de lado).`,
   };
 }

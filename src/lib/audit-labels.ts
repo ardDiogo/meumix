@@ -14,6 +14,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "admin.force_start_draft": "Iniciou a seleção de equipes",
   "admin.reset_draft": "Reiniciou a escolha de times",
   "admin.reset_all": "Reiniciou escolha e votos",
+  "admin.set_teams": "Mudou os times (arrastando)",
   "admin.force_close_tiebreaker": "Encerrou o desempate",
   "admin.team_suggestion": "Decidiu a sugestão de times",
   "admin.finalize_mix": "Finalizou o mix",

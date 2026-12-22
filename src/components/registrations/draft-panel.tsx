@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, ChevronRight, Loader2, MoreHorizontal, RotateCcw, Swords } from "lucide-react";
+import { ArrowLeftRight, Check, ChevronRight, Loader2, MoreHorizontal, RotateCcw, Swords } from "lucide-react";
 import { useOptimistic, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { pickPlayer, resetDraft, submitPpt, type DraftResult } from "@/app/(app)/draft/actions";
@@ -25,6 +25,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { PickPlayer } from "./pick-player";
 import type { PickInfo } from "@/lib/pick-types";
 import { StyleChip, TeamProfileCompare } from "./team-profile-compare";
+import { TeamEditor } from "./team-editor";
 
 const CHOICES: { id: PptChoice; label: string; emoji: string }[] = [
   { id: "rock", label: "Pedra", emoji: "✊" },
@@ -91,6 +92,9 @@ export function DraftPanel({
   const mySide = viewerId === draft.captainA ? "a" : viewerId === draft.captainB ? "b" : null;
   const proposing = draft.status === "ppt" && proposal?.status === "pending";
   const myAnswer = mySide === "a" ? proposal?.answerA : mySide === "b" ? proposal?.answerB : null;
+  // Admin mudando os times arrastando (só com o time tirado).
+  const [editingTeams, setEditingTeams] = useState(false);
+  const editing = isAdmin && editingTeams && draft.status === "completed";
 
   return (
     // Âncora do aviso no celular (abre a página já na proposta).
@@ -122,6 +126,11 @@ export function DraftPanel({
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
+              {draft.status === "completed" && !editing && (
+                <DropdownMenuItem onSelect={() => setEditingTeams(true)}>
+                  <ArrowLeftRight /> Editar times
+                </DropdownMenuItem>
+              )}
               <DropdownMenuItem
                 onSelect={() =>
                   confirm("Reiniciar a escolha? Os votos de capitão são mantidos.") &&
@@ -166,7 +175,17 @@ export function DraftPanel({
           className="border-b border-border px-4 py-3"
         />
       )}
-      {proposing && proposal ? (
+      {editing ? (
+        <TeamEditor
+          scheduleId={scheduleId}
+          date={date}
+          draft={draft}
+          name={name}
+          avatar={avatar}
+          info={info}
+          onClose={() => setEditingTeams(false)}
+        />
+      ) : proposing && proposal ? (
         <CaptainProposalStage
           scheduleId={scheduleId}
           date={date}
