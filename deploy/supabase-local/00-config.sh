@@ -42,14 +42,24 @@ local_psql() {
     psql -h 127.0.0.1 -U "${LOCAL_PGUSER:-postgres}" -d postgres -v ON_ERROR_STOP=1 "$@"
 }
 
-# Endereço do banco da nuvem: perguntado na hora, fica só na memória deste terminal
-# (nunca vai para arquivo, log ou histórico).
+# Endereço do banco da nuvem: pede SÓ a senha e monta o endereço (Shared/Session pooler, porta
+# 5432). Fica só na memória deste terminal (nunca vai para arquivo, log ou histórico).
+# Quem preferir pode exportar CLOUD_DB_URL antes; aí nada é perguntado.
+CLOUD_DB_HOST="${CLOUD_DB_HOST:-aws-0-us-east-2.pooler.supabase.com}"
 ask_cloud_url() {
   if [[ -z "${CLOUD_DB_URL:-}" ]]; then
-    echo "Cole o endereço do banco da NUVEM (Supabase → Connect → Session pooler, com a senha)."
-    echo "Não aparece na tela e não é salvo em lugar nenhum."
-    read -rsp "CLOUD_DB_URL: " CLOUD_DB_URL
+    local ref pw enc
+    ref="$(sed -n 's|^NEXT_PUBLIC_SUPABASE_URL="\{0,1\}https://\([a-z0-9]*\)\.supabase\.co.*|\1|p' /opt/meumix/.env.production.local "$WORK/env.production.local.antes-virada" 2>/dev/null | head -1)"
+    [[ -n "$ref" ]] || read -rp "Código do projeto na nuvem (o xxxx de xxxx.supabase.co): " ref
+    echo "Senha do banco da NUVEM (Supabase → Project Settings → Database). Só a senha."
+    echo "Não aparece na tela e não é salva em lugar nenhum."
+    read -rsp "Senha: " pw
     echo
+    pw="${pw//$'\r'/}"
+    pw="$(sed 's/^[[:space:]]*//; s/[[:space:]]*$//' <<<"$pw")"
+    [[ -n "$pw" ]] || die "senha vazia"
+    enc="$(python3 -c 'import sys,urllib.parse; print(urllib.parse.quote(sys.stdin.read().rstrip("\n"), safe=""))' <<<"$pw")"
+    CLOUD_DB_URL="postgresql://postgres.$ref:$enc@$CLOUD_DB_HOST:5432/postgres"
   fi
   [[ "$CLOUD_DB_URL" == postgres* ]] || die "endereço inválido (deve começar com postgresql://)"
   export CLOUD_DB_URL
@@ -59,7 +69,7 @@ ask_cloud_url() {
 # toda sessão começa com "set default_transaction_read_only = on" (ver cloud_read).
 cloud_psql() {
   docker exec -i -e CLOUD_DB_URL -e PGTZ=UTC "$DB_CONTAINER" \
-    sh -c 'psql "$CLOUD_DB_URL" -v ON_ERROR_STOP=1 "$@"' psql "$@"
+    sh -c 'unset PGPASSWORD; psql "$CLOUD_DB_URL" -v ON_ERROR_STOP=1 "$@"' psql "$@"
 }
 
 # Roda o SQL da entrada padrão na nuvem em modo só leitura.

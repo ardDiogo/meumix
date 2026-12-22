@@ -23,7 +23,7 @@ Para desfazer tudo: `bash deploy/supabase-local/99-remover.sh`.
 ## Antes do ensaio (checklist)
 
 1. **Horário sem mix.** Confira se não há mix no dia do ensaio, no horário. A compilação e a cópia pesam a VPS e, por alguns minutos, o banco da nuvem. Reserve ~3 horas.
-2. **Endereço do banco da nuvem.** Fica em Supabase → botão **Connect** → **Session pooler**: `postgresql://postgres.xxxx:SENHA@aws-...pooler.supabase.com:5432/postgres`.
+2. **Senha do banco da nuvem.** Supabase → Project Settings → Database (se não souber, use **Reset database password**; prefira só letras e números). O script pede só a senha e monta o endereço do pooler (`postgres.<projeto>@aws-0-us-east-2.pooler.supabase.com:5432`). Outro servidor: `export CLOUD_DB_HOST=...` antes.
    - Se não souber a senha do banco, dá para redefinir em Database → Settings → Reset database password. O site não usa essa senha (ele usa as chaves da API), então redefinir não afeta nada.
    - A senha nunca vai para o chat: os scripts pedem na hora, sem mostrar na tela e sem salvar.
 3. **Versão do Postgres da nuvem.** Em Settings → Infrastructure, anote a versão (ex.: 15.x ou 17.x). O script 03 mostra as duas versões lado a lado.
