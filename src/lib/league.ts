@@ -34,6 +34,34 @@ const WEEKDAY_FULL = [
 export const leagueDayLabel = (weekday: number | null | undefined) =>
   weekday == null ? null : `Mix de ${WEEKDAY_FULL[weekday] ?? ""}`;
 
+const WEEKDAY_PLURAL = ["Domingos", "Segundas", "Terças", "Quartas", "Quintas", "Sextas", "Sábados"];
+const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+/** Dia curto da liga: "Segundas" (lista) ou "Seg" (botão do topo). */
+export const leagueDayShort = (weekday: number | null | undefined, kind: "plural" | "short" = "plural") =>
+  weekday == null ? null : ((kind === "plural" ? WEEKDAY_PLURAL : WEEKDAY_SHORT)[weekday] ?? null);
+
+/** Nome sem o "Mix da/do/de": "Lanterna". */
+export const leagueShortName = (name: string) => name.replace(/^Mix d[aeo] /i, "");
+
+const LEAGUE_COLORS = [
+  "from-orange-500 to-orange-700",
+  "from-violet-500 to-violet-700",
+  "from-sky-500 to-sky-700",
+  "from-emerald-500 to-emerald-700",
+  "from-rose-500 to-rose-700",
+  "from-amber-500 to-amber-700",
+];
+
+/** Cor fixa da liga (classes do gradiente): Lanterna laranja, Jantinha roxa; as outras, pelo slug. */
+export function leagueColor(slug: string) {
+  if (slug === "principal") return LEAGUE_COLORS[0]!;
+  if (slug === "terca") return LEAGUE_COLORS[1]!;
+  let h = 0;
+  for (const c of slug) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return LEAGUE_COLORS[1 + (h % (LEAGUE_COLORS.length - 1))]!;
+}
+
 /**
  * "Hoje" no fuso de Brasília, com o dia virando às 6h: o mix de segunda que passa
  * da meia-noite continua sendo segunda.

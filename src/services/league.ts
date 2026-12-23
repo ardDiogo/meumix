@@ -75,6 +75,34 @@ export const visibleLeagues = cache(async (): Promise<League[]> => {
   return leagues.filter((l) => mine.has(l.id));
 });
 
+/** Detalhes de cada liga para o seletor do topo: membros, seu papel e se hoje tem mix. */
+export interface LeagueMenuInfo {
+  members: Record<string, number>;
+  roles: Record<string, "admin" | "player">;
+  today: string[];
+}
+
+/** Só com 2+ ligas no seletor (uma consulta pequena: os membros ativos de todas as ligas). */
+export const leagueMenuInfo = cache(async (leagueIds: string[]): Promise<LeagueMenuInfo | null> => {
+  const session = await getSession();
+  const admin = createSupabaseAdminClient();
+  if (!session || !admin || leagueIds.length < 2) return null;
+  const [{ data, error }, today] = await Promise.all([
+    admin.from("league_members").select("league_id, user_id, role, active").in("league_id", leagueIds),
+    leagueIdsWithMixToday(),
+  ]);
+  if (error) return null;
+  const members: Record<string, number> = {};
+  const roles: LeagueMenuInfo["roles"] = {};
+  for (const m of data ?? []) {
+    if (m.active === false) continue;
+    const id = m.league_id as string;
+    members[id] = (members[id] ?? 0) + 1;
+    if (m.user_id === session.id) roles[id] = m.role === "admin" || m.role === "owner" ? "admin" : "player";
+  }
+  return { members, roles, today: leagueIds.filter((id) => today.has(id)) };
+});
+
 /**
  * "Liga" de quem não participa de nenhuma: as consultas filtram por ela e voltam
  * vazias (nada de nenhuma liga aparece).

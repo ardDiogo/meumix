@@ -3,7 +3,7 @@ import { DemoBanner } from "@/components/demo-notice";
 import { Topbar } from "@/components/layout/topbar";
 import { getDataSource } from "@/services";
 import { getPermissions } from "@/services/auth";
-import { getCurrentLeague, visibleLeagues } from "@/services/league";
+import { getCurrentLeague, leagueMenuInfo, visibleLeagues } from "@/services/league";
 import { profileAvatars } from "@/services/avatars";
 import { getLevels } from "@/services/levels";
 import { LevelsProvider } from "@/components/players/levels-context";
@@ -27,10 +27,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     getFeatures(),
     getAppSetting("music_url"),
   ]);
-  const [avatars, pending] = await Promise.all([
+  const [avatars, pending, menuInfo] = await Promise.all([
     session ? profileAvatars([session.id]) : null,
     // Classificado sem votar: o site fica bloqueado até votar (docs/regras-do-mix.md, seção 8).
     session && ds.kind === "supabase" ? pendingVote(session.id) : null,
+    // Membros, papel e "hoje tem mix" no seletor de liga (só com 2+ ligas).
+    leagues.length > 1 ? leagueMenuInfo(leagues.map((l) => l.id)).catch(() => null) : null,
   ]);
   const avatarUrl = session ? (avatars?.get(session.id)?.avatarUrl ?? null) : null;
   const user = session && {
@@ -49,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <LevelsProvider levels={levels}>
       <div className="flex min-h-dvh flex-col">
-        <Topbar leagues={leagues} league={league} user={user} showAdmin={canManageMixes} />
+        <Topbar leagues={leagues} league={league} leagueInfo={menuInfo} user={user} showAdmin={canManageMixes} />
         <DemoBanner kind={ds.kind} />
         <main id="conteudo" className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 lg:px-6">
           {session && league?.none && (

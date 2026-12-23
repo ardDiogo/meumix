@@ -3,6 +3,7 @@
 import { Menu } from "lucide-react";
 import { useState } from "react";
 import type { League } from "@/lib/league";
+import type { LeagueMenuInfo } from "@/services/league";
 import { Logo } from "../brand/logo";
 import { Button } from "../ui/button";
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "../ui/sheet";
@@ -12,10 +13,12 @@ import { NavLinks } from "./nav-links";
 export function MobileNav({
   leagues,
   league,
+  leagueInfo = null,
   showAdmin,
 }: {
   leagues: League[];
   league: League | null;
+  leagueInfo?: LeagueMenuInfo | null;
   showAdmin: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -30,7 +33,7 @@ export function MobileNav({
         <SheetTitle className="px-2">
           <Logo />
         </SheetTitle>
-        <LeagueSwitcher leagues={leagues} current={league} block />
+        <LeagueSwitcher leagues={leagues} current={league} info={leagueInfo} block />
         <NavLinks onNavigate={() => setOpen(false)} showAdmin={showAdmin} />
       </SheetContent>
     </Sheet>
