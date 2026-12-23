@@ -76,7 +76,7 @@ export function LeagueSwitcher({
   );
   const box = cn(
     "flex items-center gap-2 rounded-md border border-border bg-surface-2/60",
-    block ? "w-full px-3 py-2" : "h-9 px-2.5",
+    block ? "w-full px-3 py-2" : "h-11 pr-2.5 pl-1.5",
     className,
   );
 
@@ -104,7 +104,11 @@ export function LeagueSwitcher({
         className={cn(box, "group transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2")}
         aria-label={`Liga: ${current.name}. Trocar de liga`}
       >
-        {pending ? <Loader2 className="size-5 shrink-0 animate-spin text-brand" /> : <LeagueBadge league={current} />}
+        {pending ? (
+          <Loader2 className="size-8 shrink-0 animate-spin p-1.5 text-brand" />
+        ) : (
+          <LeagueBadge league={current} />
+        )}
         {label}
         {!block && leagueDayShort(current.weekday, "short") && (
           <span className="border-l border-border-strong pl-2 text-[11px] text-muted">
@@ -182,7 +186,7 @@ export function LeagueBadge({ league, size = "sm" }: { league: League; size?: "s
       ? "size-14 rounded-xl text-2xl"
       : size === "lg"
         ? "size-10 rounded-[10px] text-lg"
-        : "size-6 rounded-md text-xs";
+        : "size-8 rounded-lg text-sm";
   if (league.logoUrl)
     return (
       // eslint-disable-next-line @next/next/no-img-element
