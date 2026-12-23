@@ -125,29 +125,60 @@ export function AddPlayerButton({
   date: string;
   players: { id: string; name: string; avatarUrl: string | null }[];
 }) {
+  const [open, setOpen] = useState(false);
   const [pending, start] = useTransition();
   const [query, setQuery] = useState("");
-  const [busy, setBusy] = useState<string | null>(null);
+  // Marcados na ordem do clique: entram na lista nessa ordem.
+  const [picked, setPicked] = useState<string[]>([]);
+  const [done, setDone] = useState<string[]>([]);
   const q = query.trim().toLowerCase();
-  const shown = q ? players.filter((p) => p.name.toLowerCase().includes(q)) : players;
-  const add = (p: (typeof players)[number]) => {
-    if (!confirm(`Incluir ${p.name} na lista do mix?`)) return;
-    setBusy(p.id);
+  const shown = (q ? players.filter((p) => p.name.toLowerCase().includes(q)) : players).filter(
+    (p) => !done.includes(p.id),
+  );
+  const nameOf = (id: string) => players.find((p) => p.id === id)?.name ?? "Jogador";
+  const toggle = (id: string) => setPicked((l) => (l.includes(id) ? l.filter((x) => x !== id) : [...l, id]));
+  const add = () => {
+    if (!picked.length) return;
+    const names = picked.map(nameOf);
+    if (!confirm(`Incluir na lista do mix, nesta ordem?\n\n${names.map((n, i) => `${i + 1}. ${n}`).join("\n")}`))
+      return;
     start(async () => {
-      const r = await addPlayerToMix(scheduleId, date, p.id);
-      if (r.ok) toast.success(r.message);
-      else toast.error(r.message);
-      setBusy(null);
+      // Um de cada vez, na ordem marcada (cada um entra no fim da lista).
+      const ok: string[] = [];
+      for (const id of picked) {
+        const r = await addPlayerToMix(scheduleId, date, id);
+        if (r.ok) {
+          ok.push(id);
+          if (picked.length === 1) toast.success(r.message);
+        } else toast.error(`${nameOf(id)}: ${r.message}`);
+      }
+      if (picked.length > 1 && ok.length)
+        toast.success(`${ok.length} ${ok.length > 1 ? "jogadores incluídos" : "jogador incluído"} na lista.`);
+      setDone((d) => [...d, ...ok]);
+      setPicked((l) => l.filter((id) => !ok.includes(id)));
+      if (ok.length === picked.length) setOpen(false);
     });
   };
   return (
-    <Dialog>
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (v) {
+          setPicked([]);
+          setQuery("");
+        }
+      }}
+    >
       <DialogTrigger asChild>
         <Button variant="ghost" size="sm">
           <UserPlus /> Incluir jogador
         </Button>
       </DialogTrigger>
-      <DialogContent title="Incluir jogador" description="Entra no fim da lista, como uma inscrição normal.">
+      <DialogContent
+        title="Incluir jogadores"
+        description="Marque um ou mais. Entram no fim da lista, na ordem em que foram marcados."
+      >
         <div className="relative">
           <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted" />
           <Input
@@ -159,26 +190,51 @@ export function AddPlayerButton({
           />
         </div>
         <ul className="mt-3 max-h-80 space-y-0.5 overflow-y-auto">
-          {shown.map((p) => (
-            <li key={p.id}>
-              <button
-                type="button"
-                disabled={pending}
-                onClick={() => add(p)}
-                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm hover:bg-surface-2 disabled:opacity-60"
-              >
-                <Avatar name={p.name} src={p.avatarUrl} size="xs" />
-                <span className="flex-1 truncate font-medium">{p.name}</span>
-                {busy === p.id ? (
-                  <Loader2 className="size-4 animate-spin text-muted" />
-                ) : (
-                  <UserPlus className="size-4 text-muted" />
-                )}
-              </button>
-            </li>
-          ))}
+          {shown.map((p) => {
+            const slot = picked.indexOf(p.id);
+            return (
+              <li key={p.id}>
+                <button
+                  type="button"
+                  disabled={pending}
+                  aria-pressed={slot >= 0}
+                  onClick={() => toggle(p.id)}
+                  className={cn(
+                    "flex w-full items-center gap-2 rounded-md border px-2 py-1.5 text-left text-sm disabled:opacity-60",
+                    slot >= 0 ? "border-brand bg-brand/12" : "border-transparent hover:bg-surface-2",
+                  )}
+                >
+                  <Avatar name={p.name} src={p.avatarUrl} size="xs" />
+                  <span className="flex-1 truncate font-medium">{p.name}</span>
+                  {slot >= 0 ? (
+                    <span className="flex size-5 items-center justify-center rounded-full bg-brand text-[11px] font-bold text-brand-fg tabular">
+                      {slot + 1}
+                    </span>
+                  ) : (
+                    <UserPlus className="size-4 text-muted" />
+                  )}
+                </button>
+              </li>
+            );
+          })}
           {!shown.length && <li className="px-2 py-4 text-center text-sm text-muted">Nenhum jogador encontrado.</li>}
         </ul>
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-border pt-3">
+          <span className="text-sm text-muted">
+            {picked.length ? `${picked.length} marcado${picked.length > 1 ? "s" : ""}` : "Nenhum marcado"}
+          </span>
+          <div className="flex gap-2">
+            {picked.length > 0 && (
+              <Button variant="ghost" size="sm" disabled={pending} onClick={() => setPicked([])}>
+                Limpar
+              </Button>
+            )}
+            <Button variant="primary" size="sm" disabled={pending || !picked.length} onClick={add}>
+              {pending ? <Loader2 className="animate-spin" /> : <UserPlus />}
+              {picked.length > 1 ? `Incluir ${picked.length}` : "Incluir"}
+            </Button>
+          </div>
+        </div>
       </DialogContent>
     </Dialog>
   );
