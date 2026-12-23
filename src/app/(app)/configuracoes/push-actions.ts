@@ -82,6 +82,20 @@ export async function deletePushSubscription(endpoint: string): Promise<PushResu
   return { ok: true, message: "Avisos desativados neste aparelho." };
 }
 
+/**
+ * Troca a inscrição deste aparelho feita com uma chave antiga pela nova, mantendo os tipos
+ * de aviso escolhidos. Só mexe em inscrições da própria pessoa.
+ */
+export async function replacePushSubscription(
+  sub: { endpoint?: unknown; keys?: { p256dh?: unknown; auth?: unknown } },
+  oldEndpoint: string,
+): Promise<PushResult> {
+  const topics = validEndpoint(oldEndpoint) ? await getPushTopics(oldEndpoint) : null;
+  const r = await savePushSubscription(sub, topics ?? undefined);
+  if (r.ok && validEndpoint(oldEndpoint) && oldEndpoint !== sub.endpoint) await deletePushSubscription(oldEndpoint);
+  return r;
+}
+
 /** Aviso de teste para os aparelhos de quem pediu. */
 export async function sendTestPush(): Promise<PushResult> {
   const session = await getSession();

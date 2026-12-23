@@ -14,6 +14,8 @@ import { LEGAL } from "@/lib/legal";
 import { InstallBanner, InstallLink } from "@/components/pwa/pwa";
 import { VoteGate } from "@/components/registrations/vote-gate";
 import { pendingVote } from "@/services/vote-gate";
+import { PushRepair } from "@/components/push/push-repair";
+import { pushConfigured, vapidPublicKey } from "@/services/push";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ds = getDataSource();
@@ -64,6 +66,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {children}
         </main>
         <VoteGate pending={pending} />
+        {session && pushConfigured() && <PushRepair publicKey={vapidPublicKey()!} />}
         <footer className="border-t border-border">
           <nav className="mx-auto flex w-full max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-4 py-4 text-xs text-subtle lg:px-6">
             <span>MeuMix</span>

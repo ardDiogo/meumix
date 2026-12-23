@@ -117,7 +117,11 @@ export async function sendPush(target: PushTarget, message: PushMessage): Promis
           const status = (e as { statusCode?: number }).statusCode;
           // Aparelho desinscrito ou inscrição vencida: apaga.
           if (status === 404 || status === 410) gone.push(s.endpoint as string);
-          else console.error("[push] envio:", status ?? (e instanceof Error ? e.message : e));
+          else {
+            // O motivo vem no corpo (ex.: {"reason":"VapidPkHashMismatch"}: inscrição de chave antiga).
+            const body = String((e as { body?: unknown }).body ?? "").slice(0, 120);
+            console.error("[push] envio:", status ?? (e instanceof Error ? e.message : e), body);
+          }
         }
       }),
     );
