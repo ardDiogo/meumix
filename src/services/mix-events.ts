@@ -820,18 +820,36 @@ export async function listUpcomingOccurrences(now = new Date()): Promise<Upcomin
 }
 
 /** Jogadores cadastrados fora da lista (para o super admin incluir). */
-export async function playersOutsideList(registered: string[]) {
+export async function playersOutsideList(registered: string[], scheduleId: string) {
   const supabase = await readClient();
   if (!supabase) return [];
   const { data } = await supabase.from("profiles").select("id, display_name").order("display_name");
   const out = new Set(registered);
-  const rows = (data ?? []).filter((p) => !out.has(p.id as string));
+  // Só membros ativos da liga do mix (quem não é da liga não pode entrar na lista).
+  const members = await leagueMemberIdsOfSchedule(scheduleId);
+  const rows = (data ?? []).filter((p) => !out.has(p.id as string) && (!members || members.has(p.id as string)));
   const avatars = await profileAvatars(rows.map((p) => p.id as string));
   return rows.map((p) => ({
     id: p.id as string,
     name: p.display_name as string,
     avatarUrl: avatars.get(p.id as string)?.avatarUrl ?? null,
   }));
+}
+
+/** Membros ativos da liga de uma agenda; null sem ligas (todos podem entrar). */
+async function leagueMemberIdsOfSchedule(scheduleId: string): Promise<Set<string> | null> {
+  const admin = createSupabaseAdminClient();
+  if (!admin) return null;
+  const { data: sched } = await admin.from("mix_schedules").select("community_id").eq("id", scheduleId).maybeSingle();
+  const leagueId = sched?.community_id as string | null | undefined;
+  if (!leagueId) return null;
+  const { data, error } = await admin
+    .from("league_members")
+    .select("user_id")
+    .eq("league_id", leagueId)
+    .eq("active", true);
+  if (error) return null;
+  return new Set((data ?? []).map((m) => m.user_id as string));
 }
 
 /**

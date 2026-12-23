@@ -400,6 +400,9 @@ export async function addPlayerToMix(scheduleId: string, date: string, userId: s
   if (!profile) return fail("Jogador não encontrado.", "invalid");
   if (finalized) return fail("Este mix já foi finalizado.", "closed");
   const name = profile.display_name as string;
+  // Só quem é membro da liga do mix entra na lista.
+  const member = await canJoinScheduleLeague(userId, scheduleId);
+  if (!member.ok) return fail(`${name} não é membro do ${member.league}.`, "denied");
 
   const { error } = await ctx.admin
     .from("mix_registrations")

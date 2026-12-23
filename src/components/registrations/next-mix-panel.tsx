@@ -426,7 +426,10 @@ export async function NextMixPanel() {
   // Super admin: jogadores que ainda podem ser incluídos (falha = sem o botão).
   const addable =
     session?.isSuperAdmin && !result.mix.finalizedMatchId
-      ? await playersOutsideList(registrations.map((r) => r.userId)).catch(() => null)
+      ? await playersOutsideList(
+          registrations.map((r) => r.userId),
+          schedule.id,
+        ).catch(() => null)
       : null;
   const topMaps = votes.mapTally.slice(0, MAPS_IN_ROTATION);
   const topCaptains = votes.captainTally.slice(0, CAPTAINS);
