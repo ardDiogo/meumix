@@ -60,6 +60,8 @@ jobs:
         run: npm run test:titulares
       - name: Servidor no caminho interno mantém o cookie de login
         run: npm run test:caminho-interno
+      - name: Só o super admin vê todas as ligas
+        run: npm run test:acesso-ligas
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
       - name: Consultas com volume de ~3 anos (função das médias = conta em JavaScript)

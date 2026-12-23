@@ -62,14 +62,15 @@ export const myLeagueIds = cache(async (): Promise<Set<string>> => {
 });
 
 /**
- * Ligas que a pessoa pode ver: admin da plataforma vê todas; os outros, só as
- * ligas em que são membros. Sem login ou sem liga: nenhuma.
+ * Ligas que a pessoa pode ver: o super admin vê todas; os outros (inclusive admins), só as
+ * ligas em que são membros. Acesso a uma liga só vem de outra pessoa (um admin dela ou o
+ * super admin) ou do convite. Sem login ou sem liga: nenhuma.
  */
 export const visibleLeagues = cache(async (): Promise<League[]> => {
   const leagues = (await listLeagues()) ?? [];
   const session = await getSession();
   if (!session) return [];
-  if (isPlatformAdmin(session)) return leagues;
+  if (session.isSuperAdmin) return leagues;
   const mine = await myLeagueIds();
   return leagues.filter((l) => mine.has(l.id));
 });
@@ -230,9 +231,9 @@ export async function leagueOfMatch(matchId: string): Promise<League | null> {
 }
 
 /**
- * Pode mexer neste mix? Admin da plataforma: em todas as ligas. Admin da liga: só nos
- * mixes da liga atual (a do seletor, onde ele é admin), mesmo que a chamada seja
- * montada à mão com o id de um mix de outra liga. Sem ligas: quem gerencia mixes.
+ * Pode mexer neste mix? Super admin: em todas as ligas. Admins: só nos mixes da liga atual
+ * (a do seletor, onde é membro), mesmo que a chamada seja montada à mão com o id de um mix
+ * de outra liga. Sem ligas: quem gerencia mixes.
  */
 export async function canManageLeagueOf(target: {
   scheduleId?: string | null;
@@ -242,7 +243,7 @@ export async function canManageLeagueOf(target: {
 }): Promise<boolean> {
   const session = await getSession();
   if (!canManageMixes(session)) return false;
-  if (isPlatformAdmin(session)) return true;
+  if (session?.isSuperAdmin) return true;
   const current = await getCurrentLeague();
   if (!current) return true;
   if (current.none) return false;
@@ -327,8 +328,8 @@ export async function activeLeagueIdsOf(userId: string): Promise<string[] | null
 }
 
 /**
- * O jogador pode se inscrever neste mix? Só quem é membro da liga do mix (admin da
- * plataforma: qualquer liga). Sem ligas: sim. Devolve o nome da liga para a mensagem.
+ * O jogador pode se inscrever neste mix? Só quem é membro da liga do mix (super admin:
+ * qualquer liga). Sem ligas: sim. Devolve o nome da liga para a mensagem.
  */
 export async function canJoinScheduleLeague(
   userId: string,
@@ -338,7 +339,7 @@ export async function canJoinScheduleLeague(
   const admin = createSupabaseAdminClient();
   if (!leagues || !admin) return { ok: true };
   const session = await getSession();
-  if (session?.id === userId && isPlatformAdmin(session)) return { ok: true };
+  if (session?.id === userId && session.isSuperAdmin) return { ok: true };
   // A liga do mix e as ligas da pessoa ao mesmo tempo (uma ida e volta ao banco a menos).
   const [{ data }, ids] = await Promise.all([
     admin.from("mix_schedules").select("community_id").eq("id", scheduleId).maybeSingle(),
@@ -434,21 +435,22 @@ export async function communityOverview(): Promise<{ leagues: CommunityLeague[];
 }
 
 /**
- * Ligas em que a pessoa pode criar mix: admin da plataforma, todas; admin de liga,
- * as ligas em que é admin.
+ * Ligas em que a pessoa pode criar mix: super admin, todas; admin da plataforma, as ligas
+ * em que é membro; admin de liga, as ligas em que é admin.
  */
 export async function manageableLeagues(): Promise<League[]> {
   const leagues = (await listLeagues()) ?? [];
   const session = await getSession();
   if (!session || !leagues.length) return [];
-  if (isPlatformAdmin(session)) return leagues;
+  if (session.isSuperAdmin) return leagues;
   const admin = createSupabaseAdminClient();
   if (!admin) return [];
-  const { data } = await admin
-    .from("league_members")
-    .select("league_id, role, active")
-    .eq("user_id", session.id)
-    .eq("role", "admin");
-  const ids = new Set((data ?? []).filter((m) => m.active !== false).map((m) => m.league_id as string));
+  const platform = isPlatformAdmin(session);
+  const { data } = await admin.from("league_members").select("league_id, role, active").eq("user_id", session.id);
+  const ids = new Set(
+    (data ?? [])
+      .filter((m) => m.active !== false && (platform || m.role === "admin"))
+      .map((m) => m.league_id as string),
+  );
   return leagues.filter((l) => ids.has(l.id));
 }
