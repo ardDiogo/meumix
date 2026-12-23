@@ -10,7 +10,8 @@ export async function starterRule(leagueId: string | null): Promise<{ delayMinut
   const admin = createSupabaseAdminClient();
   if (!admin || !leagueId) return off;
   const [{ data: league, error }, { data: members }] = await Promise.all([
-    admin.from("communities").select("*").eq("id", leagueId).maybeSingle(),
+    // Só a coluna usada (a linha da liga tem a foto, pesada).
+    admin.from("communities").select("non_starter_delay_minutes").eq("id", leagueId).maybeSingle(),
     admin.from("league_members").select("*").eq("league_id", leagueId),
   ]);
   if (error || !league) return off;

@@ -39,6 +39,8 @@ export const AUDIT_LABELS: Record<string, string> = {
   "league.starter_add": "Marcou titular da liga",
   "league.starter_remove": "Desmarcou titular da liga",
   "league.starter_delay": "Mudou o atraso de quem não é titular",
+  "league.logo_set": "Trocou a foto da liga",
+  "league.logo_remove": "Tirou a foto da liga",
   "league.admin_remove": "Tirou o admin da liga de alguém",
   "championship.create": "Criou um campeonato",
   "championship.self_register": "Se inscreveu num campeonato",

@@ -333,6 +333,40 @@ export async function setLeagueStarter(userId: string, on: boolean, leagueId?: s
 }
 
 /** Atraso da inscrição de quem não é titular, em minutos (0 = todos abrem juntos). */
+/** Foto (capa) da liga: PNG em base64 (quadrado, reduzido no navegador) ou null para tirar. */
+export async function setLeagueLogo(leagueId: string, logo: string | null): Promise<Result> {
+  const r = await leagueManager(leagueId);
+  if ("error" in r) return { ok: false, message: r.error ?? "Sem permissão." };
+  if (logo !== null) {
+    if (typeof logo !== "string" || logo.length > 400_000 || !/^[A-Za-z0-9+/=]+$/.test(logo))
+      return { ok: false, message: "Imagem inválida ou grande demais." };
+    // Confere a assinatura do PNG (o navegador sempre manda PNG).
+    if (
+      !Buffer.from(logo.slice(0, 12), "base64")
+        .subarray(0, 4)
+        .equals(Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+    )
+      return { ok: false, message: "Imagem inválida." };
+  }
+  const { error } = await r.admin
+    .from("communities")
+    .update({ logo, logo_updated_at: logo ? new Date().toISOString() : null })
+    .eq("id", r.league.id);
+  if (error)
+    return {
+      ok: false,
+      message: error.code === "42703" ? "Rode a migração 0072_league_logo.sql no banco." : "Não foi possível salvar.",
+    };
+  await audit({
+    action: logo ? "league.logo_set" : "league.logo_remove",
+    outcome: "success",
+    actorId: r.session.id,
+    detail: { liga: r.league.slug },
+  });
+  refreshAll();
+  return { ok: true, message: logo ? `Foto do ${r.league.name} atualizada.` : `Foto do ${r.league.name} removida.` };
+}
+
 export async function setStarterDelay(minutes: number, leagueId?: string): Promise<Result> {
   const r = await leagueManager(leagueId);
   if ("error" in r) return { ok: false, message: r.error ?? "Sem permissão." };

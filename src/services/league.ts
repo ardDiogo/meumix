@@ -1,12 +1,12 @@
 import "server-only";
-import { cachedLeagues, cachedMemberLeagueIds } from "./cached-reads";
+import { cachedLeagues, cachedMemberLeagueIds, readLeagueRows } from "./cached-reads";
 import { allPages } from "./db-batch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { LEAGUE_COOKIE, leagueLabel, pickLeagueSlug, type League } from "@/lib/league";
+import { LEAGUE_COOKIE, leagueLabel, leagueLogoUrl, pickLeagueSlug, type League } from "@/lib/league";
 import { initialEloFromGc, levelForElo } from "@/lib/levels";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSession } from "./auth";
@@ -21,19 +21,32 @@ import { profileAvatars } from "./avatars";
  * Sem as migrações 0045/0046, `null`: o site funciona como antes (uma comunidade só).
  */
 
-type Row = { id: string; slug: string; name: string; weekday: number | null; sort_order: number | null };
+type Row = {
+  id: string;
+  slug: string;
+  name: string;
+  weekday: number | null;
+  sort_order: number | null;
+  logo_updated_at?: string | null;
+};
 
 /** Todas as ligas, em ordem. `null` sem as migrações. */
 export const listLeagues = cache(async (): Promise<League[] | null> => {
   const cached = await cachedLeagues();
   if (cached) {
     if (!cached.membersTable || !cached.rows.length) return null;
-    return cached.rows.map((r) => ({ id: r.id, slug: r.slug, name: leagueLabel(r.slug, r.name), weekday: r.weekday }));
+    return cached.rows.map((r) => ({
+      id: r.id,
+      slug: r.slug,
+      name: leagueLabel(r.slug, r.name),
+      weekday: r.weekday,
+      logoUrl: leagueLogoUrl(r.id, r.logo_updated_at),
+    }));
   }
   const supabase = await createSupabaseServerClient();
   if (!supabase) return null;
   const [{ data, error }, members] = await Promise.all([
-    supabase.from("communities").select("id, slug, name, weekday, sort_order").order("sort_order"),
+    readLeagueRows(supabase),
     supabase.from("league_members").select("league_id", { head: true, count: "exact" }),
   ]);
   if (error || members.error || !data?.length) return null;
@@ -42,6 +55,7 @@ export const listLeagues = cache(async (): Promise<League[] | null> => {
     slug: r.slug,
     name: leagueLabel(r.slug, r.name),
     weekday: r.weekday,
+    logoUrl: leagueLogoUrl(r.id, r.logo_updated_at),
   }));
 });
 
@@ -384,6 +398,7 @@ export interface CommunityLeague {
   slug: string;
   name: string;
   weekday: number | null;
+  logoUrl?: string | null;
   members: number;
   admins: number;
   mixes: number;
@@ -426,7 +441,8 @@ export async function communityOverview(): Promise<{ leagues: CommunityLeague[];
       }),
     ),
     admin.from("mix_schedules").select("community_id, active"),
-    admin.from("communities").select("*"),
+    // Sem "*": a linha da liga tem a foto (pesada).
+    admin.from("communities").select("id, non_starter_delay_minutes"),
   ]);
   if (!members) return null;
   const mixesOf = new Map(mixCounts);

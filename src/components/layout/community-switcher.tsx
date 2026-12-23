@@ -117,10 +117,7 @@ export function LeagueSwitcher({
         align="start"
         className={cn("p-1.5", block ? "w-(--radix-dropdown-menu-trigger-width)" : "w-80")}
       >
-        <DropdownMenuLabel className="flex items-center justify-between px-2.5 pt-2 pb-1.5 font-semibold text-subtle">
-          <span>Suas ligas</span>
-          <span className="tabular">{leagues.length}</span>
-        </DropdownMenuLabel>
+        <DropdownMenuLabel className="px-2.5 pt-2 pb-1.5 font-semibold text-subtle">Suas ligas</DropdownMenuLabel>
         <div className="space-y-1">
           {leagues.map((l) => {
             const on = l.id === current.id;
@@ -178,15 +175,26 @@ export function LeagueSwitcher({
   );
 }
 
-/** Letra da liga num quadrado com a cor dela (L laranja, J roxa…). */
-function LeagueBadge({ league, size = "sm" }: { league: League; size?: "sm" | "lg" }) {
+/** Foto da liga (capa) ou, sem foto, a letra num quadrado com a cor dela (L laranja, J roxa…). */
+export function LeagueBadge({ league, size = "sm" }: { league: League; size?: "sm" | "lg" | "xl" }) {
+  const box =
+    size === "xl"
+      ? "size-14 rounded-xl text-2xl"
+      : size === "lg"
+        ? "size-10 rounded-[10px] text-lg"
+        : "size-6 rounded-md text-xs";
+  if (league.logoUrl)
+    return (
+      // eslint-disable-next-line @next/next/no-img-element
+      <img src={league.logoUrl} alt="" aria-hidden className={cn("shrink-0 bg-surface-3 object-cover", box)} />
+    );
   return (
     <span
       aria-hidden
       className={cn(
         "grid shrink-0 place-items-center bg-gradient-to-br font-extrabold text-white",
         leagueColor(league.slug),
-        size === "lg" ? "size-10 rounded-[10px] text-lg" : "size-6 rounded-md text-xs",
+        box,
       )}
     >
       {leagueShortName(league.name).charAt(0).toUpperCase()}

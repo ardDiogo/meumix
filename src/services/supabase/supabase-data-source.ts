@@ -308,7 +308,10 @@ export const supabaseDataSource: DataSource = {
     if (scope && scope !== "all") {
       return { id: scope.id, slug: scope.slug, name: scope.name, startingElo: 0, createdAt: new Date().toISOString() };
     }
-    const { data } = await supabase.from("communities").select("*").eq("slug", "principal").maybeSingle();
+    const { data } = await supabase
+      .from("communities")
+      .select("id, slug, name, description, created_at")
+      .eq("slug", "principal").maybeSingle();
     return {
       id: data?.id ?? "principal",
       slug: data?.slug ?? "principal",

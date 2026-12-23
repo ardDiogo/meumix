@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Copy, KeyRound, Link2, Loader2, Plus, Search, ShieldCheck, Star, Trash2, Trophy } from "lucide-react";
+import { Camera, Check, Copy, KeyRound, Link2, Loader2, Plus, Search, ShieldCheck, Star, Trash2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { toast } from "sonner";
@@ -11,9 +11,12 @@ import {
   regenerateLeagueCode,
   setLeagueAdmin,
   setLeagueMember,
+  setLeagueLogo,
   setLeagueStarter,
   setStarterDelay,
 } from "@/app/(app)/liga/actions";
+import { squareImage } from "@/lib/image-client";
+import { LeagueBadge } from "../layout/community-switcher";
 import { leagueDayLabel } from "@/lib/league";
 import { cn } from "@/lib/utils";
 import type { CommunityLeague, CommunityPlayer } from "@/services/league";
@@ -60,11 +63,50 @@ export function CommunityLeagues({ leagues }: { leagues: CommunityLeague[] }) {
       <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {leagues.map((l) => (
           <li key={l.id} className="rounded-lg border border-border bg-surface p-4">
-            <div className="flex items-start gap-2">
-              <Trophy className="mt-0.5 size-4 shrink-0 text-brand" />
+            <div className="flex items-start gap-3">
+              <label
+                className="group relative shrink-0 cursor-pointer rounded-xl focus-within:ring-2 focus-within:ring-brand"
+                title={l.logoUrl ? "Trocar a foto da liga" : "Colocar uma foto na liga"}
+              >
+                <LeagueBadge league={l} size="xl" />
+                <span className="absolute inset-0 grid place-items-center rounded-xl bg-black/55 opacity-0 transition-opacity group-hover:opacity-100">
+                  <Camera className="size-5 text-white" />
+                </span>
+                <span className="absolute -right-1 -bottom-1 grid size-5 place-items-center rounded-full border border-border bg-surface-2">
+                  <Camera className="size-3 text-muted" />
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  aria-label={`Foto do ${l.name}`}
+                  disabled={pending}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!file) return;
+                    try {
+                      const img = await squareImage(file);
+                      run(() => setLeagueLogo(l.id, img));
+                    } catch {
+                      toast.error("Não foi possível ler a imagem.");
+                    }
+                  }}
+                />
+              </label>
               <div className="min-w-0 flex-1">
                 <div className="truncate font-semibold">{l.name}</div>
                 <div className="text-xs text-muted">{leagueDayLabel(l.weekday) ?? "Sem dia fixo"}</div>
+                {l.logoUrl && (
+                  <button
+                    type="button"
+                    disabled={pending}
+                    className="mt-0.5 text-[11px] text-subtle hover:text-loss"
+                    onClick={() => run(() => setLeagueLogo(l.id, null), `Tirar a foto do ${l.name}?`)}
+                  >
+                    Tirar foto
+                  </button>
+                )}
               </div>
               {l.slug !== "principal" && l.mixes === 0 && l.schedules === 0 && (
                 <Button

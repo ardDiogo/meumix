@@ -6,6 +6,8 @@ export interface League {
   name: string;
   /** Dia do mix (0 = domingo). */
   weekday: number | null;
+  /** Foto (capa) da liga: URL da imagem, ou null (mostra a letra). */
+  logoUrl?: string | null;
   /** Quem não participa de nenhuma liga (as consultas voltam vazias). */
   none?: boolean;
 }
@@ -17,6 +19,10 @@ export const LEAGUE_COOKIE = "meumix_liga";
 export function leagueLabel(slug: string, name: string) {
   return slug === "principal" && (!name || name === "MeuMix") ? "Mix da Lanterna" : name;
 }
+
+/** URL da foto da liga; muda quando a foto é trocada (cache longo do navegador). */
+export const leagueLogoUrl = (id: string, updatedAt: string | null | undefined) =>
+  updatedAt ? `/api/ligas/${id}/foto?v=${new Date(updatedAt).getTime()}` : null;
 
 export const validLeagueSlug = (s: unknown): s is string => typeof s === "string" && /^[a-z0-9-]{1,40}$/.test(s);
 

@@ -172,6 +172,18 @@ export interface CachedLeagueRow {
   name: string;
   weekday: number | null;
   sort_order: number | null;
+  /** Sem a migração 0072: ausente. */
+  logo_updated_at?: string | null;
+}
+
+/** Linhas das ligas, com a versão da foto (sem a migração 0072, sem ela). */
+export async function readLeagueRows(db: { from: ReturnType<typeof admin>["from"] }) {
+  const withLogo = await db
+    .from("communities")
+    .select("id, slug, name, weekday, sort_order, logo_updated_at")
+    .order("sort_order");
+  if (withLogo.error?.code !== "42703") return withLogo;
+  return db.from("communities").select("id, slug, name, weekday, sort_order").order("sort_order");
 }
 
 /** As ligas e se já existe algum membro (sem membros: as migrações das ligas não rodaram). */
@@ -180,7 +192,7 @@ export const cachedLeagues = sharedCache(
   async () => {
     const db = admin();
     const [{ data, error }, members] = await Promise.all([
-      db.from("communities").select("id, slug, name, weekday, sort_order").order("sort_order"),
+      readLeagueRows(db),
       db.from("league_members").select("league_id", { head: true, count: "exact" }),
     ]);
     if (error) throw new Error(error.message);
