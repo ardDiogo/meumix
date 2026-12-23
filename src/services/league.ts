@@ -4,7 +4,7 @@ import { allPages } from "./db-batch";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { cookies } from "next/headers";
 import { cache } from "react";
-import { canManageMixes, isPlatformAdmin } from "@/lib/auth/permissions";
+import { canManageMixes } from "@/lib/auth/permissions";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { LEAGUE_COOKIE, leagueLabel, pickLeagueSlug, type League } from "@/lib/league";
 import { initialEloFromGc, levelForElo } from "@/lib/levels";
@@ -434,10 +434,7 @@ export async function communityOverview(): Promise<{ leagues: CommunityLeague[];
   };
 }
 
-/**
- * Ligas em que a pessoa pode criar mix: super admin, todas; admin da plataforma, as ligas
- * em que é membro; admin de liga, as ligas em que é admin.
- */
+/** Ligas em que a pessoa pode criar mix: super admin, todas; os outros, as ligas em que são admin. */
 export async function manageableLeagues(): Promise<League[]> {
   const leagues = (await listLeagues()) ?? [];
   const session = await getSession();
@@ -445,11 +442,10 @@ export async function manageableLeagues(): Promise<League[]> {
   if (session.isSuperAdmin) return leagues;
   const admin = createSupabaseAdminClient();
   if (!admin) return [];
-  const platform = isPlatformAdmin(session);
   const { data } = await admin.from("league_members").select("league_id, role, active").eq("user_id", session.id);
   const ids = new Set(
     (data ?? [])
-      .filter((m) => m.active !== false && (platform || m.role === "admin"))
+      .filter((m) => m.active !== false && (m.role === "admin" || m.role === "owner"))
       .map((m) => m.league_id as string),
   );
   return leagues.filter((l) => ids.has(l.id));

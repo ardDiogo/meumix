@@ -7,7 +7,6 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { getCurrentLeague, listLeagues, visibleLeagues } from "@/services/league";
-import { isPlatformAdmin } from "@/lib/auth/permissions";
 import { generateJoinCode, missing, normalizeCode } from "@/lib/championship";
 import { randomInt } from "node:crypto";
 
@@ -58,8 +57,8 @@ const MIGRATION = "Rode a migração 0049_league_access.sql no Supabase.";
 const secureRandom = () => randomInt(0, 1_000_000_000) / 1_000_000_000;
 
 /**
- * Quem gerencia a liga: na liga atual (só ligas em que a pessoa é membro), admin da
- * plataforma ou admin da liga; numa liga escolhida pelo id (tela Comunidade), só o super admin.
+ * Quem gerencia a liga: na liga atual, o super admin ou quem é admin dela (admin de outra
+ * liga não vale aqui); numa liga escolhida pelo id (tela Comunidade), só o super admin.
  */
 async function leagueManager(leagueId?: string) {
   const session = await getSession();
@@ -73,7 +72,7 @@ async function leagueManager(leagueId?: string) {
   const league = await getCurrentLeague();
   const admin = createSupabaseAdminClient();
   if (!session || !league || league.none || !admin) return { error: "Escolha uma liga no topo da página." } as const;
-  if (!isPlatformAdmin(session) && session.communityRole !== "admin")
+  if (!session.isSuperAdmin && session.communityRole !== "admin" && session.communityRole !== "owner")
     return { error: "Apenas administradores da liga." } as const;
   return { session, league, admin } as const;
 }
@@ -181,7 +180,7 @@ export async function setLeagueMember(userId: string, on: boolean, leagueId?: st
   // Acesso a uma liga só vem de outra pessoa: só o super admin pode se dar acesso.
   if (on && userId === r.session.id && !r.session.isSuperAdmin)
     return { ok: false, message: "Só o super admin pode se dar acesso a uma liga. Peça a outro admin." };
-  if (!on && userId === r.session.id && !isPlatformAdmin(r.session))
+  if (!on && userId === r.session.id && !r.session.isSuperAdmin)
     return { ok: false, message: "Você não pode remover a si mesmo." };
   const { data: before } = await r.admin
     .from("league_members")
@@ -218,7 +217,7 @@ export async function setLeagueAdmin(userId: string, on: boolean, leagueId?: str
   // Um admin pode tornar outra pessoa admin, mas não a si mesmo (só o super admin).
   if (on && userId === r.session.id && !r.session.isSuperAdmin)
     return { ok: false, message: "Só o super admin pode se tornar admin. Peça a outro admin." };
-  if (!on && userId === r.session.id && !isPlatformAdmin(r.session))
+  if (!on && userId === r.session.id && !r.session.isSuperAdmin)
     return { ok: false, message: "Peça a outro admin para tirar o seu acesso." };
   const { data, error } = await r.admin
     .from("league_members")

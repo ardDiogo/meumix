@@ -35,10 +35,16 @@ export function isPlatformAdmin(user: SessionUser | null) {
   return !!user && (user.isSuperAdmin || user.role === "admin");
 }
 
-/** Pode criar, editar e cancelar mixes (admin da plataforma ou admin da liga ativa). */
+/**
+ * Pode criar, editar e cancelar mixes da liga ativa: super admin (todas as ligas) ou admin
+ * dessa liga. Ser admin de uma liga não vale nas outras. O papel de admin da plataforma só
+ * vale sem ligas (quando a pessoa não tem papel em liga nenhuma).
+ */
 export function canManageMixes(user: SessionUser | null) {
   if (!user) return false;
-  return user.isSuperAdmin || user.role === "admin" || user.communityRole === "owner" || user.communityRole === "admin";
+  if (user.isSuperAdmin) return true;
+  if (user.communityRole === "owner" || user.communityRole === "admin") return true;
+  return user.role === "admin" && user.communityRole === null;
 }
 
 /** Pode conceder e remover o papel de administrador. */

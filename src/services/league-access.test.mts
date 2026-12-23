@@ -61,3 +61,15 @@ test("admin de liga e jogador só veem as ligas em que são membros", async () =
   memberOf = [];
   assert.deepEqual(await slugs(), []);
 });
+
+const { canManageMixes } = await import(url("lib/auth/permissions.ts"));
+
+test("admin de uma liga administra só ela; super admin, todas", () => {
+  // communityRole = papel na liga do seletor (a liga do mix).
+  assert.equal(canManageMixes(user({ communityRole: "admin" })), true);
+  assert.equal(canManageMixes(user({ communityRole: "player" })), false);
+  assert.equal(canManageMixes(user({ role: "admin", communityRole: "player" })), false);
+  assert.equal(canManageMixes(user({ isSuperAdmin: true, communityRole: "player" })), true);
+  assert.equal(canManageMixes(user({ isSuperAdmin: true, communityRole: null })), true);
+  assert.equal(canManageMixes(null), false);
+});
