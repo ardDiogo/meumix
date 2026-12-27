@@ -1,5 +1,6 @@
 "use server";
 
+import { ensureProfile } from "@/services/profile-ensure";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
@@ -104,6 +105,9 @@ export async function signUp(_prev: AuthState, fd: FormData): Promise<AuthState>
     }
     return { status: "error", message: authErrorMessage(error.code), email };
   }
+
+  // Perfil garantido já no cadastro (mesmo se a regra do banco faltar): sem liga.
+  if (data.user) await ensureProfile(data.user);
 
   // Com confirmação de e-mail desativada no Supabase, a sessão já vem pronta.
   if (data.session) redirect(safeNextPath(fd.get("next")));

@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "@/lib/shared-cache";
+import { ensureProfile } from "@/services/profile-ensure";
 import { LEAGUE_COOKIE, leagueCookieValue, validLeagueSlug } from "@/lib/league";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
@@ -107,10 +108,15 @@ export async function joinLeagueByCode(raw: string): Promise<Result & { slug?: s
     .eq("league_id", invite.league_id)
     .eq("user_id", session.id)
     .maybeSingle();
+  // Sem perfil o banco recusa a entrada: garante o perfil antes (regra do cadastro faltando).
+  await ensureProfile({ id: session.id, email: session.email }, admin);
   const { error: joinError } = await admin
     .from("league_members")
     .upsert({ league_id: invite.league_id, user_id: session.id, active: true }, { onConflict: "league_id,user_id" });
-  if (joinError) return { ok: false, message: "Não foi possível entrar na liga." };
+  if (joinError) {
+    console.error("[liga] entrar pelo código:", joinError.code, joinError.message);
+    return { ok: false, message: "Não foi possível entrar na liga." };
+  }
   // Quem é novo na liga começa no ELO inicial do nível GC.
   if (!before) await admin.rpc("recompute_league_elo", { p_league: invite.league_id });
   (await cookies()).set(LEAGUE_COOKIE, leagueCookieValue(league.slug), {

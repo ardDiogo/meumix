@@ -12,6 +12,7 @@ import { cookies } from "next/headers";
 import { LEAGUE_COOKIE, pickLeagueSlug } from "@/lib/league";
 import { leagueIdsWithMixToday } from "./league-today";
 import { cachedMemberships, cachedSessionProfile } from "./cached-reads";
+import { ensureProfile } from "./profile-ensure";
 import type { CommunityRole } from "@/types/domain";
 
 /**
@@ -33,6 +34,7 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
   const userId = claims.sub;
   const email = (claims.email as string | undefined) ?? "";
   const metadata = (claims.user_metadata ?? {}) as { display_name?: string };
+  const userMetadata = (claims.user_metadata ?? {}) as Record<string, unknown>;
 
   // Perfil e papel na liga ao mesmo tempo (cada consulta ao banco custa uma ida e volta).
   const [profile, communityRole, isSuperAdmin] = await Promise.all([
@@ -40,6 +42,9 @@ export const getSession = cache(async (): Promise<SessionUser | null> => {
     leagueRole(supabase, userId),
     superAdminCheck(supabase, email),
   ]);
+
+  // Logado sem perfil (regra do cadastro faltando no banco): cria agora, sem liga.
+  if (!profile) await ensureProfile({ id: userId, email, user_metadata: userMetadata });
 
   return {
     id: userId,
