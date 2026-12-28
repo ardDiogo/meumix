@@ -52,6 +52,8 @@ export interface PushTarget {
   once?: string;
   /** Só quem joga nesta liga (e quem ainda não joga em nenhuma). */
   leagueId?: string | null;
+  /** Só quem joga em alguma liga deste jogador (ex.: aviso de live). */
+  sameLeagueAs?: string;
 }
 
 /** Quem pode receber avisos da liga: os membros dela e quem não está em nenhuma. */
@@ -65,6 +67,25 @@ async function leagueAudience(admin: NonNullable<ReturnType<typeof createSupabas
     if (m.league_id === leagueId) inLeague.add(m.user_id as string);
   }
   return (userId: string) => inLeague.has(userId) || !inAny.has(userId);
+}
+
+/** Quem divide alguma liga com o jogador (e quem não está em nenhuma; jogador sem liga: todos). */
+async function sharedLeagueAudience(
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  playerId: string,
+) {
+  const { data, error } = await admin.from("league_members").select("league_id, user_id, active");
+  if (error) return null;
+  const rows = (data ?? []).filter((m) => m.active !== false);
+  const leagues = new Set(rows.filter((m) => m.user_id === playerId).map((m) => m.league_id as string));
+  if (!leagues.size) return null;
+  const shared = new Set<string>();
+  const inAny = new Set<string>();
+  for (const m of rows) {
+    inAny.add(m.user_id as string);
+    if (leagues.has(m.league_id as string)) shared.add(m.user_id as string);
+  }
+  return (userId: string) => shared.has(userId) || !inAny.has(userId);
 }
 
 /** Marca a chave como enviada; false se já tinha sido (ou se a tabela não existe). */
@@ -90,8 +111,12 @@ export async function sendPush(target: PushTarget, message: PushMessage): Promis
     if (error) return 0;
     const exclude = new Set(target.exclude ?? []);
     const audience = target.leagueId ? await leagueAudience(admin, target.leagueId) : null;
+    const shared = target.sameLeagueAs ? await sharedLeagueAudience(admin, target.sameLeagueAs) : null;
     const subs = (data ?? []).filter(
-      (s) => !exclude.has(s.user_id as string) && (!audience || audience(s.user_id as string)),
+      (s) =>
+        !exclude.has(s.user_id as string) &&
+        (!audience || audience(s.user_id as string)) &&
+        (!shared || shared(s.user_id as string)),
     );
     if (!subs.length) return 0;
     if (target.once && !(await claim(target.once))) return 0;

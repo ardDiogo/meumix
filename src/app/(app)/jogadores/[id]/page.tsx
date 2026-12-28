@@ -65,7 +65,8 @@ import {
 import { LeagueTabs } from "@/components/players/league-tabs";
 import { playerHref, playerSlug } from "@/lib/player-slug";
 import { CsrepCard } from "@/components/players/csrep-card";
-import { getPermissions } from "@/services/auth";
+import { getPermissions, getSession } from "@/services/auth";
+import { activeLeagueIdsOf } from "@/services/league";
 import { getCsrepView } from "@/services/csrep";
 import { BadgeIcon } from "@/components/badges/badge-icon";
 import { badgeProgress, byPriority, listBadges, playerBadges } from "@/services/badges";
@@ -90,7 +91,18 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
   const [{ id }, { comparar, periodo, liga }] = await Promise.all([params, searchParams]);
   const otherId = typeof comparar === "string" && comparar !== id ? comparar : null;
   // Liga das estatísticas e do ELO (aba do perfil); antes de qualquer consulta.
-  const leagueTabs = await chooseProfileLeague(await resolvePlayerId(id), liga);
+  const playerId = await resolvePlayerId(id);
+  const leagueTabs = await chooseProfileLeague(playerId, liga);
+  // Jogador só de ligas em que quem vê não está: como se não existisse (super admin vê todos).
+  if (
+    playerId &&
+    !leagueTabs.tabs.length &&
+    getDataSource().kind === "supabase" &&
+    !(await getSession())?.isSuperAdmin
+  ) {
+    const theirs = await activeLeagueIdsOf(playerId);
+    if (theirs?.length) notFound();
+  }
   const isGeral = leagueTabs.active === "geral";
   const [profile, other, allPlayers] = await Promise.all([
     resolvePlayerProfile(id),

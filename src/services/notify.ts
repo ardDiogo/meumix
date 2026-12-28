@@ -338,9 +338,19 @@ export async function notifyTeamsDefined(scheduleId: string, date: string) {
   const draft = await draftOf(scheduleId, date);
   if (draft?.status !== "completed") return;
   const names = await nameMap([draft.captain_a, draft.captain_b]);
+  // Só os membros da liga do mix (antes ia para todas as ligas).
+  const { data: sched } = (await createSupabaseAdminClient()
+    ?.from("mix_schedules")
+    .select("community_id")
+    .eq("id", scheduleId)
+    .maybeSingle()) ?? { data: null };
   await sendPush(
     // Um aviso por formação de times: se o PICK for refeito, o bolão reabre e avisa de novo.
-    { topic: "bolao", once: `bolao-abre:${scheduleId}:${date}:${teamsKey(draft.team_a, draft.team_b)}` },
+    {
+      topic: "bolao",
+      once: `bolao-abre:${scheduleId}:${date}:${teamsKey(draft.team_a, draft.team_b)}`,
+      leagueId: (sched?.community_id as string | null | undefined) ?? null,
+    },
     {
       title: "Times definidos! Bolão aberto 🎲",
       body: `Time ${names.get(draft.captain_a) ?? "A"} × Time ${names.get(draft.captain_b) ?? "B"}. Quem vence? Palpite até 15 min depois do horário do mix (ou do fechamento dos times, se atrasar).`,
@@ -578,7 +588,13 @@ export async function runScheduledNotices(now = new Date()) {
   for (const live of await liveChannels()) {
     const names = await nameMap([live.playerId]);
     sent += await sendPush(
-      { topic: "live", exclude: [live.playerId], once: `live:${live.login}:${live.startedAt}` },
+      // Só quem divide uma liga com quem está ao vivo.
+      {
+        topic: "live",
+        exclude: [live.playerId],
+        sameLeagueAs: live.playerId,
+        once: `live:${live.login}:${live.startedAt}`,
+      },
       {
         title: `${names.get(live.playerId) ?? live.login} está ao vivo na Twitch 🔴`,
         body: live.title || "Vem assistir!",
@@ -592,7 +608,7 @@ export async function runScheduledNotices(now = new Date()) {
   for (const live of await liveYoutube()) {
     const names = await nameMap([live.playerId]);
     sent += await sendPush(
-      { topic: "live", exclude: [live.playerId], once: `live:yt:${live.video.id}` },
+      { topic: "live", exclude: [live.playerId], sameLeagueAs: live.playerId, once: `live:yt:${live.video.id}` },
       {
         title: `${names.get(live.playerId) ?? "Um jogador"} está ao vivo no YouTube 🔴`,
         body: live.video.title || "Vem assistir!",
