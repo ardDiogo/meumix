@@ -18,6 +18,8 @@ export interface PenaltyRow {
   reason: string;
   expiresAt: string | null;
   createdAt: string;
+  /** O jogador não vê: o servidor só segura a inscrição. */
+  silent?: boolean;
 }
 
 export interface PenaltyHistoryRow extends PenaltyRow {
@@ -26,6 +28,7 @@ export interface PenaltyHistoryRow extends PenaltyRow {
 }
 
 const DELAYS = [30, 60, 120, 300, 600, 900, 1800, 3600];
+const SILENT_DELAYS = [3, 5, 10];
 const delayLabel = (s: number) => (s < 60 ? `${s}s` : s < 3600 ? `${s / 60} min` : "1 hora");
 
 export function PenaltiesPanel({
@@ -40,6 +43,7 @@ export function PenaltiesPanel({
   const [state, action, pending] = useActionState<PenaltyState, FormData>(createPenalty, { status: "idle" });
   const [removing, start] = useTransition();
   const [view, setView] = useState<"active" | "history">("active");
+  const [silent, setSilent] = useState(false);
   useEffect(() => {
     if (state.status === "saved") toast.success(state.message);
   }, [state]);
@@ -85,6 +89,11 @@ export function PenaltiesPanel({
                       <div className="flex items-center gap-2 font-medium">
                         <ShieldAlert className="size-4 animate-pulse text-loss" aria-hidden /> {p.userName}
                         <span className="text-xs font-semibold text-loss">+{delayLabel(p.delaySeconds)}</span>
+                        {p.silent && (
+                          <span className="rounded border border-border px-1 text-[10px] font-semibold text-muted uppercase">
+                            silencioso
+                          </span>
+                        )}
                       </div>
                       <div className="text-sm text-muted">{p.reason}</div>
                       <div className="text-xs text-subtle">
@@ -130,7 +139,10 @@ export function PenaltiesPanel({
                     {history.map((h) => (
                       <TR key={h.id}>
                         <TD className="font-medium">{h.userName}</TD>
-                        <TD className="tabular">{delayLabel(h.delaySeconds)}</TD>
+                        <TD className="tabular">
+                          {delayLabel(h.delaySeconds)}
+                          {h.silent ? " (silencioso)" : ""}
+                        </TD>
                         <TD className="text-muted">
                           {h.isActive
                             ? h.expiresAt
@@ -171,14 +183,30 @@ export function PenaltiesPanel({
               </div>
               <div>
                 <Label htmlFor="delaySeconds">Atraso na abertura</Label>
-                <Select id="delaySeconds" name="delaySeconds" defaultValue="60">
-                  {DELAYS.map((d) => (
+                <Select id="delaySeconds" name="delaySeconds" key={String(silent)} defaultValue={silent ? "5" : "60"}>
+                  {(silent ? SILENT_DELAYS : DELAYS).map((d) => (
                     <option key={d} value={d}>
                       {delayLabel(d)}
                     </option>
                   ))}
                 </Select>
               </div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="silent"
+                  checked={silent}
+                  onChange={(e) => setSilent(e.target.checked)}
+                  className="mt-0.5 size-4 accent-brand"
+                />
+                <span>
+                  <span className="font-medium">Silencioso</span>
+                  <span className="block text-xs text-muted">
+                    O jogador não vê aviso nem contagem extra: ao clicar, a inscrição só demora alguns segundos a mais
+                    (até 10 s). Ninguém vê o alerta na lista.
+                  </span>
+                </span>
+              </label>
               <div>
                 <Label htmlFor="reason">Motivo</Label>
                 <Input id="reason" name="reason" placeholder="Ex.: saiu no meio do mix" maxLength={140} required />

@@ -8,6 +8,8 @@ export interface Penalty {
   reason: string;
   expiresAt: string | null;
   createdAt: string;
+  /** Silencioso: o jogador não vê; o servidor só segura a inscrição (migração 0074). */
+  silent: boolean;
 }
 
 type Row = {
@@ -17,6 +19,7 @@ type Row = {
   reason: string;
   expires_at: string | null;
   created_at: string;
+  silent?: boolean | null;
 };
 
 const toPenalty = (r: Row): Penalty => ({
@@ -26,6 +29,7 @@ const toPenalty = (r: Row): Penalty => ({
   reason: r.reason,
   expiresAt: r.expires_at,
   createdAt: r.created_at,
+  silent: !!r.silent,
 });
 
 /**

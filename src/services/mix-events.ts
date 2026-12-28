@@ -12,7 +12,7 @@ import { loadReview, type DraftReviewView } from "./draft-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { after } from "next/server";
 import { getFeatures } from "./features";
-import { activePenalties } from "./penalties";
+import { activePenalties, type Penalty } from "./penalties";
 import { detectTiebreaker, finalMaps, mapsReady, type RoundRow } from "./tiebreaker";
 import type { MixRecurrence, Weekday } from "@/types/domain";
 import { profileAvatars } from "./avatars";
@@ -25,6 +25,9 @@ import {
   type CaptainProposalView,
 } from "./team-suggestion";
 import { getCurrentLeague } from "./league";
+
+/** Atraso que o jogador vê no botão (o silencioso não aparece). */
+const visibleDelay = (p: Penalty | undefined) => (p && !p.silent ? p.delaySeconds : null);
 
 export const DEFAULT_COMMUNITY_SLUG = "principal";
 
@@ -514,7 +517,8 @@ export async function getNextMix(
   ]);
   for (const r of registrations) {
     const p = penalties.get(r.userId);
-    r.penalty = p ? { reason: p.reason, delaySeconds: p.delaySeconds } : null;
+    // Silenciosa: ninguém vê (nem o próprio jogador); só o servidor segura a inscrição.
+    r.penalty = p && !p.silent ? { reason: p.reason, delaySeconds: p.delaySeconds } : null;
   }
   return {
     status: "ok",
@@ -526,7 +530,7 @@ export async function getNextMix(
       votes,
       draft,
       tiebreaker,
-      myPenaltyDelay: viewerId ? (penalties.get(viewerId)?.delaySeconds ?? null) : null,
+      myPenaltyDelay: viewerId ? visibleDelay(penalties.get(viewerId)) : null,
       myStrikes: discipline.points,
       myStarterDelay: discipline.starterDelay,
       strikeRules: { lateLeave: features.strike_late_leave, noShow: features.strike_no_show },

@@ -152,9 +152,19 @@ export async function createPenalty(_prev: PenaltyState, fd: FormData): Promise<
   const delay = Number(fd.get("delaySeconds"));
   const reason = String(fd.get("reason") ?? "").trim();
   const expires = String(fd.get("expiresAt") ?? "");
+  const silent = fd.get("silent") === "on";
   if (!userId) return { status: "error", message: "Selecione o jogador." };
-  if (!Number.isInteger(delay) || delay < 30 || delay > 3600) {
-    return { status: "error", message: "O atraso deve ficar entre 30 segundos e 1 hora." };
+  if (
+    silent
+      ? !Number.isInteger(delay) || delay < 1 || delay > 10
+      : !Number.isInteger(delay) || delay < 30 || delay > 3600
+  ) {
+    return {
+      status: "error",
+      message: silent
+        ? "O atraso silencioso vai de 1 a 10 segundos."
+        : "O atraso deve ficar entre 30 segundos e 1 hora.",
+    };
   }
   if (reason.length < 3) return { status: "error", message: "Informe o motivo da punição." };
   const expiresAt = expires ? new Date(`${expires}T23:59:59-03:00`) : null;
@@ -169,13 +179,22 @@ export async function createPenalty(_prev: PenaltyState, fd: FormData): Promise<
     reason,
     expires_at: expiresAt?.toISOString() ?? null,
     applied_by: session!.id,
+    // Só manda a coluna quando precisa: sem a migração 0074 o atraso comum continua funcionando.
+    ...(silent ? { silent: true } : {}),
   });
-  if (error) return { status: "error", message: "Não foi possível aplicar a punição." };
+  if (error)
+    return {
+      status: "error",
+      message:
+        silent && (error.code === "PGRST204" || error.code === "42703" || error.code === "23514")
+          ? "Rode a migração 0074_silent_penalty.sql no banco para usar o atraso silencioso."
+          : "Não foi possível aplicar a punição.",
+    };
   await audit({
     action: "admin.penalty_create",
     outcome: "success",
     actorId: session!.id,
-    detail: { user_id: userId, delay, reason, expires },
+    detail: { user_id: userId, delay, reason, expires, silent },
   });
   revalidatePath("/admin");
   revalidatePath("/dashboard");

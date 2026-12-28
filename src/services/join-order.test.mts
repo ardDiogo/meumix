@@ -77,7 +77,8 @@ mock.module(url("services/confirm-links.ts"), { namedExports: { confirmLinkUser:
 mock.module(url("services/league.ts"), {
   namedExports: { canJoinScheduleLeague: async () => ({ ok: true }), canManageLeagueOf: async () => true },
 });
-mock.module(url("services/penalties.ts"), { namedExports: { activePenalties: async () => new Map() } });
+let penalties = new Map<string, any>();
+mock.module(url("services/penalties.ts"), { namedExports: { activePenalties: async () => penalties } });
 mock.module(url("services/starters.ts"), { namedExports: { starterDelaySeconds: async () => 0 } });
 mock.module(url("services/audit.ts"), { namedExports: { audit: anoop } });
 mock.module(url("services/strikes.ts"), { namedExports: { addStrike: anoop, notifyStrike: anoop } });
@@ -175,4 +176,56 @@ test("já inscrito não duplica nem muda a hora", async () => {
   assert.match(r.message, /já está inscrito/);
   assert.equal(registrations.filter((x) => x.user_id === "p1").length, 1);
   assert.equal(registrations.find((x) => x.user_id === "p1")!.created_at, before);
+});
+
+test("atraso silencioso: sem aviso, a inscrição só demora e entra atrás de quem clicou junto", async () => {
+  // Abertura neste minuto (horário de Brasília); o atraso termina ~1,2 s depois de agora.
+  const now = Date.now();
+  const local = new Date(now - 3 * 3_600_000);
+  const hhmm = local.toISOString().slice(11, 16);
+  const opensAt = Date.parse(`${DATE}T${hhmm}:00-03:00`);
+  const delay = Math.ceil((now - opensAt) / 1000) + 1;
+  const saved = schedule.registration_opens_at;
+  schedule.registration_opens_at = `${hhmm}:00`;
+  registrations = [];
+  insertDelay = {};
+  sessionDelay = {};
+  penalties = new Map([["calado", { id: "p", userId: "calado", delaySeconds: delay, silent: true, reason: "x" }]]);
+  try {
+    const t0 = Date.now();
+    const a = join("calado");
+    await sleep(20);
+    const b = join("normal");
+    const [ra, rb] = await Promise.all([a, b]);
+    const took = Date.now() - t0;
+    assert.equal(ra.ok, true, ra.message);
+    assert.equal(ra.message, "Inscrição confirmada!", "nenhuma menção à punição");
+    assert.equal(rb.ok, true);
+    assert.ok(took >= opensAt + delay * 1000 - t0 - 50, `segurou até a liberação (${took} ms)`);
+    assert.deepEqual(list(), ["normal", "calado"], "entra atrás de quem chegou depois dele");
+    const c = registrations.find((r) => r.user_id === "calado")!;
+    assert.equal(Date.parse(c.created_at), opensAt + delay * 1000, "hora = liberação silenciosa");
+
+    // Depois da liberação, entra na hora, sem esperar.
+    registrations = [];
+    const t1 = Date.now();
+    await join("calado");
+    assert.ok(Date.now() - t1 < 500);
+  } finally {
+    schedule.registration_opens_at = saved;
+    penalties = new Map();
+  }
+});
+
+test("atraso comum (visível) continua recusando com a mensagem de punição", async () => {
+  registrations = [];
+  penalties = new Map([["visto", { id: "p", userId: "visto", delaySeconds: 3600 * 30, silent: false, reason: "x" }]]);
+  try {
+    const r = await join("visto");
+    assert.equal(r.ok, false);
+    assert.match(r.message, /punição ativa/);
+    assert.equal(registrations.length, 0);
+  } finally {
+    penalties = new Map();
+  }
 });

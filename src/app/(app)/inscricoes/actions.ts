@@ -156,7 +156,11 @@ export async function joinMix(
 
   // 2. Punição ativa: atraso a partir do horário de liberação (fail-open em erro).
   //    Quem não é titular da liga (com o atraso ligado) abre depois; a punição soma.
-  const penalty = penalties.get(userId);
+  // Atraso silencioso: o jogador segue as regras de todo mundo; só no fim (passo 3b) o
+  // servidor segura a inscrição pelos segundos do atraso, sem mensagem nenhuma.
+  const found = penalties.get(userId);
+  const silentDelay = found?.silent ? found.delaySeconds : 0;
+  const penalty = found?.silent ? undefined : found;
   if (starterDelay > 0) {
     const releaseAt = ctx.occurrence.opensAt.getTime() + (starterDelay + (penalty?.delaySeconds ?? 0)) * 1000;
     const remaining = releaseAt - serverTs;
@@ -204,12 +208,26 @@ export async function joinMix(
     return fail("As inscrições para este mix já foram encerradas.", "closed");
   }
 
+  // 3b. Atraso silencioso: conta da liberação dele; a inscrição entra com a hora de chegada
+  //     depois do atraso (atrás de quem clicou no mesmo instante). Parece só lentidão.
+  let arrivedAt = serverTs;
+  if (silentDelay > 0) {
+    const silentRelease = ctx.occurrence.opensAt.getTime() + (starterDelay + silentDelay) * 1000;
+    if (serverTs < silentRelease) {
+      await new Promise((r) => setTimeout(r, silentRelease - Date.now()));
+      arrivedAt = silentRelease;
+      after(() =>
+        audit({ ...base, outcome: "penalty", detail: { ...meta, silent: true, held_ms: silentRelease - serverTs } }),
+      );
+    }
+  }
+
   // 4. Cliques simultâneos: a chave única do banco impede duplicidade.
   //    `created_at` = hora de chegada (acima), não a hora em que a gravação terminou.
   const { data: inserted, error } = await ctx.admin
     .from("mix_registrations")
     .insert({
-      created_at: new Date(serverTs).toISOString(),
+      created_at: new Date(arrivedAt).toISOString(),
       schedule_id: scheduleId,
       event_date: date,
       user_id: userId,
@@ -228,7 +246,7 @@ export async function joinMix(
 
   // O log é gravado depois da resposta; `ms_servidor` guarda quanto a inscrição levou aqui
   // (da chegada até a gravação).
-  const msServer = Date.now() - serverTs;
+  const msServer = Date.now() - arrivedAt;
   after(() => audit({ ...base, outcome: "success", detail: { ...meta, ms_servidor: msServer } }));
   // Vaga aberta no time tirado (alguém saiu sem reserva): quem entrou ocupa a vaga.
   await afterRosterChange(ctx.admin, scheduleId, date);
