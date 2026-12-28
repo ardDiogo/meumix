@@ -21,6 +21,8 @@ import { initialEloFromGc, levelForElo } from "@/lib/levels";
 import { getLevels } from "@/services/levels";
 import { audit } from "@/services/audit";
 import { STRIKES_TO_SUSPEND } from "@/lib/strikes";
+import { activeSuspensions, isManualSuspension } from "@/services/strikes";
+import { sendPush } from "@/services/push";
 import { getSession } from "@/services/auth";
 import { DEFAULT_COMMUNITY_SLUG } from "@/services/mix-events";
 import { getCurrentLeague, listLeagues, manageableLeagues } from "@/services/league";
@@ -383,6 +385,9 @@ export async function endSuspension(suspensionId: number): Promise<RoleChangeRes
   if (!susp) return { ok: false, message: "Suspensão não encontrada." };
   const session = await managesLeague(susp.league_id as string);
   if (!session) return { ok: false, message: "Apenas administradores da liga podem encerrar suspensões." };
+  // Suspensão aplicada à mão (sem faltas por trás): só o super admin tira.
+  if (!session.isSuperAdmin && (await isManualSuspension(admin, suspensionId)))
+    return { ok: false, message: "Punição manual: só o super admin pode remover." };
   const { error } = await admin
     .from("mix_suspensions")
     .update({ ended_at: new Date().toISOString(), ended_by: session.id })
@@ -398,6 +403,102 @@ export async function endSuspension(suspensionId: number): Promise<RoleChangeRes
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   return { ok: true, message: "Suspensão encerrada." };
+}
+
+export type ManualSuspensionState = PenaltyState;
+
+/**
+ * Super admin: suspende o jogador à mão nos próximos 1 ou 2 mixes da liga (a mesma suspensão
+ * das faltas: pode se inscrever, mas só como reserva). Sem faltas ligadas a ela, só o super
+ * admin consegue encerrar.
+ */
+export async function createManualSuspension(
+  _prev: ManualSuspensionState,
+  formData: FormData,
+): Promise<ManualSuspensionState> {
+  const session = await getSession();
+  if (!session?.isSuperAdmin) return { status: "error", message: "Apenas o super admin pode suspender." };
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { status: "error", message: "O banco de dados não está configurado no servidor." };
+
+  const userId = String(formData.get("user_id") ?? "");
+  const leagueId = String(formData.get("league_id") ?? "");
+  const mixes = Number(formData.get("mixes"));
+  const reason = String(formData.get("reason") ?? "")
+    .trim()
+    .slice(0, 300);
+  if (!leagueId) return { status: "error", message: "Escolha a liga." };
+  if (!userId) return { status: "error", message: "Escolha o jogador." };
+  if (mixes !== 1 && mixes !== 2) return { status: "error", message: "Escolha 1 ou 2 mixes." };
+  if (reason.length < 3) return { status: "error", message: "Informe o motivo." };
+
+  const { data: member } = await admin
+    .from("league_members")
+    .select("active")
+    .eq("league_id", leagueId)
+    .eq("user_id", userId)
+    .maybeSingle();
+  if (!member || member.active === false) return { status: "error", message: "O jogador não é membro desta liga." };
+  if ((await activeSuspensions([userId])).some((x) => x.leagueId === leagueId))
+    return { status: "error", message: "O jogador já está suspenso nesta liga." };
+
+  // Contam os mixes da liga depois de from_date: o de hoje ainda conta se não foi jogado.
+  const today = communityToday(new Date());
+  const y = new Date(`${today}T00:00:00Z`);
+  y.setUTCDate(y.getUTCDate() - 1);
+  let fromDate = y.toISOString().slice(0, 10);
+  const { data: last } = await admin
+    .from("mix_matches")
+    .select("event_date")
+    .eq("league_id", leagueId)
+    .order("event_date", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (last?.event_date && (last.event_date as string) > fromDate) fromDate = last.event_date as string;
+
+  const { data: created, error } = await admin
+    .from("mix_suspensions")
+    .insert({ user_id: userId, league_id: leagueId, from_date: fromDate, mixes })
+    .select("id")
+    .single();
+  if (error || !created) return { status: "error", message: "Não foi possível aplicar a suspensão." };
+
+  // Já inscrito num mix da liga que ainda não começou: passa para reserva.
+  const { data: regs } = await admin
+    .from("mix_registrations")
+    .select("id, schedule_id, event_date")
+    .eq("user_id", userId)
+    .gt("event_date", fromDate);
+  for (const r of regs ?? []) {
+    const { data: league } = await admin.rpc("league_of_schedule", { p_schedule: r.schedule_id as string });
+    if (league !== leagueId) continue;
+    const { count } = await admin
+      .from("mix_matches")
+      .select("id", { count: "exact", head: true })
+      .eq("schedule_id", r.schedule_id as string)
+      .eq("event_date", r.event_date as string);
+    if (!count) await admin.from("mix_registrations").update({ reserve_only: true }).eq("id", r.id);
+  }
+
+  await audit({
+    action: "admin.suspension_manual",
+    outcome: "success",
+    actorId: session.id,
+    detail: { suspension_id: created.id, user_id: userId, league_id: leagueId, mixes, reason },
+  });
+  const label = mixes === 1 ? "no próximo mix" : "nos próximos 2 mixes";
+  await sendPush(
+    { userIds: [userId], once: `suspensao-manual:${created.id}` },
+    {
+      title: `Suspenso ${label}`,
+      body: `${reason}. Você pode se inscrever, mas só entra como reserva ${label} da liga.`,
+      url: "/dashboard",
+      tag: "falta",
+    },
+  ).catch(() => 0);
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  return { status: "saved", message: `Suspensão aplicada (${mixes} ${mixes === 1 ? "mix" : "mixes"}).` };
 }
 
 /**

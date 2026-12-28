@@ -15,6 +15,8 @@ export interface SuspensionItem {
   league: string;
   left: number;
   since: string;
+  /** Aplicada à mão pelo super admin: só ele remove. */
+  manual?: boolean;
 }
 
 export interface StrikeItem {
@@ -64,20 +66,23 @@ export function StrikesPanel({
                 <div className="flex flex-wrap items-center gap-2 font-medium">
                   <ShieldAlert className="size-4 text-loss" aria-hidden /> {s.userName}
                   <Badge variant="loss">Suspenso</Badge>
+                  {s.manual && <Badge variant="neutral">Manual</Badge>}
                 </div>
                 <div className="text-xs text-muted">
                   {s.league} · só reserva por mais {s.left} {s.left === 1 ? "mix" : "mixes"} · desde{" "}
                   {formatDate(s.since)}
                 </div>
               </div>
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={pending}
-                onClick={() => run(`Encerrar a suspensão de ${s.userName}?`, () => endSuspension(s.id))}
-              >
-                {pending ? <Loader2 className="animate-spin" /> : <Undo2 />} Encerrar
-              </Button>
+              {(!s.manual || canDelete) && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={pending}
+                  onClick={() => run(`Encerrar a suspensão de ${s.userName}?`, () => endSuspension(s.id))}
+                >
+                  {pending ? <Loader2 className="animate-spin" /> : <Undo2 />} Encerrar
+                </Button>
+              )}
             </li>
           ))}
           {strikes.map((s) => (

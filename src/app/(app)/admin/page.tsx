@@ -23,7 +23,8 @@ import {
 import { RecalcPtsButton } from "@/components/admin/recalc-pts";
 import { PunishmentRules } from "@/components/admin/punishment-rules";
 import { StrikesPanel } from "@/components/admin/strikes-panel";
-import { activeSuspensions, profileNames, recentStrikes } from "@/services/strikes";
+import { ManualSuspensionPanel } from "@/components/admin/manual-suspension-panel";
+import { activeSuspensions, manualSuspensionIds, profileNames, recentStrikes } from "@/services/strikes";
 import type { Metadata } from "next";
 import { cache } from "react";
 import { BulkUsersDialog } from "@/components/admin/bulk-users-form";
@@ -323,7 +324,10 @@ async function StrikesSection({ canDelete }: { canDelete: boolean }) {
   const ids = leagues.map((l) => l.id);
   const [strikes, suspensions] = await Promise.all([recentStrikes(ids), activeSuspensions()]);
   const mine = suspensions.filter((s) => ids.includes(s.leagueId));
-  const names = await profileNames([...new Set([...strikes, ...mine].map((s) => s.userId))]);
+  const [names, manual] = await Promise.all([
+    profileNames([...new Set([...strikes, ...mine].map((s) => s.userId))]),
+    manualSuspensionIds(mine.map((s) => s.id)),
+  ]);
   const league = (id: string) => leagues.find((l) => l.id === id)?.name ?? "Liga";
   return (
     <StrikesPanel
@@ -333,6 +337,7 @@ async function StrikesSection({ canDelete }: { canDelete: boolean }) {
         league: league(s.leagueId),
         left: s.mixes - s.served,
         since: s.createdAt,
+        manual: manual.has(s.id),
       }))}
       strikes={strikes.map((s) => ({
         id: s.id,
@@ -603,6 +608,7 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
             <Scope>todas as ligas (as faltas contam por liga)</Scope>
           </p>
           <PunishmentRulesSection features={features} />
+          <ManualSuspensionSection />
           <PenaltiesSection />
         </>
       )}
@@ -769,6 +775,38 @@ async function PunishmentRulesSection({ features }: { features: Awaited<ReturnTy
         strikes: strikes.filter((s) => !s.pardoned && !s.suspended).length,
         suspensions: suspensions.length,
       }}
+    />
+  );
+}
+
+/** Super admin: suspender à mão (1 ou 2 mixes) e as suspensões manuais em andamento. */
+async function ManualSuspensionSection() {
+  const [leagues, current, suspensions] = await Promise.all([
+    manageableLeagues(),
+    getCurrentLeague(),
+    activeSuspensions(),
+  ]);
+  const views = await Promise.all(leagues.map((l) => leagueMembersView(l.id)));
+  const manual = await manualSuspensionIds(suspensions.map((s) => s.id));
+  const active = suspensions.filter((s) => manual.has(s.id));
+  const names = await profileNames([...new Set(active.map((s) => s.userId))]);
+  return (
+    <ManualSuspensionPanel
+      defaultLeagueId={current?.id}
+      leagues={leagues.map((l, i) => ({
+        id: l.id,
+        name: l.name,
+        members: (views[i]?.members ?? [])
+          .map((m) => ({ id: m.userId, name: m.name }))
+          .sort((a, b) => a.name.localeCompare(b.name)),
+      }))}
+      active={active.map((s) => ({
+        id: s.id,
+        userName: names.get(s.userId) ?? "Jogador",
+        league: leagues.find((l) => l.id === s.leagueId)?.name ?? "Liga",
+        left: s.mixes - s.served,
+        since: s.createdAt,
+      }))}
     />
   );
 }

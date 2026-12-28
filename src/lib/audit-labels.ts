@@ -88,6 +88,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "admin.force_map_voting": "Encerrou a votação de mapas",
   "admin.recalc_pts": "Recalculou a PTS com os dados da GC",
   "admin.suspension_end": "Encerrou suspensão",
+  "admin.suspension_manual": "Suspendeu jogador (manual)",
   "admin.feature_toggle": "Ligou/desligou funcionalidade",
   "admin.music": "Alterou a música de fundo",
   "admin.map_add": "Adicionou mapa",

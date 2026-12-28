@@ -46,6 +46,28 @@ export async function activeSuspensions(userIds?: string[]): Promise<Suspension[
   return ((data ?? []) as SuspensionRow[]).map(toSuspension);
 }
 
+/** Suspensão aplicada à mão pelo super admin: nenhuma falta ligada a ela. */
+export async function isManualSuspension(
+  admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>,
+  suspensionId: number,
+): Promise<boolean> {
+  const { count, error } = await admin
+    .from("mix_strikes")
+    .select("id", { count: "exact", head: true })
+    .eq("suspension_id", suspensionId);
+  return !error && !count;
+}
+
+/** Quais destas suspensões foram aplicadas à mão (sem faltas ligadas). */
+export async function manualSuspensionIds(ids: number[]): Promise<Set<number>> {
+  const admin = createSupabaseAdminClient();
+  if (!admin || !ids.length) return new Set();
+  const { data, error } = await admin.from("mix_strikes").select("suspension_id").in("suspension_id", ids);
+  if (error) return new Set();
+  const withStrikes = new Set((data ?? []).map((r) => Number(r.suspension_id)));
+  return new Set(ids.filter((id) => !withStrikes.has(id)));
+}
+
 /** Pontos de falta ativos (não vencidos, não perdoados, não usados numa suspensão) por liga. */
 export async function strikePoints(userId: string, leagueId: string): Promise<number> {
   const admin = createSupabaseAdminClient();

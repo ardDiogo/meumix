@@ -64,6 +64,8 @@ jobs:
         run: npm run test:acesso-ligas
       - name: Quem tem login sempre tem perfil
         run: npm run test:perfil
+      - name: Suspensão manual
+        run: npm run test:suspensao-manual
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
       - name: Consultas com volume de ~3 anos (função das médias = conta em JavaScript)
