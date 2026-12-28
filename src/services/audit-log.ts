@@ -15,6 +15,9 @@ export interface AuditRow {
 
 export const AUDIT_PAGE_SIZE = 50;
 
+/** Ações dos atrasos de inscrição (aplicar e remover): só o super admin vê. */
+const PENALTY_ACTIONS = new Set(["admin.penalty_create", "admin.penalty_deactivate"]);
+
 /** Logs de auditoria (somente servidor, chave secreta), do mais recente para o mais antigo. */
 export async function listAuditLog(opts: {
   category?: string;
@@ -27,6 +30,8 @@ export async function listAuditLog(opts: {
   since?: Date | null;
   /** Busca no nick de quem fez e no nome da ação. */
   q?: string;
+  /** Super admin: vê também os atrasos de inscrição (o silencioso só ele pode ver). */
+  showPenalties?: boolean;
 }): Promise<{ rows: AuditRow[]; hasMore: boolean; names: Map<string, string> } | null> {
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
@@ -88,7 +93,14 @@ export async function listAuditLog(opts: {
     ...(badges ?? []).map((b) => [b.id as string, b.name as string] as const),
     ...(profiles ?? []).map((p) => [p.id as string, p.display_name as string] as const),
   ]);
-  const rows = (data ?? []).map((r) => ({
+  // Atrasos de inscrição (o silencioso, sobretudo) só aparecem para o super admin.
+  const visible = opts.showPenalties
+    ? (data ?? [])
+    : (data ?? []).filter(
+        (r) =>
+          !PENALTY_ACTIONS.has(r.action as string) && (r.detail as Record<string, unknown> | null)?.silent !== true,
+      );
+  const rows = visible.map((r) => ({
     id: r.id as number,
     action: r.action as string,
     outcome: r.outcome as string,
@@ -98,5 +110,5 @@ export async function listAuditLog(opts: {
     detail: (r.detail as Record<string, unknown> | null) ?? null,
     createdAt: r.created_at as string,
   }));
-  return { rows: rows.slice(0, AUDIT_PAGE_SIZE), hasMore: rows.length > AUDIT_PAGE_SIZE, names };
+  return { rows: rows.slice(0, AUDIT_PAGE_SIZE), hasMore: (data ?? []).length > AUDIT_PAGE_SIZE, names };
 }

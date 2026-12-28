@@ -68,7 +68,7 @@ import { activePenalties, penaltyHistory } from "@/services/penalties";
 import { getLevels } from "@/services/levels";
 import { listAllMaps } from "@/services/maps";
 import { getAppSetting } from "@/services/settings";
-import { getPermissions } from "@/services/auth";
+import { getPermissions, getSession } from "@/services/auth";
 import { getNextMix, listPendingFinalization, listSchedules } from "@/services/mix-events";
 import { nextOccurrence } from "@/lib/mix-schedule";
 import { MapIcon as MapEmblem } from "@/components/maps/map-icon";
@@ -471,8 +471,9 @@ async function LogsTab({
           ? new Date(now.getTime() - 30 * 86_400_000)
           : null;
   const search = q?.slice(0, 40);
+  const showPenalties = !!(await getSession())?.isSuperAdmin;
   const [result, players] = await Promise.all([
-    listAuditLog({ category, outcome, actorId, page: pagina, group, since, q: search }),
+    listAuditLog({ category, outcome, actorId, page: pagina, group, since, q: search, showPenalties }),
     getDataSource().listPlayers(),
   ]);
   if (!result) {
