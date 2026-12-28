@@ -12,6 +12,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { requireOrganizer } from "@/services/championship-guard";
+import { setChampionshipLeague } from "@/services/championship-league";
 
 export type ChampionshipResult = { ok: boolean; message: string; slug?: string };
 
@@ -91,6 +92,8 @@ export async function createChampionship(input: ChampionshipInput): Promise<Cham
         : `Não foi possível criar o campeonato (erro ${error.code ?? "desconhecido"}).`,
     };
   }
+  // Pertence à liga escolhida no topo (sem a migração 0075: sem liga, como antes).
+  await setChampionshipLeague(admin, slug);
   await audit({ action: "championship.create", outcome: "success", actorId: session!.id, detail: { slug } });
   refresh();
   return { ok: true, message: "Campeonato criado.", slug };

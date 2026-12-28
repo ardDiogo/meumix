@@ -40,7 +40,8 @@
     "test:acesso-ligas": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/league-access.test.mts",
     "test:perfil": "node --conditions=react-server --import tsx --test src/services/profile-ensure.test.mts",
     "test:suspensao-manual": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/manual-suspension.test.mts",
-    "test:log-atrasos": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/audit-penalties.test.mts"
+    "test:log-atrasos": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/audit-penalties.test.mts",
+    "test:campeonato-liga": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/championship-league.test.mts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

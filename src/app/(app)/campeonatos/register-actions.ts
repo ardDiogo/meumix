@@ -6,6 +6,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { requireOrganizer } from "@/services/championship-guard";
+import { memberOfChampionshipLeague } from "@/services/championship-league";
 
 /**
  * Inscrição feita pelo próprio jogador (botão "Inscrever-se" do Dashboard e da
@@ -31,6 +32,8 @@ async function open(championshipId: string) {
   const { data, error } = await admin.from("championships").select("*").eq("id", championshipId).maybeSingle();
   if (error) return { error: missing(error.code) ? MIGRATION : "Não foi possível carregar o campeonato." } as const;
   if (!data) return { error: "Campeonato não encontrado." } as const;
+  if (!(await memberOfChampionshipLeague(admin, championshipId)))
+    return { error: "Este campeonato é de outra liga." } as const;
   const c = data as Record<string, unknown>;
   if (c.team_mode === "code")
     return { error: "Neste campeonato você entra pelo código do seu time (aba Equipes)." } as const;

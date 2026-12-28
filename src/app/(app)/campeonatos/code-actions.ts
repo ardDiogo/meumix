@@ -7,6 +7,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
 import { requireOrganizer, teamModeOf } from "@/services/championship-guard";
+import { memberOfChampionshipLeague } from "@/services/championship-league";
 
 export type CodeResult = { ok: boolean; message: string };
 
@@ -41,6 +42,8 @@ export async function joinTeamByCode(championshipId: string, rawCode: string): P
   if (!admin || !validId(championshipId)) return { ok: false, message: "Não foi possível entrar." };
   const ch = await openChampionship(admin, championshipId);
   if ("error" in ch) return { ok: false, message: ch.error ?? "" };
+  if (!(await memberOfChampionshipLeague(admin, championshipId)))
+    return { ok: false, message: "Este campeonato é de outra liga." };
   const code = normalizeCode(rawCode);
   if (code.length !== 6) return { ok: false, message: "O código tem 6 letras e números." };
 

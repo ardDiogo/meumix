@@ -11,6 +11,7 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { getSession } from "./auth";
 import { getDataSource } from "./index";
+import { canSeeChampionship, filterByCurrentLeague } from "./championship-league";
 
 /** Colunas lidas nas listas e na página (a capa vai à parte, pela rota da imagem). */
 export const CHAMPIONSHIP_COLUMNS =
@@ -70,7 +71,9 @@ export async function listChampionships(): Promise<{ list: Championship[]; missi
   let { data, error } = await query(WITH_MODE);
   if (noColumn(error)) ({ data, error } = await query(CHAMPIONSHIP_COLUMNS));
   if (error) return { list: [], missing: error.code === "42P01" || error.code === "PGRST205" };
-  return { list: ((data ?? []) as unknown as Row[]).map(toChampionship), missing: false };
+  // Só os campeonatos da liga escolhida no topo (migração 0075).
+  const list = await filterByCurrentLeague(((data ?? []) as unknown as Row[]).map(toChampionship));
+  return { list, missing: false };
 }
 
 export interface Organizer {
@@ -89,6 +92,8 @@ export const getChampionship = cache(async (slug: string) => {
   if (noColumn(error)) ({ data, error } = await query(CHAMPIONSHIP_COLUMNS));
   if (error || !data) return null;
   const championship = toChampionship(data as unknown as Row);
+  // Campeonato de outra liga: como se não existisse (página 404).
+  if (!(await canSeeChampionship(championship.id))) return null;
   const [{ data: orgs }, session, players] = await Promise.all([
     supabase.from("championship_organizers").select("user_id").eq("championship_id", championship.id),
     getSession(),
