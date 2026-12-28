@@ -36,9 +36,15 @@ export function UserMenu({ user, showAdmin }: { user: MenuUser | null; showAdmin
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="flex items-center gap-2 rounded-md p-1 pr-2 transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
+      <DropdownMenuTrigger className="flex shrink-0 items-center gap-2 rounded-md p-1 pr-2 transition-colors hover:bg-surface-2 data-[state=open]:bg-surface-2">
         <Avatar name={user.displayName} src={user.avatarUrl} size="sm" />
-        <span className="hidden text-sm font-medium sm:block">{user.displayName}</span>
+        {/* Nick numa linha só (nicks com espaço quebravam: "a r" / "D"); longo demais: reticências. */}
+        <span
+          className="hidden max-w-36 truncate text-sm font-medium whitespace-nowrap sm:block"
+          title={user.displayName}
+        >
+          {user.displayName}
+        </span>
         <ChevronDown className="hidden size-4 text-muted sm:block" aria-hidden />
         <span className="sr-only">Abrir menu do usuário</span>
       </DropdownMenuTrigger>
