@@ -302,12 +302,22 @@ export async function getCommunityStats({ period = "all" }: { period?: RankingPe
 
 export async function getHighlightsFeed() {
   const ds = getDataSource();
-  const [highlights, mixes, players] = await Promise.all([ds.listHighlights(), ds.listMixes(), ds.listPlayers()]);
+  const [highlights, mixes, players, league] = await Promise.all([
+    ds.listHighlights(),
+    ds.listMixes(),
+    ds.listPlayers(),
+    getCurrentLeague(),
+  ]);
   const ids = new Set(mixes.map((m) => m.id));
+  // Clipe sem mix: só na liga de quem aparece nele (membro ativo da liga atual). Antes
+  // aparecia em todas as ligas para os admins (ex.: clipes do Lanterna no ZamaMIX).
+  const members = league ? new Set((await ds.getElos()).keys()) : null;
   return {
     kind: ds.kind,
-    // Clipes dos mixes da liga atual (e os que não são de nenhum mix).
-    highlights: highlights.filter((h) => !h.mixId || ids.has(h.mixId)),
+    // Clipes dos mixes da liga atual (e os sem mix de jogadores da liga).
+    highlights: highlights.filter((h) =>
+      h.mixId ? ids.has(h.mixId) : !members || (!!h.playerId && members.has(h.playerId)),
+    ),
     mixes: new Map(mixes.map((m) => [m.id, m])),
     players: new Map(players.map((p) => [p.id, p])),
   };
