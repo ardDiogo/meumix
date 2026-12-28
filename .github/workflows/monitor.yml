@@ -1,5 +1,10 @@
 # Monitoramento grátis: a cada ~5 min confere o site e o banco (login e API do Supabase).
-# Caiu (3 tentativas seguidas falhando) → abre uma issue "Site fora do ar" atribuída ao dono do
+# Alertas falsos (22, 26 e 27/12): o site respondia e só o banco (api.meumix.app.br, ligado
+# direto na VPS, sem Cloudflare) não respondia DAQUI, por rede entre o GitHub e a VPS. Agora:
+# - banco falhou daqui e o site está no ar → pergunta à VPS (/api/saude, pela Cloudflare) se
+#   o banco responde de lá; se sim, é só a rede do GitHub: anota no resumo, sem alerta;
+# - falha de verdade → espera 2 min e confere tudo de novo; só alerta se continuar.
+# Caiu (confirmado) → abre uma issue "Site fora do ar" atribuída ao dono do
 # repositório (o GitHub avisa por e-mail e no app). Voltou → comenta quanto tempo ficou fora e
 # fecha a issue (novo aviso). Enquanto continua fora, não repete o aviso.
 #
@@ -27,7 +32,7 @@ permissions:
 jobs:
   check:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     env:
       SITE: ${{ vars.MEUMIX_HOST && format('https://{0}', vars.MEUMIX_HOST) || 'https://meumix.app.br' }}
       SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
@@ -59,14 +64,43 @@ jobs:
             report+="- ❌ $name: $code (3 tentativas)"$'\n'
             fails+=("$name")
           }
-          check "Site (versão)" "$SITE/api/version"
-          check "Site (página de login)" "$SITE/entrar"
-          if [[ -n "$SUPABASE_URL" && -n "$SUPABASE_KEY" ]]; then
-            check "Login (Supabase Auth)" "$SUPABASE_URL/auth/v1/health" "apikey: $SUPABASE_KEY"
-            check "Banco (API)" "$SUPABASE_URL/rest/v1/feature_settings?select=feature_key&limit=1" \
-              "apikey: $SUPABASE_KEY" "Authorization: Bearer $SUPABASE_KEY"
-          else
-            report+="- ⚠️ Banco não conferido: faltam as Variables do Supabase"$'\n'
+          run_checks() {
+            fails=(); report=""
+            check "Site (versão)" "$SITE/api/version"
+            check "Site (página de login)" "$SITE/entrar"
+            if [[ -n "$SUPABASE_URL" && -n "$SUPABASE_KEY" ]]; then
+              check "Login (Supabase Auth)" "$SUPABASE_URL/auth/v1/health" "apikey: $SUPABASE_KEY"
+              check "Banco (API)" "$SUPABASE_URL/rest/v1/feature_settings?select=feature_key&limit=1" \
+                "apikey: $SUPABASE_KEY" "Authorization: Bearer $SUPABASE_KEY"
+            else
+              report+="- ⚠️ Banco não conferido: faltam as Variables do Supabase"$'\n'
+            fi
+          }
+          # Falhou só o banco (o site respondeu)? Pergunta à VPS se, de lá, o banco responde.
+          only_db_failed() {
+            local f
+            for f in "${fails[@]}"; do [[ "$f" == Site* ]] && return 1; done
+            return 0
+          }
+          vps_sees_db() {
+            local body
+            body="$(curl -s -m 20 "$SITE/api/saude" || true)"
+            report+="- 🔎 Vista da VPS (/api/saude): ${body:-sem resposta}"$'\n'
+            [[ "$body" == *'"ok":true'* ]]
+          }
+
+          run_checks
+          if [[ ${#fails[@]} -gt 0 ]] && only_db_failed && vps_sees_db; then
+            report+="- ℹ️ Só o GitHub não alcançou o banco; da VPS ele responde. Sem alerta."$'\n'
+            fails=()
+          elif [[ ${#fails[@]} -gt 0 ]]; then
+            echo "Falhou: confere de novo em 2 min antes de alertar."
+            sleep 120
+            run_checks
+            if [[ ${#fails[@]} -gt 0 ]] && only_db_failed && vps_sees_db; then
+              report+="- ℹ️ Só o GitHub não alcançou o banco; da VPS ele responde. Sem alerta."$'\n'
+              fails=()
+            fi
           fi
           printf '%s' "$report" | tee -a "$GITHUB_STEP_SUMMARY"
           {
@@ -84,7 +118,7 @@ jobs:
           if [[ "$DOWN" == true ]]; then
             if [[ -z "$open" ]]; then
               gh label create "$LABEL" --color B60205 --description "Avisos do monitoramento" 2>/dev/null || true
-              gh issue create --title "$TITLE" --label "$LABEL" --assignee "$OWNER" --body "$(printf 'Detectado em %s (horário de Brasília).\n\n%s\nO monitoramento confere de novo a cada ~5 min e fecha esta issue quando voltar.\n\nLogs: sudo journalctl -u meumix@3000 -n 100 · Supabase: painel → Reports.' "$now" "$REPORT")"
+              gh issue create --title "$TITLE" --label "$LABEL" --assignee "$OWNER" --body "$(printf 'Detectado em %s (horário de Brasília).\n\n%s\nFalha confirmada 2 min depois. O monitoramento confere de novo a cada ~5 min (o GitHub às vezes atrasa) e fecha esta issue quando voltar.\n\nLogs: sudo journalctl -u meumix@3000 -n 100 · Supabase: painel → Reports.' "$now" "$REPORT")"
               echo "Aviso enviado."
             else
               echo "Continua fora (issue #${open%% *} já aberta)."
@@ -93,7 +127,7 @@ jobs:
           elif [[ -n "$open" ]]; then
             num="${open%% *}"; since="${open#* }"
             mins=$(( ( $(date +%s) - $(date -d "$since" +%s) ) / 60 ))
-            gh issue comment "$num" --body "$(printf '✅ Voltou em %s (fora por ~%s min).\n\n%s' "$now" "$mins" "$REPORT")"
+            gh issue comment "$num" --body "$(printf '✅ Voltou em %s. Entre o alerta e esta verificação: ~%s min (não é a duração exata: o GitHub atrasa as verificações).\n\n%s' "$now" "$mins" "$REPORT")"
             gh issue close "$num"
             echo "Voltou: issue #$num fechada."
           else
