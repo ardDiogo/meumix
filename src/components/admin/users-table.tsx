@@ -89,7 +89,8 @@ export function UsersTable({
   const [open, setOpen] = useState<{ action: Action; user: ManagedUser } | null>(null);
   const close = () => setOpen(null);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("");
+  // Abre na liga escolhida no topo (dá para trocar para "Todos").
+  const [filter, setFilter] = useState(inLeague ? "liga" : "");
   const members = inLeague ? new Set(inLeague) : null;
   const norm = (t: string) =>
     t

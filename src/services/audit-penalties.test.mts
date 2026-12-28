@@ -17,6 +17,7 @@ const LOG = [
   { id: 1, action: "registration.join", outcome: "success", detail: { via: "session" } },
 ].map((r) => ({ actor_id: null, event_date: null, created_at: "2026-12-28T12:00:00Z", ...r }));
 
+const ors: string[] = [];
 function from(table: string) {
   const q: any = {
     select: () => q,
@@ -26,7 +27,7 @@ function from(table: string) {
     eq: () => q,
     neq: () => q,
     not: () => q,
-    or: () => q,
+    or: (f: string) => (ors.push(f), q),
     gte: () => q,
     then: (res: (v: unknown) => void) => res({ data: table === "audit_log" ? LOG : [], error: null }),
   };
@@ -43,4 +44,13 @@ test("admin da plataforma não vê atrasos (nem o silencioso)", async () => {
 
 test("super admin vê tudo", async () => {
   assert.deepEqual(await ids({ showPenalties: true }), [4, 3, 2, 1]);
+});
+
+test("admin de liga: logs só das ligas dele (pelo mix ou pela liga no detalhe)", async () => {
+  ors.length = 0;
+  await listAuditLog({ leagueScope: { ids: ["L1"], slugs: ["principal"], scheduleIds: ["s1", "s2"] } });
+  assert.deepEqual(ors, ["schedule_id.in.(s1,s2),detail->>liga.in.(principal),detail->>league_id.in.(L1)"]);
+  // Sem liga nenhuma: nada.
+  const r = await listAuditLog({ leagueScope: { ids: [], slugs: [], scheduleIds: [] } });
+  assert.deepEqual(r!.rows, []);
 });

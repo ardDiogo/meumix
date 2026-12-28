@@ -320,7 +320,9 @@ async function LeagueTab({ viewerId }: { viewerId: string }) {
 
 /** Faltas (60 dias) e suspensões das ligas que a pessoa administra. */
 async function StrikesSection({ canDelete }: { canDelete: boolean }) {
-  const leagues = await manageableLeagues();
+  // Só a liga escolhida no topo (se a pessoa a administra).
+  const [manageable, current] = await Promise.all([manageableLeagues(), getCurrentLeague()]);
+  const leagues = manageable.filter((l) => l.id === current?.id);
   const ids = leagues.map((l) => l.id);
   const [strikes, suspensions] = await Promise.all([recentStrikes(ids), activeSuspensions()]);
   const mine = suspensions.filter((s) => ids.includes(s.leagueId));
@@ -357,12 +359,15 @@ async function StrikesSection({ canDelete }: { canDelete: boolean }) {
 
 async function UsersPanel({ canManageAdmins, currentUserId }: { canManageAdmins: boolean; currentUserId: string }) {
   const ds = getDataSource();
-  const [result, league, mixes, elos] = await Promise.all([
+  const [all, league, mixes, elos, allowed] = await Promise.all([
     listManagedUsers(),
     getCurrentLeague(),
     ds.listMixes({ status: "finished" }).catch(() => []),
     ds.getElos().catch(() => new Map<string, number>()),
+    // Quem não é super admin vê só os membros das ligas que administra.
+    canManageAdmins ? null : membersOfManagedLeagues(),
   ]);
+  const result = all.status === "ok" && allowed ? { ...all, users: all.users.filter((u) => allowed.has(u.id)) } : all;
   // Último mix de cada jogador na liga do topo (mais recente primeiro).
   const lastMix: Record<string, string> = {};
   for (const m of [...mixes].sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt)))
@@ -471,9 +476,21 @@ async function LogsTab({
           ? new Date(now.getTime() - 30 * 86_400_000)
           : null;
   const search = q?.slice(0, 40);
-  const showPenalties = !!(await getSession())?.isSuperAdmin;
+  const isSuper = !!(await getSession())?.isSuperAdmin;
+  // Quem não é super admin vê só o que é das ligas que administra.
+  const leagueScope = isSuper ? undefined : await managedLeagueScope();
   const [result, players] = await Promise.all([
-    listAuditLog({ category, outcome, actorId, page: pagina, group, since, q: search, showPenalties }),
+    listAuditLog({
+      category,
+      outcome,
+      actorId,
+      page: pagina,
+      group,
+      since,
+      q: search,
+      showPenalties: isSuper,
+      leagueScope,
+    }),
     getDataSource().listPlayers(),
   ]);
   if (!result) {
@@ -964,4 +981,25 @@ async function PendingFinalization({ viewerId }: { viewerId: string }) {
       </ul>
     </Card>
   );
+}
+
+/** Membros ativos das ligas que a pessoa logada administra. */
+async function membersOfManagedLeagues(): Promise<Set<string>> {
+  const ids = (await manageableLeagues()).map((l) => l.id);
+  const admin = createSupabaseAdminClient();
+  if (!admin || !ids.length) return new Set();
+  const { data } = await admin.from("league_members").select("user_id, active").in("league_id", ids);
+  return new Set((data ?? []).filter((m) => m.active !== false).map((m) => m.user_id as string));
+}
+
+/** Ligas que a pessoa administra, para filtrar os logs: ids, endereços e agendas de mix. */
+async function managedLeagueScope() {
+  const leagues = await manageableLeagues();
+  const ids = leagues.map((l) => l.id);
+  const admin = createSupabaseAdminClient();
+  const { data } =
+    admin && ids.length
+      ? await admin.from("mix_schedules").select("id").in("community_id", ids)
+      : { data: [] as { id: string }[] };
+  return { ids, slugs: leagues.map((l) => l.slug), scheduleIds: (data ?? []).map((r) => r.id as string) };
 }

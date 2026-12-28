@@ -32,6 +32,8 @@ export async function listAuditLog(opts: {
   q?: string;
   /** Super admin: vê também os atrasos de inscrição (o silencioso só ele pode ver). */
   showPenalties?: boolean;
+  /** Só o que é destas ligas (pelo mix, ou pela liga no detalhe). Sem: tudo. */
+  leagueScope?: { ids: string[]; slugs: string[]; scheduleIds: string[] };
 }): Promise<{ rows: AuditRow[]; hasMore: boolean; names: Map<string, string> } | null> {
   const admin = createSupabaseAdminClient();
   if (!admin) return null;
@@ -46,6 +48,17 @@ export async function listAuditLog(opts: {
   if (opts.outcome === "other") query = query.neq("outcome", "success");
   if (opts.actorId) query = query.eq("actor_id", opts.actorId);
   if (opts.since) query = query.gte("created_at", opts.since.toISOString());
+  if (opts.leagueScope) {
+    const { ids, slugs, scheduleIds } = opts.leagueScope;
+    const ok = (v: string) => /^[a-z0-9-]+$/i.test(v);
+    const parts = [
+      scheduleIds.filter(ok).length ? `schedule_id.in.(${scheduleIds.filter(ok).join(",")})` : null,
+      slugs.filter(ok).length ? `detail->>liga.in.(${slugs.filter(ok).join(",")})` : null,
+      ids.filter(ok).length ? `detail->>league_id.in.(${ids.filter(ok).join(",")})` : null,
+    ].filter(Boolean);
+    if (!parts.length) return { rows: [], hasMore: false, names: new Map() };
+    query = query.or(parts.join(","));
+  }
   const playerList = `(${PLAYER_ACTIONS.join(",")})`;
   if (opts.group === "admin") {
     for (const p of PLAYER_ACTION_PREFIXES) query = query.not("action", "like", `${p}%`);
