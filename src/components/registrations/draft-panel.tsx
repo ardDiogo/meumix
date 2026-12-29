@@ -17,7 +17,6 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { TeamDot } from "../mixes/badges";
 import { WinProbability } from "./win-probability";
-import { PickRank } from "../players/rank-display";
 import { useLevels, useRanks } from "../players/levels-context";
 import { rankForElo } from "@/lib/ranks";
 import { levelForElo } from "@/lib/levels";
@@ -475,7 +474,7 @@ function PickStage({
         </div>
       )}
 
-      {/* Times lado a lado, com as 5 vagas em linha (no celular, só os avatares). */}
+      {/* Times lado a lado, com as 5 vagas em linha: foto grande e nick (no celular, só a foto). */}
       <div className="grid grid-cols-2 gap-2 sm:gap-3 [&>*]:min-w-0">
         {(["a", "b"] as const).map((side) => {
           const team = side === "a" ? draft.teamA : draft.teamB;
@@ -511,7 +510,6 @@ function PickStage({
                         {i + 1}
                       </li>
                     );
-                  const elo = info[id]?.elo;
                   return (
                     <li
                       key={id}
@@ -526,7 +524,7 @@ function PickStage({
                           name={name(id)}
                           src={avatar(id)}
                           size="xs"
-                          className={cn("lg:size-8 lg:text-xs", id === captain && "ring-2 ring-brand lg:ring-0")}
+                          className={cn("lg:size-14 lg:text-base", id === captain && "ring-2 ring-brand lg:ring-0")}
                         />
                         {!serverTaken.has(id) && (
                           <Loader2
@@ -543,11 +541,6 @@ function PickStage({
                           Cap
                         </span>
                       )}
-                      {elo ? (
-                        <span className="hidden lg:block">
-                          <PickRankOrElo elo={elo} />
-                        </span>
-                      ) : null}
                     </li>
                   );
                 })}
@@ -724,16 +717,5 @@ function PickLog({ draft, name }: { draft: DraftView; name: (id: string | null) 
         </li>
       ))}
     </ol>
-  );
-}
-
-function PickRankOrElo({ elo }: { elo: number }) {
-  const ranks = useRanks();
-  if (ranks) return <PickRank elo={elo} />;
-  return (
-    <>
-      <PickRank elo={elo} />
-      <span className="font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
-    </>
   );
 }
