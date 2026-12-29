@@ -18,7 +18,7 @@ import { Card } from "../ui/card";
 import { TeamDot } from "../mixes/badges";
 import { BadgeIcon } from "../badges/badge-icon";
 import { WinProbability } from "./win-probability";
-import { LevelBadge } from "../players/level-badge";
+import { PickRank } from "../players/rank-display";
 import { useLevels } from "../players/levels-context";
 import { levelForElo } from "@/lib/levels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -514,7 +514,7 @@ function PickStage({
                       <span className="flex items-center justify-end gap-1.5">
                         {elo ? (
                           <>
-                            <LevelBadge elo={elo} />
+                            <PickRank elo={elo} />
                             <span className="font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
                           </>
                         ) : (

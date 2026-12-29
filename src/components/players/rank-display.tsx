@@ -84,7 +84,7 @@ export function RankingRank({ elo }: { elo: number }) {
   return <RankWithBar elo={elo} ranks={ranks} size="rk" link />;
 }
 
-const BAR_WIDTH = { rk: 73, md: 88 } as const;
+const BAR_WIDTH = { sm: 58, rk: 73, md: 88 } as const;
 
 /** Patente com a barrinha de progresso até a próxima (fina e discreta; o número fica no título). */
 function RankWithBar({
@@ -116,4 +116,11 @@ function RankWithBar({
       </div>
     </div>
   );
+}
+
+/** PICK: patente pequena com a barrinha (sem link: a linha é do time); sem patentes, o nível. */
+export function PickRank({ elo }: { elo: number }) {
+  const ranks = useRanks();
+  if (!ranks) return <LevelBadge elo={elo} />;
+  return <RankWithBar elo={elo} ranks={ranks} size="sm" />;
 }
