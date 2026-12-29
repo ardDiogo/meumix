@@ -3,7 +3,13 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cachedFeatureRows } from "./cached-reads";
 
 export type FeatureKey =
-  "map_tiebreaker" | "captain_proposal" | "background_music" | "strike_late_leave" | "strike_no_show" | "ranks" | "recap";
+  | "map_tiebreaker"
+  | "captain_proposal"
+  | "background_music"
+  | "strike_late_leave"
+  | "strike_no_show"
+  | "ranks"
+  | "recap";
 
 /** Padrões usados se a tabela ainda não existir ou não tiver a chave. */
 const DEFAULTS: Record<FeatureKey, boolean> = {
