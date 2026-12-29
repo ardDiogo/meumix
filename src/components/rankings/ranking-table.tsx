@@ -8,6 +8,7 @@ import { playerHref } from "@/lib/player-slug";
 import { cn } from "@/lib/utils";
 import type { RankingRow } from "@/types/views";
 import { RankingRank } from "../players/rank-display";
+import { useRanks } from "../players/levels-context";
 import { Delta } from "../stats/delta";
 import { Avatar } from "../ui/avatar";
 import { Table, TD, TH, THead, TR } from "../ui/table";
@@ -27,6 +28,12 @@ interface Col {
 
 /** Menos que isso no período: win rate, K/D, ADR e KAST ficam apagados. */
 const MIN_MIXES = 3;
+/** Número do ELO ao lado da patente: só com as patentes desligadas. */
+function EloNumber({ elo }: { elo: number }) {
+  if (useRanks()) return null;
+  return <span className="font-display text-base font-bold">{elo}</span>;
+}
+
 const decided = (r: RankingRow) => r.stats.wins + r.stats.losses;
 
 const COLS: Col[] = [
@@ -37,7 +44,8 @@ const COLS: Col[] = [
     render: (r) => (
       <div className="flex items-center justify-end gap-2">
         <RankingRank elo={r.elo} />
-        <span className="font-display text-base font-bold">{r.elo}</span>
+        {/* Com patentes, só a patente e a barrinha (o número do ELO fica no título dela). */}
+        <EloNumber elo={r.elo} />
       </div>
     ),
   },
@@ -112,6 +120,7 @@ const COLS: Col[] = [
  * inverte). A posição (#) é a do ranking por ELO e não muda com a ordenação.
  */
 export function RankingTable({ rows, viewerId }: { rows: RankingRow[]; viewerId?: string | null }) {
+  const ranksOn = !!useRanks();
   const [sort, setSort] = useState<{ key: string; desc: boolean }>({ key: "elo", desc: true });
   const sorted = useMemo(() => {
     const col = COLS.find((c) => c.key === sort.key) ?? COLS[0]!;
@@ -150,7 +159,7 @@ export function RankingTable({ rows, viewerId }: { rows: RankingRow[]; viewerId?
                 title={c.title ? `Ordenar por ${c.title.toLowerCase()}` : `Ordenar por ${c.label}`}
                 align="end"
               >
-                {c.label}
+                {c.key === "elo" && ranksOn ? "Patente" : c.label}
               </SortButton>
             </TH>
           ))}
