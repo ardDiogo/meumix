@@ -1,7 +1,18 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, Crosshair, Map as MapIcon, Share2, Skull, Star, Users } from "lucide-react";
-import { useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Crosshair,
+  Download,
+  Loader2,
+  Map as MapIcon,
+  Share2,
+  Skull,
+  Star,
+  Users,
+} from "lucide-react";
+import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -85,7 +96,12 @@ export function RecapStories({ view }: { view: RecapView }) {
   const { me, league, year } = view;
   const [index, setIndex] = useState(0);
 
-  const share = async () => {
+  // Imagem do card (PNG): baixada quando chega no último card, para compartilhar logo após o clique.
+  const [image, setImage] = useState<File | null>(null);
+  const [imageState, setImageState] = useState<"idle" | "loading" | "error">("idle");
+  const fileName = `recap-${year}-${(view.nickname ?? "meumix").replace(/[^\p{L}\p{N}]+/gu, "-").toLowerCase()}.png`;
+
+  const shareText = () => {
     const url = `${window.location.origin}/recap`;
     const parts = me
       ? [
@@ -96,14 +112,42 @@ export function RecapStories({ view }: { view: RecapView }) {
             : `ELO ${me.elo.end} (pico ${me.elo.peak})`,
         ]
       : [`Recap ${year} do ${view.leagueName}`];
-    const text = `${parts.join(" · ")}. Veja o seu: ${url}`;
-    try {
-      if (navigator.share) {
+    return `${parts.join(" · ")}. Veja o seu: ${url}`;
+  };
+
+  const download = () => {
+    if (!image) return;
+    const url = URL.createObjectURL(image);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = fileName;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const share = async () => {
+    const text = shareText();
+    // Celular: o menu de compartilhar com a imagem e o texto.
+    if (image && navigator.canShare?.({ files: [image] })) {
+      try {
+        await navigator.share({ files: [image], text });
+        return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
+      }
+    }
+    if (!image && navigator.share) {
+      try {
         await navigator.share({ title: `Recap ${year}`, text });
         return;
+      } catch (e) {
+        if ((e as Error).name === "AbortError") return;
       }
-    } catch (e) {
-      if ((e as Error).name === "AbortError") return;
+    }
+    // Computador: baixa a imagem e abre o WhatsApp com o texto (anexe a imagem baixada).
+    if (image) {
+      download();
+      toast.success("Imagem baixada. Anexe no WhatsApp junto com o texto.");
     }
     window.open(`https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener");
   };
@@ -426,11 +470,22 @@ export function RecapStories({ view }: { view: RecapView }) {
         >
           <Share2 className="size-4" aria-hidden /> Compartilhar
         </button>
-        <button
-          type="button"
-          onClick={copy}
-          className="rounded-xl border border-border py-3 text-sm font-semibold hover:bg-surface-2"
-        >
+        {me && (
+          <button
+            type="button"
+            onClick={download}
+            disabled={!image}
+            className="flex items-center justify-center gap-2 rounded-xl border border-border py-3 text-sm font-semibold hover:bg-surface-2 disabled:opacity-60"
+          >
+            {imageState === "loading" ? (
+              <Loader2 className="size-4 animate-spin" aria-hidden />
+            ) : (
+              <Download className="size-4" aria-hidden />
+            )}
+            {imageState === "error" ? "Imagem indisponível" : "Baixar imagem"}
+          </button>
+        )}
+        <button type="button" onClick={copy} className="py-1.5 text-sm text-muted hover:text-fg">
           Copiar link
         </button>
         <button type="button" onClick={() => setIndex(0)} className="py-2 text-sm text-brand hover:underline">
@@ -442,6 +497,24 @@ export function RecapStories({ view }: { view: RecapView }) {
 
   const last = slides.length - 1;
   const go = (d: number) => setIndex((i) => Math.min(last, Math.max(0, i + d)));
+
+  useEffect(() => {
+    if (!me || index !== last || image || imageState !== "idle") return;
+    let cancelled = false;
+    const timer = setTimeout(() => setImageState("loading"));
+    fetch("/api/recap/card")
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => {
+        if (cancelled) return;
+        setImage(new File([blob], fileName, { type: "image/png" }));
+        setImageState("idle");
+      })
+      .catch(() => !cancelled && setImageState("error"));
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [me, index, last, image, imageState, fileName]);
 
   return (
     <section aria-label={`Recap ${year}`} className="mx-auto w-full max-w-sm">
