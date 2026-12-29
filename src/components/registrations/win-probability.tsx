@@ -16,8 +16,11 @@ export function WinProbability({
   /** ELO médio de cada time (só informação: a chance usa mais dados que o ELO). */
   avgA?: number | null;
   avgB?: number | null;
-  /** "lg": % grande em destaque (Simular times); "sm": a barra compacta do mix. */
-  size?: "sm" | "lg";
+  /**
+   * "lg": % grande em destaque (Simular times); "sm": a barra compacta do mix;
+   * "vs": placar do PICK com os times fechados (% grandes e o VS no meio).
+   */
+  size?: "sm" | "lg" | "vs";
   className?: string;
 }) {
   const a = Math.round(probA * 100);
@@ -28,6 +31,60 @@ export function WinProbability({
     v != null && (
       <span className="block text-[11px] font-normal text-muted">ELO médio {v.toLocaleString("pt-BR")}</span>
     );
+  if (size === "vs") {
+    const side = (name: string, pct: number, avgV: number | null, color: string, right = false) => (
+      <div className={cn("min-w-0 flex-1", right && "text-right")}>
+        <div className={cn("font-display text-4xl leading-none font-bold tabular sm:text-5xl", color)}>{pct}%</div>
+        <div className="mt-1 truncate text-xs font-semibold text-fg sm:text-sm">{name}</div>
+        {avg(avgV)}
+      </div>
+    );
+    return (
+      <div
+        className={cn("space-y-3", className)}
+        style={{
+          background:
+            "linear-gradient(90deg, rgb(93 163 232 / 0.10), transparent 35%, transparent 65%, rgb(227 189 90 / 0.10))",
+        }}
+      >
+        <div className="flex items-center gap-3 sm:gap-5">
+          {side(nameA, a, avgA, "text-team-a")}
+          {/* VS num losango laranja. */}
+          <span
+            className="flex size-11 shrink-0 rotate-45 items-center justify-center rounded-lg bg-brand shadow-[0_0_0_4px_rgb(255_106_0/0.18)] sm:size-14"
+            aria-hidden
+          >
+            <span className="-rotate-45 font-display text-base font-bold text-[#0a0b0d] italic sm:text-xl">VS</span>
+          </span>
+          {side(nameB, b, avgB, "text-team-b", true)}
+        </div>
+        {/* Barra dividida com um corte diagonal onde as duas cores se encontram. */}
+        <div
+          className="relative h-3 overflow-hidden rounded-full bg-team-b"
+          role="img"
+          aria-label={`${nameA} ${a}%, ${nameB} ${b}%`}
+        >
+          <div
+            className="absolute inset-y-0 left-0 bg-team-a"
+            style={{
+              width: `calc(${a}% + 6px)`,
+              clipPath: "polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%)",
+            }}
+          />
+        </div>
+        <div className="flex justify-center">
+          <span
+            className={cn(
+              "rounded-full border px-3 py-0.5 text-[10px] font-bold tracking-[0.14em] uppercase",
+              balanced ? "border-win/40 text-win" : "border-border text-muted",
+            )}
+          >
+            {balanced ? "Times equilibrados" : "Chance de vitória"}
+          </span>
+        </div>
+      </div>
+    );
+  }
   if (size === "lg") {
     const side = (name: string, pct: number, avgV: number | null, color: string, right = false) => (
       <div className={cn("min-w-0", right && "text-right")}>

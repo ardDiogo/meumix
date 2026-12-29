@@ -181,7 +181,8 @@ export function DraftPanel({
           nameB={`Time ${name(draft.teamB[0] ?? null)}`}
           avgA={teamAverages(draft.teamA, info)?.elo ?? null}
           avgB={teamAverages(draft.teamB, info)?.elo ?? null}
-          className="border-b border-border px-4 py-3"
+          size="vs"
+          className="border-b border-border px-4 py-4 sm:px-5"
         />
       )}
       {editing ? (
@@ -474,7 +475,7 @@ function PickStage({
         </div>
       )}
 
-      {/* Times lado a lado, com as 5 vagas em linha: foto grande e nick (no celular, só a foto). */}
+      {/* Times lado a lado: no computador, as 5 vagas em linha com foto grande e nick; no celular, uma lista com foto pequena e nick. */}
       <div className="grid grid-cols-2 gap-2 sm:gap-3 [&>*]:min-w-0">
         {(["a", "b"] as const).map((side) => {
           const team = side === "a" ? draft.teamA : draft.teamB;
@@ -497,14 +498,14 @@ function PickStage({
                 averages={teamAverages(team, info)}
                 showElo={draft.status === "completed"}
               />
-              <ol className="grid grid-cols-5 gap-1 lg:gap-1.5">
+              <ol className="grid grid-cols-1 gap-1 lg:grid-cols-5 lg:gap-1.5">
                 {Array.from({ length: 5 }, (_, i) => {
                   const id = team[i];
                   if (!id)
                     return (
                       <li
                         key={`vaga-${i}`}
-                        className="flex aspect-square items-center justify-center rounded-md border border-dashed border-border text-[11px] text-subtle tabular lg:aspect-auto lg:h-[7.25rem]"
+                        className="flex h-8 items-center rounded-md border border-dashed border-border px-2 text-[11px] text-subtle tabular lg:h-[7.25rem] lg:justify-center lg:px-0"
                         aria-label={`Vaga ${i + 1}`}
                       >
                         {i + 1}
@@ -515,17 +516,12 @@ function PickStage({
                       key={id}
                       title={name(id)}
                       className={cn(
-                        "flex aspect-square min-w-0 flex-col items-center justify-center gap-1.5 rounded-md bg-surface-2 p-0.5 lg:aspect-auto lg:h-[7.25rem] lg:px-1.5",
+                        "flex h-8 min-w-0 items-center gap-2 rounded-md bg-surface-2 px-1 lg:h-[7.25rem] lg:flex-col lg:justify-center lg:gap-1.5 lg:px-1.5",
                         !serverTaken.has(id) && "opacity-60",
                       )}
                     >
                       <span className="relative">
-                        <Avatar
-                          name={name(id)}
-                          src={avatar(id)}
-                          size="xs"
-                          className={cn("lg:size-16 lg:text-lg", id === captain && "ring-2 ring-brand lg:ring-0")}
-                        />
+                        <Avatar name={name(id)} src={avatar(id)} size="xs" className="lg:size-16 lg:text-lg" />
                         {!serverTaken.has(id) && (
                           <Loader2
                             className="absolute -right-1 -bottom-1 size-3.5 animate-spin rounded-full bg-surface text-muted"
@@ -533,7 +529,7 @@ function PickStage({
                           />
                         )}
                       </span>
-                      <span className="sr-only lg:not-sr-only lg:flex lg:max-w-full lg:min-w-0 lg:items-center lg:gap-1">
+                      <span className="flex max-w-full min-w-0 items-center">
                         {/* O capitão tem o nick em laranja (o nome do time já diz quem é). */}
                         <span className={cn("truncate text-xs font-semibold", id === captain && "text-brand")}>
                           {name(id)}
