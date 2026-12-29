@@ -1,0 +1,63 @@
+"use client";
+
+import { nextRank, rankForElo } from "@/lib/ranks";
+import { LevelProgress } from "../dashboard/elo-progress";
+import { LevelBadge, RankImage, RankLink } from "./level-badge";
+import { useRanks } from "./levels-context";
+
+/**
+ * Lista de jogadores: com patentes, só a patente (sem o número do ELO); sem patentes,
+ * o nível e o ELO, como antes.
+ */
+export function PlayerCardElo({ elo }: { elo: number }) {
+  const ranks = useRanks();
+  if (ranks) return <RankImage rank={rankForElo(elo, ranks)} size="md" />;
+  return (
+    <div className="flex items-center gap-1.5">
+      <LevelBadge elo={elo} />
+      <span className="font-display text-lg font-bold tabular">{elo}</span>
+    </div>
+  );
+}
+
+/** Perfil: com patentes, o foco é a patente (grande, com o nome); o ELO fica pequeno. */
+export function ProfileEloBlock({ elo, delta }: { elo: number; delta: React.ReactNode }) {
+  const ranks = useRanks();
+  if (!ranks) {
+    return (
+      <div>
+        <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">ELO</div>
+        <div className="flex items-center gap-2 sm:justify-end">
+          <LevelBadge elo={elo} size="md" link />
+          <span className="font-display text-4xl font-bold text-brand tabular">{elo}</span>
+        </div>
+        {delta}
+        <div className="text-[10px] text-subtle">em 30 dias</div>
+        <div className="mt-1 w-36 sm:ml-auto">
+          <LevelProgress elo={elo} />
+        </div>
+      </div>
+    );
+  }
+  const rank = rankForElo(elo, ranks);
+  const next = nextRank(rank, ranks);
+  return (
+    <div className="flex flex-col sm:items-end">
+      <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">Patente</div>
+      <RankLink rank={rank}>
+        <RankImage rank={rank} size="lg" />
+      </RankLink>
+      <div className="mt-1 font-display text-xl font-bold">{rank.name}</div>
+      <div className="flex items-center gap-2 text-xs text-muted tabular">
+        <span>
+          <b className="text-fg">{elo}</b> de ELO
+        </span>
+        {delta}
+      </div>
+      <div className="mt-1 w-40">
+        <LevelProgress elo={elo} />
+      </div>
+      {!next && <span className="sr-only">Patente máxima</span>}
+    </div>
+  );
+}

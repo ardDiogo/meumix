@@ -23,7 +23,7 @@ import { FormStrip } from "@/components/stats/form-strip";
 import { StatCard } from "@/components/stats/stat-card";
 import { ComparePlayers } from "@/components/players/compare-players";
 import { CompareButton } from "@/components/players/compare-button";
-import { LevelBadge, RankName } from "@/components/players/level-badge";
+import { ProfileEloBlock } from "@/components/players/rank-display";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -36,7 +36,6 @@ import { steamProfileUrl } from "@/lib/integrations/steam";
 import { allstarProfileUrl } from "@/lib/allstar";
 import { ClipCard } from "@/components/clips/clip-card";
 import { MapRecords } from "@/components/players/map-records";
-import { LevelProgress } from "@/components/dashboard/elo-progress";
 import { mvpScore } from "@/lib/match-rules";
 import { cn } from "@/lib/utils";
 import { PlayerForm } from "@/components/players/player-form";
@@ -417,19 +416,7 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
           </div>
           {!isGeral && (
             <div className="flex gap-6 sm:text-right">
-              <div>
-                <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">ELO</div>
-                <div className="flex items-center gap-2">
-                  <LevelBadge elo={elo} size="md" link />
-                  <span className="font-display text-4xl font-bold text-brand tabular">{elo}</span>
-                </div>
-                <RankName elo={elo} className="block text-sm font-semibold" />
-                <Delta value={recentChange} className="mt-0.5" />
-                <div className="text-[10px] text-subtle">em 30 dias</div>
-                <div className="mt-1 w-36 sm:ml-auto">
-                  <LevelProgress elo={elo} />
-                </div>
-              </div>
+              <ProfileEloBlock elo={elo} delta={<Delta value={recentChange} className="mt-0.5" />} />
               <div>
                 <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">Ranking</div>
                 <div className="font-display text-4xl font-bold tabular">{position ? `#${position}` : "—"}</div>

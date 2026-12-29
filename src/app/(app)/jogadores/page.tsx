@@ -4,7 +4,8 @@ import Link from "next/link";
 import { DemoBadge } from "@/components/demo-notice";
 import { PlayerSearch } from "@/components/layout/player-search";
 import { PageHeader } from "@/components/page-header";
-import { LevelBadge } from "@/components/players/level-badge";
+import { PlayerCardElo } from "@/components/players/rank-display";
+import { getRanks } from "@/services/ranks";
 import { PlayerFilters } from "@/components/players/player-filters";
 import { PLAYER_SORTS, type PlayerSort } from "@/lib/player-sorts";
 import { FormStrip } from "@/components/stats/form-strip";
@@ -46,7 +47,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       ? perfil
       : null;
   const ds = getDataSource();
-  const [all, granted, mixes, history, levels, session, gcLines] = await Promise.all([
+  const [all, granted, mixes, history, levels, session, gcLines, ranks] = await Promise.all([
     searchPlayers(""),
     playerBadges(),
     ds.listMixes({ status: "finished" }),
@@ -54,6 +55,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
     getLevels(),
     getSession().catch(() => null),
     ds.kind === "supabase" ? getGcCareerCached().catch(() => []) : [],
+    getRanks().catch(() => null),
   ]);
   // Radar da GC na liga (o mesmo do PICK): só com mapas suficientes.
   const profileOf = new Map<string, GcProfile>();
@@ -200,10 +202,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
                       )}
                     </div>
                     <div className="text-right">
-                      <div className="flex items-center gap-1.5">
-                        <LevelBadge elo={elo} />
-                        <span className="font-display text-lg font-bold tabular">{elo}</span>
-                      </div>
+                      <PlayerCardElo elo={elo} />
                       <div
                         className={cn(
                           "text-[10px] tracking-wider uppercase tabular",
@@ -211,7 +210,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
                         )}
                         title="Variação de ELO nos últimos 30 dias"
                       >
-                        {r.elo30 > 0 ? `↗ +${r.elo30}` : r.elo30 < 0 ? `↘ −${Math.abs(r.elo30)}` : "ELO"}
+                        {r.elo30 > 0 ? `↗ +${r.elo30}` : r.elo30 < 0 ? `↘ −${Math.abs(r.elo30)}` : ranks ? "—" : "ELO"}
                       </div>
                     </div>
                   </div>
