@@ -504,7 +504,7 @@ function PickStage({
                     return (
                       <li
                         key={`vaga-${i}`}
-                        className="flex aspect-square items-center justify-center rounded-md border border-dashed border-border text-[11px] text-subtle tabular lg:aspect-auto lg:min-h-[6.5rem]"
+                        className="flex aspect-square items-center justify-center rounded-md border border-dashed border-border text-[11px] text-subtle tabular lg:aspect-auto lg:h-[7.25rem]"
                         aria-label={`Vaga ${i + 1}`}
                       >
                         {i + 1}
@@ -515,7 +515,7 @@ function PickStage({
                       key={id}
                       title={name(id)}
                       className={cn(
-                        "flex aspect-square min-w-0 flex-col items-center justify-center gap-1.5 rounded-md bg-surface-2 p-0.5 lg:aspect-auto lg:min-h-[6.5rem] lg:px-1.5 lg:py-2",
+                        "flex aspect-square min-w-0 flex-col items-center justify-center gap-1.5 rounded-md bg-surface-2 p-0.5 lg:aspect-auto lg:h-[7.25rem] lg:px-1.5",
                         !serverTaken.has(id) && "opacity-60",
                       )}
                     >
@@ -524,7 +524,7 @@ function PickStage({
                           name={name(id)}
                           src={avatar(id)}
                           size="xs"
-                          className={cn("lg:size-14 lg:text-base", id === captain && "ring-2 ring-brand lg:ring-0")}
+                          className={cn("lg:size-16 lg:text-lg", id === captain && "ring-2 ring-brand lg:ring-0")}
                         />
                         {!serverTaken.has(id) && (
                           <Loader2
@@ -534,13 +534,11 @@ function PickStage({
                         )}
                       </span>
                       <span className="sr-only lg:not-sr-only lg:flex lg:max-w-full lg:min-w-0 lg:items-center lg:gap-1">
-                        <span className="truncate text-xs font-semibold">{name(id)}</span>
-                      </span>
-                      {id === captain && (
-                        <span className="hidden text-[9px] font-bold text-brand uppercase lg:block" title="Capitão">
-                          Cap
+                        {/* O capitão tem o nick em laranja (o nome do time já diz quem é). */}
+                        <span className={cn("truncate text-xs font-semibold", id === captain && "text-brand")}>
+                          {name(id)}
                         </span>
-                      )}
+                      </span>
                     </li>
                   );
                 })}
