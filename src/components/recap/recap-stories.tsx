@@ -11,7 +11,9 @@ import {
   Skull,
   Star,
   Users,
+  X,
 } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { formatDecimal } from "@/lib/format";
@@ -519,11 +521,18 @@ export function RecapStories({ view }: { view: RecapView }) {
   return (
     <section aria-label={`Recap ${year}`} className="mx-auto w-full max-w-sm">
       <div className="relative flex h-[min(780px,calc(100dvh-140px))] min-h-[560px] flex-col overflow-hidden rounded-3xl border border-border bg-bg px-6 pt-10 pb-6 select-none">
-        <div className="absolute inset-x-5 top-4 z-20 flex gap-1" aria-hidden>
+        <div className="absolute top-4 right-24 left-5 z-20 flex gap-1" aria-hidden>
           {slides.map((_, i) => (
             <span key={i} className={cn("h-[3px] flex-1 rounded-full", i <= index ? "bg-brand" : "bg-surface-3")} />
           ))}
         </div>
+        <Link
+          prefetch={false}
+          href="/dashboard"
+          className="absolute top-1.5 right-3 z-30 inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-semibold text-muted transition-colors hover:bg-surface-2 hover:text-fg"
+        >
+          <X className="size-4" aria-hidden /> Sair
+        </Link>
         {/* Toque à esquerda volta, à direita avança (fora dos botões do último card). */}
         {index > 0 && (
           <button
