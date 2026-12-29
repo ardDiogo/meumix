@@ -12,6 +12,7 @@ import { Dialog, DialogContent, DialogTrigger } from "../ui/dialog";
 import { ProfileRadar } from "../stats/profile-radar";
 import { usable } from "@/lib/pick-profile";
 import { StyleBadge } from "../stats/style-badge";
+import { StyleChip } from "./team-profile-compare";
 import { useRanks } from "../players/levels-context";
 import { PickRank } from "../players/rank-display";
 
@@ -74,20 +75,22 @@ export function PickPlayer({
     <Dialog>
       <div
         className={cn(
-          "flex min-h-16 items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
+          "flex h-16 items-center gap-3 rounded-lg border px-3 transition-colors",
           canPick ? "border-border bg-surface-2 hover:border-brand/60" : "border-border bg-surface-2/50",
         )}
       >
         <DialogTriggerArea name={name}>
           <Avatar name={name} src={avatar} size="sm" />
           <div className="min-w-0 flex-1">
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex h-5 min-w-0 items-center gap-1.5">
               <span className="truncate font-medium text-fg">{name}</span>
               {info?.position && <span className="shrink-0 text-[11px] text-subtle tabular">#{info.position}</span>}
               {info && <Trend value={info.eloChange30d} />}
+              {/* Estilo de jogo (só o ícone), logo depois da variação. */}
+              <StyleChip info={info} className="shrink-0" />
             </div>
             {info && (
-              <div className="mt-1 flex items-center gap-2 overflow-hidden text-[11px] whitespace-nowrap text-muted tabular">
+              <div className="mt-1 flex h-5 items-center gap-2 overflow-hidden text-[11px] whitespace-nowrap text-muted tabular">
                 {info.recent.length > 0 && (
                   <span className="inline-flex shrink-0 gap-0.5" aria-label="Últimos mixes">
                     {info.recent.map((r, i) => (
