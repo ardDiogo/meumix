@@ -16,7 +16,6 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { TeamDot } from "../mixes/badges";
-import { BadgeIcon } from "../badges/badge-icon";
 import { WinProbability } from "./win-probability";
 import { PickRank } from "../players/rank-display";
 import { useLevels, useRanks } from "../players/levels-context";
@@ -25,7 +24,7 @@ import { levelForElo } from "@/lib/levels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { PickPlayer } from "./pick-player";
 import type { PickInfo } from "@/lib/pick-types";
-import { StyleChip, TeamProfileCompare } from "./team-profile-compare";
+import { TeamProfileCompare } from "./team-profile-compare";
 import { EDIT_TEAMS_EVENT, TeamEditor } from "./team-editor";
 
 const CHOICES: { id: PptChoice; label: string; emoji: string }[] = [
@@ -438,7 +437,8 @@ function PickStage({
   );
   const taken = new Set([...draft.teamA, ...draft.teamB]);
   const serverTaken = new Set([...serverDraft.teamA, ...serverDraft.teamB]);
-  const available = classified.filter((id) => !taken.has(id));
+  // Disponíveis ordenados pela patente (ELO), do maior para o menor.
+  const available = classified.filter((id) => !taken.has(id)).sort((x, y) => (info[y]?.elo ?? 0) - (info[x]?.elo ?? 0));
   const myTurn = draft.status === "draft" && !mapsPending && mySide !== null && draft.currentTurn === mySide;
   const turnCaptain = draft.currentTurn === "a" ? draft.captainA : draft.captainB;
   const left = draft.status === "draft" ? (TURN_PATTERN[draft.turnNumber] ?? 0) - draft.picksInTurn : 0;
@@ -465,8 +465,8 @@ function PickStage({
       {draft.status === "draft" && !mapsPending && (
         <div
           className={cn(
-            "rounded-md border px-3 py-2 text-center text-sm",
-            myTurn ? "border-brand bg-brand/10 font-medium text-fg" : "border-border bg-surface-2 text-muted",
+            "rounded-md border px-3 py-2.5 text-center font-display text-base font-semibold",
+            myTurn ? "border-brand bg-brand/10 text-fg" : "border-border bg-surface-2 text-fg",
           )}
         >
           {myTurn
@@ -475,56 +475,84 @@ function PickStage({
         </div>
       )}
 
-      <div className="grid gap-3 sm:grid-cols-2">
+      {/* Times lado a lado, com as 5 vagas em linha (no celular, só os avatares). */}
+      <div className="grid grid-cols-2 gap-2 sm:gap-3 [&>*]:min-w-0">
         {(["a", "b"] as const).map((side) => {
           const team = side === "a" ? draft.teamA : draft.teamB;
           const captain = side === "a" ? draft.captainA : draft.captainB;
+          const choosing = draft.status === "draft" && !mapsPending && draft.currentTurn === side;
           return (
-            <div
+            <section
               key={side}
-              className={cn("rounded-lg border p-3", draft.currentTurn === side ? "border-brand/50" : "border-border")}
+              aria-label={`Time ${name(captain)}`}
+              className={cn(
+                "min-w-0 rounded-lg border bg-surface p-2.5 sm:p-3",
+                choosing ? "border-brand" : draft.currentTurn === side ? "border-brand/50" : "border-border",
+              )}
             >
               <TeamHeader
                 side={side}
                 title={`Time ${name(captain)}`}
                 count={team.length}
-                averages={draft.status === "completed" ? teamAverages(team, info) : null}
+                choosing={choosing}
+                averages={teamAverages(team, info)}
+                showElo={draft.status === "completed"}
               />
-              <ol className="space-y-0.5">
-                {team.map((id, i) => {
+              <ol className="grid grid-cols-5 gap-1 lg:gap-1.5">
+                {Array.from({ length: 5 }, (_, i) => {
+                  const id = team[i];
+                  if (!id)
+                    return (
+                      <li
+                        key={`vaga-${i}`}
+                        className="flex aspect-square items-center justify-center rounded-md border border-dashed border-border text-[11px] text-subtle tabular lg:aspect-auto lg:min-h-[6.5rem]"
+                        aria-label={`Vaga ${i + 1}`}
+                      >
+                        {i + 1}
+                      </li>
+                    );
                   const elo = info[id]?.elo;
                   return (
                     <li
                       key={id}
+                      title={name(id)}
                       className={cn(
-                        "grid grid-cols-[1.25rem_1.5rem_minmax(0,1fr)_auto_4.25rem] items-center gap-2 rounded-md px-1 py-1 text-sm hover:bg-surface-2/60",
+                        "flex aspect-square min-w-0 flex-col items-center justify-center gap-1.5 rounded-md bg-surface-2 p-0.5 lg:aspect-auto lg:min-h-[6.5rem] lg:px-1.5 lg:py-2",
                         !serverTaken.has(id) && "opacity-60",
                       )}
                     >
-                      <span className="text-right font-display text-xs text-subtle tabular">{i + 1}º</span>
-                      <Avatar name={name(id)} src={avatar(id)} size="xs" />
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className="truncate">{name(id)}</span>
-                        {id === captain && <CaptainTag />}
-                        <StyleChip info={info[id]} />
+                      <span className="relative">
+                        <Avatar
+                          name={name(id)}
+                          src={avatar(id)}
+                          size="xs"
+                          className={cn("lg:size-8 lg:text-xs", id === captain && "ring-2 ring-brand lg:ring-0")}
+                        />
                         {!serverTaken.has(id) && (
-                          <Loader2 className="size-3.5 shrink-0 animate-spin text-muted" aria-label="Confirmando" />
+                          <Loader2
+                            className="absolute -right-1 -bottom-1 size-3.5 animate-spin rounded-full bg-surface text-muted"
+                            aria-label="Confirmando"
+                          />
                         )}
                       </span>
-                      <TeamBadges badges={info[id]?.badges ?? []} />
-                      <span className="flex items-center justify-end gap-1.5">
-                        {elo ? (
-                          // Com patentes: só a patente com a barrinha; sem patentes, o ELO como antes.
+                      <span className="sr-only lg:not-sr-only lg:flex lg:max-w-full lg:min-w-0 lg:items-center lg:gap-1">
+                        <span className="truncate text-xs font-semibold">{name(id)}</span>
+                      </span>
+                      {id === captain && (
+                        <span className="hidden text-[9px] font-bold text-brand uppercase lg:block" title="Capitão">
+                          Cap
+                        </span>
+                      )}
+                      {elo ? (
+                        <span className="hidden lg:block">
                           <PickRankOrElo elo={elo} />
-                        ) : (
-                          <span className="text-xs text-subtle">—</span>
-                        )}
-                      </span>
+                        </span>
+                      ) : null}
                     </li>
                   );
                 })}
               </ol>
-            </div>
+            </section>
           );
         })}
       </div>
@@ -575,9 +603,11 @@ function PickStage({
         <div>
           <div className="mb-2 flex items-baseline justify-between gap-2">
             <span className="text-[11px] font-semibold tracking-wider text-muted uppercase">Disponíveis</span>
-            <span className="text-[11px] text-subtle">Toque no jogador para ver detalhes e insígnias</span>
+            <span className="text-[11px] text-subtle">
+              Por patente · toque no jogador para ver detalhes e insígnias
+            </span>
           </div>
-          <ul className="grid gap-1.5 sm:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
             {available.map((id) => (
               <li key={id}>
                 <PickPlayer
@@ -604,58 +634,6 @@ function PickStage({
   );
 }
 
-/**
- * Insígnias nos times: até 2 (no celular, 1), as mais relevantes primeiro; o resto vira +N
- * e aparece ao tocar no jogador na lista de disponíveis.
- */
-function TeamBadges({ badges }: { badges: PickInfo["badges"] }) {
-  if (!badges.length) return <span />;
-  const shown = badges.slice(0, 2);
-  const rest = (from: number) =>
-    badges
-      .slice(from)
-      .map((b) => b.name)
-      .join(", ");
-  return (
-    <span className="flex w-[3.25rem] shrink-0 items-center gap-0.5 sm:w-[4.25rem]" aria-label="Insígnias">
-      {shown.map((b, i) => (
-        <BadgeIcon
-          key={b.id}
-          icon={b.icon}
-          color={b.color}
-          size="xs"
-          className={cn("size-5", i > 0 && "hidden sm:inline-flex")}
-          title={[b.name, b.reason ?? b.description].filter(Boolean).join(" — ")}
-        />
-      ))}
-      {/* No celular aparece 1 insígnia; no computador, 2. */}
-      {badges.length > 1 && (
-        <span className="pl-0.5 text-[10px] text-muted tabular sm:hidden" title={rest(1)}>
-          +{badges.length - 1}
-        </span>
-      )}
-      {badges.length > 2 && (
-        <span className="hidden pl-0.5 text-[10px] text-muted tabular sm:inline" title={rest(2)}>
-          +{badges.length - 2}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** Capitão: selo de texto (a coroa se confundia com as insígnias). */
-function CaptainTag() {
-  return (
-    <span
-      className="shrink-0 rounded border border-brand/40 bg-brand/10 px-1 text-[9px] font-bold tracking-wide text-brand uppercase"
-      title="Capitão"
-    >
-      <span className="hidden sm:inline">Capitão</span>
-      <span className="sm:hidden">C</span>
-    </span>
-  );
-}
-
 /** ELO médio do time (dos jogadores com ELO conhecido). */
 function teamAverages(team: string[], info: Record<string, PickInfo> | undefined) {
   const elos = team.map((id) => info?.[id]?.elo ?? 0).filter((e) => e > 0);
@@ -667,12 +645,17 @@ function TeamHeader({
   side,
   title,
   count,
+  choosing,
   averages,
+  showElo,
 }: {
   side: "a" | "b";
   title: string;
   count: number;
+  choosing: boolean;
   averages: { elo: number; elos: number[] } | null;
+  /** Times fechados: sem patentes, mostra o ELO médio e o nível como antes. */
+  showElo: boolean;
 }) {
   const levels = useLevels();
   const ranks = useRanks();
@@ -680,19 +663,26 @@ function TeamHeader({
     ? averages.elos.reduce((s, e) => s + levelForElo(e, levels).level, 0) / averages.elos.length
     : null;
   return (
-    <div className="mb-2 flex items-center gap-2">
+    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
       <TeamDot side={side === "a" ? "A" : "B"} />
-      <span className="truncate font-display text-sm font-semibold uppercase">{title}</span>
-      {averages && avgLevel != null ? (
-        <span className="ml-auto shrink-0 text-right text-[11px] text-muted tabular">
-          ELO médio <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
-          <span className="hidden sm:inline">
-            {ranks ? ` · ${rankForElo(averages.elo, ranks).name}` : ` · nível ${avgLevel.toFixed(1).replace(".", ",")}`}
+      <span className="min-w-0 truncate font-display text-sm font-semibold uppercase">{title}</span>
+      <span className="text-xs text-muted tabular">{count}/5</span>
+      <span className="ml-auto flex shrink-0 items-center gap-2">
+        {/* Com patentes: a patente média (sem o número do ELO). */}
+        {averages && ranks ? (
+          <span className="hidden text-[11px] text-muted sm:inline">
+            Média <b className="text-xs text-fg">{rankForElo(averages.elo, ranks).name}</b>
           </span>
-        </span>
-      ) : (
-        <span className="ml-auto text-xs text-muted tabular">{count}/5</span>
-      )}
+        ) : averages && showElo && avgLevel != null ? (
+          <span className="hidden text-right text-[11px] text-muted tabular sm:inline">
+            ELO médio <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b> · nível{" "}
+            {avgLevel.toFixed(1).replace(".", ",")}
+          </span>
+        ) : null}
+        {choosing && (
+          <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-[#0a0b0d]">Escolhendo</span>
+        )}
+      </span>
     </div>
   );
 }

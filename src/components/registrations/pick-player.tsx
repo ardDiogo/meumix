@@ -1,6 +1,6 @@
 "use client";
 
-import { Loader2, TrendingDown, TrendingUp } from "lucide-react";
+import { Loader2, Plus, TrendingDown, TrendingUp } from "lucide-react";
 import { formatDate } from "@/lib/format";
 import type { PickBadge, PickInfo } from "@/lib/pick-types";
 import { cn } from "@/lib/utils";
@@ -11,13 +11,9 @@ import { Button } from "../ui/button";
 import { Dialog, DialogContent, DialogTrigger } from "../ui/dialog";
 import { ProfileRadar } from "../stats/profile-radar";
 import { usable } from "@/lib/pick-profile";
-import { StyleChip } from "./team-profile-compare";
 import { StyleBadge } from "../stats/style-badge";
 import { useRanks } from "../players/levels-context";
 import { PickRank } from "../players/rank-display";
-
-/** Quantas insígnias aparecem direto na lista do PICK (as demais ficam nos detalhes). */
-export const PICK_BADGES_SHOWN = 3;
 
 const RESULT = { win: "bg-win", loss: "bg-loss", draw: "bg-draw" } as const;
 
@@ -48,7 +44,8 @@ function Trend({ value }: { value: number }) {
 }
 
 /**
- * Jogador disponível no PICK: resumo, até 3 insígnias e detalhes ao tocar.
+ * Jogador disponível no PICK: linha de altura fixa com a patente à direita; insígnias e
+ * estilo ficam nos detalhes, ao tocar.
  * As insígnias só informam o capitão: não mudam a ordem nem bloqueiam ninguém.
  */
 export function PickPlayer({
@@ -68,64 +65,75 @@ export function PickPlayer({
   disabled: boolean;
   onPick: () => void;
 }) {
-  const shown = info?.badges.slice(0, PICK_BADGES_SHOWN) ?? [];
+  // Na lista só cabe 1 insígnia (no computador); as demais ficam nos detalhes.
+  const top = info?.badges[0];
+  const more = (info?.badges.length ?? 0) - (top ? 1 : 0);
   const ranks = useRanks();
-  const more = (info?.badges.length ?? 0) - shown.length;
 
   return (
     <Dialog>
       <div
         className={cn(
-          "flex items-start gap-2.5 rounded-md border px-3 py-2.5 transition-colors",
+          "flex min-h-16 items-center gap-3 rounded-lg border px-3 py-2 transition-colors",
           canPick ? "border-border bg-surface-2 hover:border-brand/60" : "border-border bg-surface-2/50",
         )}
       >
         <DialogTriggerArea name={name}>
           <Avatar name={name} src={avatar} size="sm" />
           <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-1.5">
+            <div className="flex min-w-0 items-center gap-1.5">
               <span className="truncate font-medium text-fg">{name}</span>
-              {info?.position && (
-                <span className="rounded-sm bg-brand/12 px-1 text-[10px] font-bold text-brand tabular">
-                  #{info.position}
-                </span>
-              )}
+              {info?.position && <span className="shrink-0 text-[11px] text-subtle tabular">#{info.position}</span>}
               {info && <Trend value={info.eloChange30d} />}
-              <StyleChip info={info} />
             </div>
             {info && (
-              <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted tabular">
-                {/* Com patentes: a patente com a barrinha no lugar do número do ELO. */}
-                {ranks && info.elo > 0 ? <PickRank elo={info.elo} /> : <span>ELO {info.elo}</span>}
-                {info.mixes > 0 && <span>{Math.round(info.winRate)}% vit.</span>}
-                {info.rating != null && <span>nota {info.rating.toFixed(2).replace(".", ",")}</span>}
+              <div className="mt-1 flex items-center gap-2 overflow-hidden text-[11px] whitespace-nowrap text-muted tabular">
                 {info.recent.length > 0 && (
-                  <span className="inline-flex gap-0.5" aria-label="Últimos mixes">
+                  <span className="inline-flex shrink-0 gap-0.5" aria-label="Últimos mixes">
                     {info.recent.map((r, i) => (
                       <span key={i} className={cn("size-1.5 rounded-full", RESULT[r])} />
                     ))}
                   </span>
                 )}
-              </div>
-            )}
-            {shown.length > 0 && (
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                {shown.map((b) => (
-                  <BadgeChip key={b.id} badge={b} />
-                ))}
-                {more > 0 && (
-                  <span className="inline-flex items-center rounded-full border border-border px-1.5 text-[11px] text-muted">
-                    +{more}
+                {/* Sem patentes, o número do ELO continua aqui. */}
+                {!ranks && <span>ELO {info.elo}</span>}
+                {info.mixes > 0 && <span>{Math.round(info.winRate)}% vit.</span>}
+                {info.rating != null && (
+                  <span className="hidden sm:inline">nota {info.rating.toFixed(2).replace(".", ",")}</span>
+                )}
+                {top && (
+                  <span className="hidden min-w-0 items-center gap-1 lg:inline-flex">
+                    <BadgeChip badge={top} />
+                    {more > 0 && <span className="text-subtle">+{more}</span>}
                   </span>
                 )}
               </div>
             )}
           </div>
+          {info && info.elo > 0 && <PickRank elo={info.elo} />}
         </DialogTriggerArea>
         {canPick && (
-          <Button variant="primary" size="sm" disabled={disabled} onClick={onPick} className="shrink-0">
-            {picking ? <Loader2 className="animate-spin" /> : "Escolher"}
-          </Button>
+          <>
+            <Button
+              variant="primary"
+              size="sm"
+              disabled={disabled}
+              onClick={onPick}
+              className="hidden shrink-0 sm:inline-flex"
+            >
+              {picking ? <Loader2 className="animate-spin" /> : "Escolher"}
+            </Button>
+            {/* No celular: botão quadrado, do tamanho do dedo. */}
+            <Button
+              variant="primary"
+              disabled={disabled}
+              onClick={onPick}
+              aria-label={`Escolher ${name}`}
+              className="size-11 shrink-0 p-0 sm:hidden"
+            >
+              {picking ? <Loader2 className="animate-spin" /> : <Plus className="size-5" />}
+            </Button>
+          </>
         )}
       </div>
 
@@ -146,7 +154,7 @@ function DialogTriggerArea({ name, children }: { name: string; children: React.R
     <DialogTrigger asChild>
       <button
         type="button"
-        className="flex min-w-0 flex-1 items-start gap-2.5 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-brand"
+        className="flex min-w-0 flex-1 items-center gap-3 rounded-sm text-left focus-visible:outline-2 focus-visible:outline-brand"
         aria-label={`Ver detalhes de ${name}`}
       >
         {children}
