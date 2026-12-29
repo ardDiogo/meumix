@@ -19,7 +19,7 @@ import { cn } from "@/lib/utils";
 import { getPermissions } from "@/services/auth";
 import { getCurrentLeague } from "@/services/league";
 import { getDataSource } from "@/services";
-import { LevelBadge } from "../players/level-badge";
+import { RegistrationElo } from "../players/rank-display";
 import { AdminActions, NotifyButton } from "./mix-day";
 import { getNextMixForRequest, playersOutsideList, type Registration } from "@/services/mix-events";
 import { getPickInfo } from "@/services/pick-info";
@@ -196,12 +196,7 @@ function RegistrationRow({
         )}
       </span>
       <span className="flex items-center justify-end gap-1.5">
-        {elo != null && (
-          <>
-            <LevelBadge elo={elo} />
-            <span className="w-11 text-right text-sm font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
-          </>
-        )}
+        {elo != null && <RegistrationElo elo={elo} />}
         {admin && <RemoveButton registrationId={r.id} name={r.displayName} noShow={noShow} />}
       </span>
     </li>

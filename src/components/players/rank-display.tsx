@@ -61,3 +61,18 @@ export function ProfileEloBlock({ elo, delta }: { elo: number; delta: React.Reac
     </div>
   );
 }
+
+/**
+ * Lista de inscritos: com patentes, só a patente (sem o número do ELO); sem patentes,
+ * o nível e o ELO, como antes.
+ */
+export function RegistrationElo({ elo }: { elo: number }) {
+  const ranks = useRanks();
+  if (ranks) return <RankImage rank={rankForElo(elo, ranks)} size="rk" />;
+  return (
+    <>
+      <LevelBadge elo={elo} />
+      <span className="w-11 text-right text-sm font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
+    </>
+  );
+}
