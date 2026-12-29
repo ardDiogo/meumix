@@ -52,8 +52,7 @@ import { PenaltiesPanel } from "@/components/admin/penalties-panel";
 import { UsersTable } from "@/components/admin/users-table";
 import { LeagueInvite, LeagueMembers } from "@/components/leagues/league-admin";
 import { communityOverview, getCurrentLeague, leagueMembersView, manageableLeagues } from "@/services/league";
-import { CommunityLeagues, CommunityPlayers } from "@/components/leagues/community-admin";
-import { LeagueNamesForm } from "@/components/settings/league-names-form";
+import { CommunityLeagues } from "@/components/leagues/community-admin";
 import { isPlatformAdmin } from "@/lib/auth/permissions";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
@@ -262,23 +261,10 @@ async function CommunityTab({ viewerId }: { viewerId: string }) {
       <Card>
         <CardHeader
           title="Ligas"
-          description="Cada liga é um mix com seus jogadores, ranking e ELO. Em cada card: o convite (link e código) e quem não é titular. Só ligas sem mixes podem ser excluídas."
-        />
-        <CardContent className="space-y-4">
-          <CommunityLeagues leagues={view.leagues} />
-          <div className="border-t border-border pt-4">
-            <div className="mb-2 text-xs font-semibold tracking-wider text-muted uppercase">Nomes</div>
-            <LeagueNamesForm leagues={view.leagues} />
-          </div>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader
-          title="Jogadores × ligas"
-          description="Membros de cada liga: inclua ou remova jogadores, escolha os admins e os titulares. Só os membros veem os mixes, o ranking e as estatísticas da liga."
+          description="Cada liga é um mix com seus jogadores, ranking e ELO. Em cada card: o nome (lápis para renomear), o convite, quem não é titular e os jogadores da liga. Só ligas sem mixes podem ser excluídas."
         />
         <CardContent>
-          <CommunityPlayers leagues={view.leagues} players={view.players} viewerId={viewerId} />
+          <CommunityLeagues leagues={view.leagues} players={view.players} viewerId={viewerId} />
         </CardContent>
       </Card>
     </div>

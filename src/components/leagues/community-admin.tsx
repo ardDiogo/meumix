@@ -1,14 +1,31 @@
 "use client";
 
-import { Camera, Check, Copy, KeyRound, Link2, Loader2, Plus, Search, ShieldCheck, Star, Trash2 } from "lucide-react";
+import {
+  Camera,
+  Check,
+  ChevronDown,
+  Copy,
+  KeyRound,
+  Link2,
+  Loader2,
+  Pencil,
+  Plus,
+  Search,
+  ShieldCheck,
+  Star,
+  Trash2,
+  UserMinus,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useMemo, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   createLeague,
   deleteLeague,
   leagueInvite,
   regenerateLeagueCode,
+  renameLeague,
   setLeagueAdmin,
   setLeagueMember,
   setLeagueLogo,
@@ -54,13 +71,51 @@ const copy = (text: string, msg: string) =>
     .catch(() => toast.error("Não foi possível copiar."));
 
 /** Ligas do sistema: números, convite, excluir (vazia) e criar. */
-export function CommunityLeagues({ leagues }: { leagues: CommunityLeague[] }) {
+export function CommunityLeagues({
+  leagues,
+  players,
+  viewerId,
+}: {
+  leagues: CommunityLeague[];
+  players: CommunityPlayer[];
+  viewerId: string;
+}) {
   const [pending, run] = useRun();
   const [name, setName] = useState("");
   const [day, setDay] = useState("");
   return (
     <div className="space-y-4">
-      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <form
+        className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border-strong p-3"
+        onSubmit={(e) => {
+          e.preventDefault();
+          run(() => createLeague(name, day === "" ? null : Number(day)));
+          setName("");
+          setDay("");
+        }}
+      >
+        <span className="text-sm font-medium">Nova liga</span>
+        <Input
+          aria-label="Nome da nova liga"
+          placeholder="Ex.: Mix de Quarta"
+          maxLength={40}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          className="h-9 w-56"
+        />
+        <Select aria-label="Dia do mix" className="h-9 w-36" value={day} onChange={(e) => setDay(e.target.value)}>
+          <option value="">Sem dia fixo</option>
+          {WEEKDAY.map((d, i) => (
+            <option key={d} value={i}>
+              {d}
+            </option>
+          ))}
+        </Select>
+        <Button type="submit" size="sm" variant="primary" disabled={pending || name.trim().length < 3}>
+          {pending ? <Loader2 className="animate-spin" /> : <Plus />} Criar liga
+        </Button>
+      </form>
+      <ul className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
         {leagues.map((l) => (
           <li key={l.id} className="rounded-lg border border-border bg-surface p-4">
             <div className="flex items-start gap-3">
@@ -95,7 +150,7 @@ export function CommunityLeagues({ leagues }: { leagues: CommunityLeague[] }) {
                 />
               </label>
               <div className="min-w-0 flex-1">
-                <div className="truncate font-semibold">{l.name}</div>
+                <LeagueName league={l} />
                 <div className="text-xs text-muted">{leagueDayLabel(l.weekday) ?? "Sem dia fixo"}</div>
                 {l.logoUrl && (
                   <button
@@ -164,39 +219,10 @@ export function CommunityLeagues({ leagues }: { leagues: CommunityLeague[] }) {
               </Select>
             </label>
             <InviteRow leagueId={l.id} />
+            <LeaguePlayers league={l} players={players} viewerId={viewerId} />
           </li>
         ))}
       </ul>
-      <form
-        className="flex flex-wrap items-center gap-2 rounded-lg border border-dashed border-border-strong p-3"
-        onSubmit={(e) => {
-          e.preventDefault();
-          run(() => createLeague(name, day === "" ? null : Number(day)));
-          setName("");
-          setDay("");
-        }}
-      >
-        <span className="text-sm font-medium">Nova liga</span>
-        <Input
-          aria-label="Nome da nova liga"
-          placeholder="Ex.: Mix de Quarta"
-          maxLength={40}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="h-9 w-56"
-        />
-        <Select aria-label="Dia do mix" className="h-9 w-36" value={day} onChange={(e) => setDay(e.target.value)}>
-          <option value="">Sem dia fixo</option>
-          {WEEKDAY.map((d, i) => (
-            <option key={d} value={i}>
-              {d}
-            </option>
-          ))}
-        </Select>
-        <Button type="submit" size="sm" variant="primary" disabled={pending || name.trim().length < 3}>
-          {pending ? <Loader2 className="animate-spin" /> : <Plus />} Criar liga
-        </Button>
-      </form>
     </div>
   );
 }
@@ -264,160 +290,222 @@ function InviteRow({ leagueId }: { leagueId: string }) {
   );
 }
 
-/** Jogadores cadastrados × ligas: incluir, remover e tornar admin. */
-export function CommunityPlayers({
-  leagues,
+/** Nome da liga, com lápis para renomear ali mesmo. */
+function LeagueName({ league }: { league: CommunityLeague }) {
+  const [pending, run] = useRun();
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(league.name);
+  const clean = name.replace(/\s+/g, " ").trim();
+  const valid = clean.length >= 3 && clean.length <= 40;
+  if (!editing) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <span className="truncate font-semibold">{league.name}</span>
+        <button
+          type="button"
+          className="shrink-0 rounded p-1 text-subtle hover:bg-surface-2 hover:text-fg"
+          aria-label={`Renomear ${league.name}`}
+          title="Renomear"
+          onClick={() => {
+            setName(league.name);
+            setEditing(true);
+          }}
+        >
+          <Pencil className="size-3.5" />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="flex items-center gap-1"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (clean === league.name) return setEditing(false);
+        run(() => renameLeague(league.id, clean));
+        setEditing(false);
+      }}
+    >
+      <Input
+        aria-label={`Novo nome do ${league.name}`}
+        value={name}
+        maxLength={40}
+        autoFocus
+        onChange={(e) => setName(e.target.value)}
+        onKeyDown={(e) => e.key === "Escape" && setEditing(false)}
+        className="h-8 min-w-0 flex-1 text-sm"
+      />
+      <Button
+        type="submit"
+        size="sm"
+        variant="primary"
+        className="h-8 px-2"
+        disabled={pending || !valid}
+        aria-label="Salvar nome"
+      >
+        {pending ? <Loader2 className="animate-spin" /> : <Check />}
+      </Button>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="h-8 px-2"
+        aria-label="Cancelar"
+        onClick={() => setEditing(false)}
+      >
+        <X />
+      </Button>
+    </form>
+  );
+}
+
+/** Jogadores da liga, dentro do card: admins, titulares, remover e incluir. */
+function LeaguePlayers({
+  league: l,
   players,
   viewerId,
 }: {
-  leagues: CommunityLeague[];
+  league: CommunityLeague;
   players: CommunityPlayer[];
   viewerId: string;
 }) {
   const [pending, run] = useRun();
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState("todos");
+  const [adding, setAdding] = useState("");
   const norm = (s: string) =>
     s
       .normalize("NFD")
       .replace(/\p{Diacritic}/gu, "")
       .toLowerCase();
-  const list = useMemo(
-    () =>
-      players.filter(
-        (p) =>
-          norm(p.name).includes(norm(query.trim())) &&
-          (filter === "todos" || (filter === "sem-liga" ? Object.keys(p.leagues).length === 0 : filter in p.leagues)),
-      ),
-    [players, query, filter],
-  );
-  const noLeague = players.filter((p) => Object.keys(p.leagues).length === 0).length;
+  const members = players.filter((p) => p.leagues[l.id]);
+  const others = players.filter((p) => !p.leagues[l.id]);
+  const shown = members.filter((p) => norm(p.name).includes(norm(query.trim())));
+  const btn = "flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors";
   return (
-    <div className="space-y-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="relative">
-          <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-subtle" />
-          <Input
-            aria-label="Buscar jogador"
-            placeholder="Buscar jogador…"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="h-9 w-56 pl-9"
-          />
-        </div>
-        <Select aria-label="Filtrar" className="h-9 w-48" value={filter} onChange={(e) => setFilter(e.target.value)}>
-          <option value="todos">Todos ({players.length})</option>
-          {leagues.map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name} ({l.members})
-            </option>
-          ))}
-          <option value="sem-liga">Sem liga ({noLeague})</option>
-        </Select>
-      </div>
-      <div className="overflow-x-auto rounded-md border border-border">
-        <table className="w-full min-w-max text-sm">
-          <thead>
-            <tr className="border-b border-border bg-surface-2/40 text-left text-[11px] font-semibold tracking-wider text-muted uppercase">
-              <th className="px-3 py-2">Jogador</th>
-              {leagues.map((l) => (
-                <th key={l.id} className="px-3 py-2 text-center">
-                  {l.name}
-                </th>
+    <div className="mt-3 border-t border-border pt-3">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="flex w-full items-center justify-between gap-2 rounded-md px-1 py-1 text-sm font-medium hover:bg-surface-2"
+      >
+        <span>
+          Jogadores <span className="text-muted tabular">({members.length})</span>
+        </span>
+        <ChevronDown className={cn("size-4 text-muted transition-transform", open && "rotate-180")} aria-hidden />
+      </button>
+      {open && (
+        <div className="mt-2 space-y-2">
+          <form
+            className="flex items-center gap-1.5"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!adding) return;
+              run(() => setLeagueMember(adding, true, l.id));
+              setAdding("");
+            }}
+          >
+            <Select
+              aria-label={`Incluir jogador no ${l.name}`}
+              className="h-8 min-w-0 flex-1 text-xs"
+              value={adding}
+              onChange={(e) => setAdding(e.target.value)}
+            >
+              <option value="">Incluir jogador… ({others.length})</option>
+              {others.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                  {Object.keys(p.leagues).length === 0 ? " (sem liga)" : ""}
+                </option>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {list.map((p) => (
-              <tr key={p.id} className="border-b border-border last:border-0">
-                <td className="px-3 py-1.5">
-                  <span className="flex items-center gap-2">
-                    <Avatar name={p.name} src={p.avatarUrl} size="sm" />
-                    <span className="max-w-40 truncate font-medium">{p.name}</span>
-                  </span>
-                </td>
-                {leagues.map((l) => {
-                  const role = p.leagues[l.id];
-                  return (
-                    <td key={l.id} className="px-3 py-1.5">
-                      <span className="flex items-center justify-center gap-1">
-                        <button
-                          type="button"
-                          disabled={pending}
-                          aria-pressed={!!role}
-                          aria-label={`${role ? "Remover" : "Incluir"} ${p.name} ${role ? "do" : "no"} ${l.name}`}
-                          title={role ? "Membro: clique para remover" : "Clique para incluir"}
-                          onClick={() =>
-                            run(
-                              () => setLeagueMember(p.id, !role, l.id),
-                              role ? `Remover ${p.name} do ${l.name}? O histórico fica guardado.` : undefined,
-                            )
-                          }
-                          className={cn(
-                            "flex size-7 items-center justify-center rounded-md border transition-colors",
-                            role
-                              ? "border-win/50 bg-win/15 text-win hover:bg-win/25"
-                              : "border-border text-subtle hover:border-border-strong hover:text-fg",
-                          )}
-                        >
-                          {role ? <Check className="size-4" /> : <Plus className="size-3.5" />}
-                        </button>
-                        {role && (
-                          <button
-                            type="button"
-                            disabled={pending || (p.id === viewerId && role === "admin")}
-                            aria-pressed={role === "admin"}
-                            aria-label={`${role === "admin" ? "Tirar admin" : "Tornar admin"}: ${p.name} no ${l.name}`}
-                            title={role === "admin" ? "Admin da liga: clique para tirar" : "Tornar admin da liga"}
-                            onClick={() => run(() => setLeagueAdmin(p.id, role !== "admin", l.id))}
-                            className={cn(
-                              "flex size-7 items-center justify-center rounded-md border transition-colors",
-                              role === "admin"
-                                ? "border-brand/60 bg-brand/15 text-brand"
-                                : "border-border text-subtle hover:text-fg",
-                            )}
-                          >
-                            <ShieldCheck className="size-3.5" />
-                          </button>
-                        )}
-                        {role && (
-                          <button
-                            type="button"
-                            disabled={pending}
-                            aria-pressed={!!p.starters[l.id]}
-                            aria-label={`${p.starters[l.id] ? "Tirar titular" : "Marcar titular"}: ${p.name} no ${l.name}`}
-                            title={
-                              p.starters[l.id]
-                                ? "Titular: entra na abertura. Clique para tirar"
-                                : l.starterDelayMinutes
-                                  ? `Não titular: se inscreve ${delayLabel(l.starterDelayMinutes)}. Clique para marcar titular`
-                                  : "Marcar titular"
-                            }
-                            onClick={() => run(() => setLeagueStarter(p.id, !p.starters[l.id], l.id))}
-                            className={cn(
-                              "flex size-7 items-center justify-center rounded-md border transition-colors",
-                              p.starters[l.id]
-                                ? "border-draw/60 bg-draw/15 text-draw"
-                                : "border-border text-subtle hover:text-fg",
-                            )}
-                          >
-                            <Star className={cn("size-3.5", p.starters[l.id] && "fill-current")} />
-                          </button>
-                        )}
-                      </span>
-                    </td>
-                  );
-                })}
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-      <p className="text-xs text-subtle">
-        ✓ = membro (vê a liga e se inscreve nos mixes dela) · escudo laranja = admin da liga · estrela = titular (entra
-        na abertura; com o atraso da liga ligado, os outros esperam). Quem sai da liga mantém o histórico e volta pelo
-        convite.
-      </p>
+            </Select>
+            <Button type="submit" size="sm" variant="outline" className="h-8" disabled={pending || !adding}>
+              <Plus /> Incluir
+            </Button>
+          </form>
+          {members.length > 6 && (
+            <div className="relative">
+              <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle" />
+              <Input
+                aria-label={`Buscar jogador no ${l.name}`}
+                placeholder="Buscar…"
+                value={query}
+                onChange={(e) => setQuery(e.target.value)}
+                className="h-8 pl-8 text-xs"
+              />
+            </div>
+          )}
+          <ul className="max-h-96 divide-y divide-border overflow-y-auto rounded-md border border-border">
+            {shown.map((p) => {
+              const role = p.leagues[l.id]!;
+              const starter = !!p.starters[l.id];
+              return (
+                <li key={p.id} className="flex items-center gap-2 px-2 py-1.5">
+                  <Avatar name={p.name} src={p.avatarUrl} size="sm" />
+                  <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
+                  <button
+                    type="button"
+                    disabled={pending || (p.id === viewerId && role === "admin")}
+                    aria-pressed={role === "admin"}
+                    aria-label={`${role === "admin" ? "Tirar admin" : "Tornar admin"}: ${p.name} no ${l.name}`}
+                    title={role === "admin" ? "Admin da liga: clique para tirar" : "Tornar admin da liga"}
+                    onClick={() => run(() => setLeagueAdmin(p.id, role !== "admin", l.id))}
+                    className={cn(
+                      btn,
+                      role === "admin"
+                        ? "border-brand/60 bg-brand/15 text-brand"
+                        : "border-border text-subtle hover:text-fg",
+                    )}
+                  >
+                    <ShieldCheck className="size-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    aria-pressed={starter}
+                    aria-label={`${starter ? "Tirar titular" : "Marcar titular"}: ${p.name} no ${l.name}`}
+                    title={
+                      starter
+                        ? "Titular: entra na abertura. Clique para tirar"
+                        : l.starterDelayMinutes
+                          ? `Não titular: se inscreve ${delayLabel(l.starterDelayMinutes)}. Clique para marcar titular`
+                          : "Marcar titular"
+                    }
+                    onClick={() => run(() => setLeagueStarter(p.id, !starter, l.id))}
+                    className={cn(
+                      btn,
+                      starter ? "border-draw/60 bg-draw/15 text-draw" : "border-border text-subtle hover:text-fg",
+                    )}
+                  >
+                    <Star className={cn("size-3.5", starter && "fill-current")} />
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pending}
+                    aria-label={`Remover ${p.name} do ${l.name}`}
+                    title="Remover da liga (o histórico fica guardado)"
+                    onClick={() =>
+                      run(
+                        () => setLeagueMember(p.id, false, l.id),
+                        `Remover ${p.name} do ${l.name}? O histórico fica guardado.`,
+                      )
+                    }
+                    className={cn(btn, "border-border text-subtle hover:border-loss/50 hover:text-loss")}
+                  >
+                    <UserMinus className="size-3.5" />
+                  </button>
+                </li>
+              );
+            })}
+            {!shown.length && <li className="px-2 py-3 text-center text-xs text-muted">Ninguém encontrado.</li>}
+          </ul>
+          <p className="text-[11px] text-subtle">
+            Escudo = admin da liga · estrela = titular · <UserMinus className="inline size-3" aria-hidden /> = remover
+            (o histórico fica guardado; volta pelo convite).
+          </p>
+        </div>
+      )}
     </div>
   );
 }
