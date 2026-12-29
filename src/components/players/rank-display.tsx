@@ -11,7 +11,25 @@ import { useRanks } from "./levels-context";
  */
 export function PlayerCardElo({ elo }: { elo: number }) {
   const ranks = useRanks();
-  if (ranks) return <RankImage rank={rankForElo(elo, ranks)} size="md" />;
+  if (ranks) {
+    const rank = rankForElo(elo, ranks);
+    const next = nextRank(rank, ranks);
+    const pct = next ? Math.min(100, Math.max(0, ((elo - rank.min) / (next.min - rank.min)) * 100)) : 100;
+    return (
+      <div className="inline-flex flex-col items-end gap-1">
+        <RankImage rank={rank} size="md" />
+        {/* Progresso até a próxima patente: fininha e discreta (o número fica no título). */}
+        <div
+          className="h-[3px] w-[88px] overflow-hidden rounded-full bg-border"
+          role="img"
+          aria-label={next ? `${Math.round(pct)}% até ${next.name}` : "Patente máxima"}
+          title={next ? `Faltam ${next.min - elo} de ELO para ${next.name}` : "Patente máxima"}
+        >
+          <div className="h-full rounded-full bg-brand/80" style={{ width: `${pct}%` }} />
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-1.5">
       <LevelBadge elo={elo} />
