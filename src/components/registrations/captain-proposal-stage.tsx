@@ -146,9 +146,12 @@ export function CaptainProposalStage({
                   {id === ids[0] && <span className="text-xs text-subtle">capitão</span>}
                   {info[id] && (
                     <span className="ml-auto flex items-center gap-1.5">
-                      {/* Com patentes: a patente com a barrinha, como no PICK (o ELO fica ao lado). */}
-                      {ranks && info[id].elo > 0 && <PickRank elo={info[id].elo} />}
-                      <span className="min-w-9 text-right text-xs text-muted tabular">{info[id].elo}</span>
+                      {/* Com patentes: só a patente com a barrinha; sem patentes, o ELO como antes. */}
+                      {ranks && info[id].elo > 0 ? (
+                        <PickRank elo={info[id].elo} />
+                      ) : (
+                        <span className="text-xs text-muted tabular">{info[id].elo}</span>
+                      )}
                     </span>
                   )}
                 </li>
