@@ -69,27 +69,36 @@ async function toDataUri(url: string | null): Promise<string | null> {
 }
 
 /** As imagens das patentes em PNG (o gerador de imagem não lê WebP). */
-const pngOf = (image: string) => image.replace(/^\/patentes\/(\d+)\.webp$/, "/patentes/png/$1.png");
+/**
+ * As patentes em PNG (o gerador não lê WebP), em /brand/: fora da checagem de login
+ * do proxy, como o logo e a arte (senão o servidor recebe uma página, não a imagem).
+ */
+const pngOf = (image: string) => image.replace(/^\/patentes\/(\d+)\.webp$/, "/brand/patentes/$1.png");
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
+const WIDTH = 1080;
+const HEIGHT = 1920;
+
+function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: string }) {
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
-        width: 298,
-        padding: "26px 28px",
-        borderRadius: 24,
+        width: 304,
+        padding: "20px 26px",
+        borderRadius: 20,
         background: C.surface,
         border: `2px solid ${C.border}`,
       }}
     >
-      <div style={{ fontSize: 26, color: C.muted }}>{label}</div>
-      <div style={{ fontFamily: "Chakra Petch", fontSize: 72, fontWeight: 700, lineHeight: 1.05 }}>{value}</div>
-      {hint ? <div style={{ fontSize: 24, color: C.muted }}>{hint}</div> : <div style={{ height: 29 }} />}
+      <div style={{ fontSize: 24, color: C.muted }}>{label}</div>
+      <div style={{ fontFamily: "Chakra Petch", fontSize: 64, fontWeight: 700, lineHeight: 1.05, color: tone ?? C.fg }}>
+        {value}
+      </div>
+      {hint ? <div style={{ fontSize: 22, color: C.muted }}>{hint}</div> : <div style={{ height: 27 }} />}
     </div>
   );
 }
@@ -99,20 +108,18 @@ function Line({ label, value, hint }: { label: string; value: string; hint: stri
     <div
       style={{
         display: "flex",
-        alignItems: "center",
-        gap: 24,
-        padding: "22px 30px",
-        borderRadius: 22,
+        flexDirection: "column",
+        flex: 1,
+        padding: "20px 26px",
+        borderRadius: 20,
         background: C.surface,
         border: `2px solid ${C.border}`,
+        borderTop: `4px solid ${C.brand}`,
       }}
     >
-      <div style={{ display: "flex", width: 14, height: 14, borderRadius: 7, background: C.brand, flexShrink: 0 }} />
-      <div style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-        <div style={{ fontSize: 24, color: C.muted }}>{label}</div>
-        <div style={{ fontSize: 36, fontWeight: 700 }}>{value}</div>
-        <div style={{ fontSize: 24, color: C.muted }}>{hint}</div>
-      </div>
+      <div style={{ fontSize: 22, color: C.muted }}>{label}</div>
+      <div style={{ fontSize: 34, fontWeight: 700 }}>{value}</div>
+      <div style={{ fontSize: 22, color: C.muted }}>{hint}</div>
     </div>
   );
 }
@@ -120,8 +127,10 @@ function Line({ label, value, hint }: { label: string; value: string; hint: stri
 export async function renderRecapCard(view: RecapView, origin: string, host: string) {
   const me = view.me!;
   const s = me.stats;
-  const [fonts, current, peak] = await Promise.all([
+  const [fonts, logo, hero, current, peak] = await Promise.all([
     loadFonts(),
+    toDataUri(`${origin}/brand/logo.png`),
+    toDataUri(`${origin}/brand/share-hero.jpg`),
     toDataUri(me.rank ? `${origin}${pngOf(me.rank.current.image)}` : null),
     toDataUri(me.rank && me.rank.peak.rank !== me.rank.current.rank ? `${origin}${pngOf(me.rank.peak.image)}` : null),
   ]);
@@ -129,38 +138,34 @@ export async function renderRecapCard(view: RecapView, origin: string, host: str
   const lines = [
     me.bestGame && {
       label: "Melhor jogo",
-      value: `${me.bestGame.kills} kills na ${me.bestGame.map}`,
-      hint: [
-        me.bestGame.day,
-        `${me.bestGame.kills}/${me.bestGame.deaths}`,
-        me.bestGame.score
-          ? `${me.bestGame.won ? "vitória" : me.bestGame.won === false ? "derrota" : "empate"} ${me.bestGame.score[0]}–${me.bestGame.score[1]}`
-          : null,
-      ]
+      value: `${me.bestGame.kills} kills · ${me.bestGame.map}`,
+      hint: [me.bestGame.day, me.bestGame.won ? "vitória" : me.bestGame.won === false ? "derrota" : null]
         .filter(Boolean)
         .join(" · "),
     },
     me.favoriteMap && {
       label: "Seu mapa",
       value: me.favoriteMap.map,
-      hint: `${plural(me.favoriteMap.played, "jogo", "jogos")} · ${Math.round((me.favoriteMap.wins / me.favoriteMap.played) * 100)}% de vitórias`,
+      hint: `${plural(me.favoriteMap.played, "jogo", "jogos")} · ${Math.round((me.favoriteMap.wins / me.favoriteMap.played) * 100)}% vitórias`,
     },
     me.partner && {
-      label: "Dupla mais frequente",
-      value: cut(me.partner.player.nickname, 26),
-      hint: `${plural(me.partner.together, "mix", "mixes")} no mesmo time`,
+      label: "Dupla",
+      value: cut(me.partner.player.nickname, 16),
+      hint: `${plural(me.partner.together, "mix", "mixes")} juntos`,
     },
     me.nemesis && {
-      label: "Seu carrasco",
-      value: cut(me.nemesis.player.nickname, 26),
-      hint: `venceu você em ${me.nemesis.losses} dos ${me.nemesis.meetings} confrontos`,
+      label: "Carrasco",
+      value: cut(me.nemesis.player.nickname, 16),
+      hint: `venceu ${me.nemesis.losses} de ${me.nemesis.meetings}`,
     },
     {
       label: "Prêmios",
       value: [plural(s.mvps, "MVP", "MVPs"), plural(me.coringas, "Coringa", "Coringas")].join(" · "),
       hint: plural(s.lanterns, "Lanterna", "Lanternas"),
     },
-  ].filter((l): l is { label: string; value: string; hint: string } => !!l);
+  ]
+    .filter((l): l is { label: string; value: string; hint: string } => !!l)
+    .slice(0, 4);
 
   return new ImageResponse(
     <div
@@ -172,131 +177,191 @@ export async function renderRecapCard(view: RecapView, origin: string, host: str
         background: C.bg,
         color: C.fg,
         fontFamily: "Inter",
-        padding: "84px 72px 64px",
         position: "relative",
       }}
     >
-      {/* Anel laranja de fundo (mesmo motivo da capa do Recap). */}
+      {/* Arte do site no topo (a mesma do card do mix), escurecida à esquerda e embaixo. */}
+      {hero && (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={hero} width={WIDTH} height={600} style={{ position: "absolute", top: 0, left: 0 }} alt="" />
+      )}
       <div
         style={{
           position: "absolute",
-          right: -220,
-          top: 120,
-          width: 640,
-          height: 640,
-          borderRadius: 320,
-          border: `90px solid ${C.brand}`,
-          opacity: 0.1,
+          top: 0,
+          left: 0,
+          width: WIDTH,
+          height: 600,
+          display: "flex",
+          backgroundImage:
+            "linear-gradient(90deg, #08090B 0%, rgba(8,9,11,0.9) 34%, rgba(8,9,11,0.35) 66%, rgba(8,9,11,0.1) 100%)",
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: 280,
+          left: 0,
+          width: WIDTH,
+          height: 320,
+          display: "flex",
+          backgroundImage: "linear-gradient(180deg, rgba(8,9,11,0), #08090B)",
         }}
       />
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <div style={{ display: "flex", fontFamily: "Chakra Petch", fontSize: 40, fontWeight: 700 }}>
-          meumix<span style={{ color: C.subtle, margin: "0 14px" }}>·</span>
-          <span style={{ color: C.brand }}>{`Recap ${view.year}`}</span>
+      <div style={{ display: "flex", flexDirection: "column", padding: "0 56px 56px", flex: 1 }}>
+        {/* Cabeçalho: logo e liga */}
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", height: 140 }}>
+          {logo ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={logo} height={64} width={261} alt="" />
+          ) : (
+            <div style={{ fontFamily: "Chakra Petch", fontSize: 48, fontWeight: 700, color: C.brand }}>meumix</div>
+          )}
+          <span
+            style={{
+              display: "flex",
+              padding: "10px 18px",
+              borderRadius: 10,
+              border: "1px solid rgba(255,255,255,0.18)",
+              background: "rgba(8,9,11,0.6)",
+              fontSize: 24,
+              fontWeight: 700,
+            }}
+          >
+            {cut(view.leagueName, 22)}
+          </span>
         </div>
-        <div style={{ fontSize: 28, color: C.muted }}>{cut(view.leagueName, 24)}</div>
-      </div>
 
-      <div style={{ display: "flex", flexDirection: "column", marginTop: 72, gap: 10 }}>
+        {/* Título */}
+        <div style={{ display: "flex", flexDirection: "column", marginTop: 150 }}>
+          <div
+            style={{
+              display: "flex",
+              fontFamily: "Chakra Petch",
+              fontSize: 120,
+              fontWeight: 700,
+              lineHeight: 0.95,
+              color: C.brand,
+            }}
+          >
+            {`RECAP ${view.year}`}
+          </div>
+          <div style={{ display: "flex", fontFamily: "Chakra Petch", fontSize: 76, fontWeight: 700, lineHeight: 1.1 }}>
+            {cut(view.nickname ?? "Jogador", 18)}
+          </div>
+        </div>
+
+        {/* Patente em destaque */}
         <div
-          style={{ fontSize: 30, fontWeight: 700, letterSpacing: 4, color: C.brand }}
-        >{`TEMPORADA ${view.year}`}</div>
-        <div style={{ fontFamily: "Chakra Petch", fontSize: 104, fontWeight: 700, lineHeight: 1 }}>
-          {cut(view.nickname ?? "Jogador", 16)}
-        </div>
-      </div>
-
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 36,
-          marginTop: 44,
-          padding: "30px 36px",
-          borderRadius: 28,
-          background: C.surface,
-          border: `2px solid ${C.border}`,
-        }}
-      >
-        {current && (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img src={current} width={292} height={120} style={{ objectFit: "contain" }} alt="" />
-        )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          <div style={{ fontSize: 26, color: C.muted }}>{me.rank ? "Patente atual" : "ELO atual"}</div>
-          <div style={{ fontSize: 48, fontWeight: 700 }}>{me.rank ? me.rank.current.name : String(me.elo.end)}</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 14, fontSize: 26, color: C.muted }}>
+          style={{
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            marginTop: 36,
+            padding: "34px 30px 30px",
+            borderRadius: 28,
+            background: "linear-gradient(180deg, #191C22 0%, #121419 100%)",
+            border: `2px solid ${C.border}`,
+          }}
+        >
+          <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: 4, color: C.brand }}>
+            {me.rank ? "PATENTE ATUAL" : "ELO ATUAL"}
+          </div>
+          {current ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={current} width={438} height={180} style={{ objectFit: "contain", marginTop: 18 }} alt="" />
+          ) : (
+            <div style={{ display: "flex", fontFamily: "Chakra Petch", fontSize: 140, fontWeight: 700, marginTop: 6 }}>
+              {String(me.elo.end)}
+            </div>
+          )}
+          {me.rank && (
+            <div style={{ display: "flex", fontSize: 52, fontWeight: 700, marginTop: 14 }}>{me.rank.current.name}</div>
+          )}
+          <div style={{ display: "flex", alignItems: "center", gap: 14, marginTop: 10, fontSize: 26, color: C.muted }}>
             {peak && (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={peak} width={88} height={36} style={{ objectFit: "contain" }} alt="" />
+              <img src={peak} width={97} height={40} style={{ objectFit: "contain" }} alt="" />
             )}
             <span>
-              {me.rank ? `Pico: ${me.rank.peak.name} · ${me.elo.peak} de ELO` : `Pico: ${me.elo.peak} de ELO`}
+              {me.rank
+                ? `Pico na temporada: ${me.rank.peak.name} · ${me.elo.peak} de ELO`
+                : `Pico na temporada: ${me.elo.peak} de ELO`}
             </span>
           </div>
         </div>
-      </div>
 
-      <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 28 }}>
-        <Stat label="Mixes" value={String(s.mixes)} hint={`${s.wins}V · ${s.draws}E · ${s.losses}D`} />
-        <Stat label="Vitórias" value={`${formatDecimal(s.winRate, 0)}%`} hint="win rate" />
-        <Stat label="Kills" value={String(s.kills)} hint={`${me.killsPerMix} por mix`} />
-        <Stat
-          label="K/D"
-          value={formatDecimal(s.kd, 2)}
-          hint={s.adr != null ? `ADR ${formatDecimal(s.adr, 1)}` : undefined}
-        />
-        <Stat
-          label="First kills"
-          value={String(s.firstKills)}
-          hint={s.kast != null ? `KAST ${formatDecimal(s.kast, 0)}%` : undefined}
-        />
-        <Stat
-          label="Maior subida"
-          value={me.elo.bestGain ? `+${me.elo.bestGain.delta}` : "—"}
-          hint={me.bestGainDay ? `em ${me.bestGainDay}` : undefined}
-        />
-      </div>
-
-      <div style={{ display: "flex", gap: 6, marginTop: 28 }}>
-        {me.results.slice(-40).map((r, i) => (
-          <div
-            key={i}
-            style={{
-              display: "flex",
-              flex: 1,
-              height: 30,
-              borderRadius: 6,
-              background: r === "win" ? C.win : r === "loss" ? C.loss : C.draw,
-            }}
+        {/* Números */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 24 }}>
+          <Stat label="Mixes" value={String(s.mixes)} hint={`${s.wins}V · ${s.draws}E · ${s.losses}D`} />
+          <Stat label="Vitórias" value={`${formatDecimal(s.winRate, 0)}%`} hint="win rate" />
+          <Stat label="Kills" value={String(s.kills)} hint={`${me.killsPerMix} por mix`} />
+          <Stat
+            label="K/D"
+            value={formatDecimal(s.kd, 2)}
+            hint={s.adr != null ? `ADR ${formatDecimal(s.adr, 1)}` : undefined}
           />
-        ))}
-      </div>
+          <Stat
+            label="First kills"
+            value={String(s.firstKills)}
+            hint={s.kast != null ? `KAST ${formatDecimal(s.kast, 0)}%` : undefined}
+          />
+          <Stat
+            label="Maior subida"
+            value={me.elo.bestGain ? `+${me.elo.bestGain.delta}` : "—"}
+            hint={me.bestGainDay ? `em ${me.bestGainDay}` : undefined}
+            tone={me.elo.bestGain ? C.win : undefined}
+          />
+        </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 16, marginTop: 28 }}>
-        {lines.slice(0, 4).map((l) => (
-          <Line key={l.label} {...l} />
-        ))}
-      </div>
+        {/* Resultado de cada mix */}
+        <div style={{ display: "flex", gap: 6, marginTop: 24 }}>
+          {me.results.slice(-40).map((r, i) => (
+            <div
+              key={i}
+              style={{
+                display: "flex",
+                flex: 1,
+                height: 18,
+                borderRadius: 5,
+                background: r === "win" ? C.win : r === "loss" ? C.loss : C.draw,
+              }}
+            />
+          ))}
+        </div>
 
-      <div
-        style={{
-          display: "flex",
-          marginTop: "auto",
-          justifyContent: "space-between",
-          alignItems: "center",
-          fontSize: 28,
-          color: C.muted,
-        }}
-      >
-        <span>Veja o seu Recap</span>
-        <span style={{ color: C.brand, fontWeight: 700 }}>{host}/recap</span>
+        {/* Destaques em grade 2×2 */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 20, marginTop: 24 }}>
+          {[lines.slice(0, 2), lines.slice(2, 4)]
+            .filter((pair) => pair.length)
+            .map((pair, i) => (
+              <div key={i} style={{ display: "flex", gap: 20, width: "100%" }}>
+                {pair.map((l) => (
+                  <Line key={l.label} {...l} />
+                ))}
+              </div>
+            ))}
+        </div>
+
+        <div
+          style={{
+            display: "flex",
+            marginTop: "auto",
+            justifyContent: "space-between",
+            alignItems: "center",
+            fontSize: 28,
+            color: C.muted,
+          }}
+        >
+          <span>Veja o seu Recap</span>
+          <span style={{ color: C.brand, fontWeight: 700 }}>{`${host}/recap`}</span>
+        </div>
       </div>
     </div>,
     {
-      width: 1080,
-      height: 1920,
+      width: WIDTH,
+      height: HEIGHT,
       fonts: fonts.length ? fonts : undefined,
       // Privado: cada pedido passa pela checagem de acesso.
       headers: { "cache-control": "private, max-age=300", vary: "Cookie" },
