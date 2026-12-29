@@ -170,6 +170,22 @@ export default async function DashboardPage() {
   const lastMvpLine = highlights.lastMvp ? recentMixes.find((r) => r.mix.id === highlights.lastMvp!.mix.id) : null;
   const elo30d = eloChangeSince(eloHistory, new Date(ds.now().getTime() - 30 * 86_400_000));
 
+  // Aviso do Recap: no topo; em dia de mix, abaixo do painel do mix (não empurra o card do mix).
+  const recapBanner = features?.recap ? (
+    <Link
+      prefetch={false}
+      href="/recap"
+      className="flex items-center gap-3 rounded-xl border border-brand/60 bg-surface px-4 py-3 transition-colors hover:bg-surface-2"
+    >
+      <Sparkles className="size-5 shrink-0 text-brand" aria-hidden />
+      <div className="min-w-0 flex-1">
+        <div className="font-semibold">Seu Recap {RECAP_YEAR} chegou</div>
+        <div className="text-sm text-muted">Veja como foi a sua temporada no mix.</div>
+      </div>
+      <span className="text-sm font-semibold text-brand">Ver</span>
+    </Link>
+  ) : null;
+
   return (
     <>
       {/* Em dia de mix, o card do mix vem primeiro (sem o banner). */}
@@ -199,25 +215,13 @@ export default async function DashboardPage() {
               }
             />
           ))}
-      {features?.recap && !isMixDay && (
-        <Link
-          prefetch={false}
-          href="/recap"
-          className="flex items-center gap-3 rounded-xl border border-brand/60 bg-surface px-4 py-3 transition-colors hover:bg-surface-2"
-        >
-          <Sparkles className="size-5 shrink-0 text-brand" aria-hidden />
-          <div className="min-w-0 flex-1">
-            <div className="font-semibold">Seu Recap {RECAP_YEAR} chegou</div>
-            <div className="text-sm text-muted">Veja como foi a sua temporada no mix.</div>
-          </div>
-          <span className="text-sm font-semibold text-brand">Ver</span>
-        </Link>
-      )}
+      {!isMixDay && recapBanner}
 
       {session && pushConfigured() && !isMixDay && <PushPrompt />}
       <LiveNow />
       <NextMixPanel />
       {carouselBelow}
+      {isMixDay && recapBanner}
       <ChampionshipHome items={championships} loggedIn={!!session} />
 
       {/* Resumo competitivo */}
