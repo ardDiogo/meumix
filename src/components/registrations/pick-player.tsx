@@ -13,6 +13,8 @@ import { ProfileRadar } from "../stats/profile-radar";
 import { usable } from "@/lib/pick-profile";
 import { StyleChip } from "./team-profile-compare";
 import { StyleBadge } from "../stats/style-badge";
+import { useRanks } from "../players/levels-context";
+import { PickRank } from "../players/rank-display";
 
 /** Quantas insígnias aparecem direto na lista do PICK (as demais ficam nos detalhes). */
 export const PICK_BADGES_SHOWN = 3;
@@ -67,6 +69,7 @@ export function PickPlayer({
   onPick: () => void;
 }) {
   const shown = info?.badges.slice(0, PICK_BADGES_SHOWN) ?? [];
+  const ranks = useRanks();
   const more = (info?.badges.length ?? 0) - shown.length;
 
   return (
@@ -92,7 +95,8 @@ export function PickPlayer({
             </div>
             {info && (
               <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[11px] text-muted tabular">
-                <span>ELO {info.elo}</span>
+                {/* Com patentes: a patente com a barrinha no lugar do número do ELO. */}
+                {ranks && info.elo > 0 ? <PickRank elo={info.elo} /> : <span>ELO {info.elo}</span>}
                 {info.mixes > 0 && <span>{Math.round(info.winRate)}% vit.</span>}
                 {info.rating != null && <span>nota {info.rating.toFixed(2).replace(".", ",")}</span>}
                 {info.recent.length > 0 && (

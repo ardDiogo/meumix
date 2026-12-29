@@ -514,10 +514,8 @@ function PickStage({
                       <TeamBadges badges={info[id]?.badges ?? []} />
                       <span className="flex items-center justify-end gap-1.5">
                         {elo ? (
-                          <>
-                            <PickRank elo={elo} />
-                            <span className="font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
-                          </>
+                          // Com patentes: só a patente com a barrinha; sem patentes, o ELO como antes.
+                          <PickRankOrElo elo={elo} />
                         ) : (
                           <span className="text-xs text-subtle">—</span>
                         )}
@@ -736,5 +734,16 @@ function PickLog({ draft, name }: { draft: DraftView; name: (id: string | null) 
         </li>
       ))}
     </ol>
+  );
+}
+
+function PickRankOrElo({ elo }: { elo: number }) {
+  const ranks = useRanks();
+  if (ranks) return <PickRank elo={elo} />;
+  return (
+    <>
+      <PickRank elo={elo} />
+      <span className="font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
+    </>
   );
 }
