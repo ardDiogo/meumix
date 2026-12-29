@@ -3,7 +3,7 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { cachedFeatureRows } from "./cached-reads";
 
 export type FeatureKey =
-  "map_tiebreaker" | "captain_proposal" | "background_music" | "strike_late_leave" | "strike_no_show";
+  "map_tiebreaker" | "captain_proposal" | "background_music" | "strike_late_leave" | "strike_no_show" | "ranks";
 
 /** Padrões usados se a tabela ainda não existir ou não tiver a chave. */
 const DEFAULTS: Record<FeatureKey, boolean> = {
@@ -14,6 +14,8 @@ const DEFAULTS: Record<FeatureKey, boolean> = {
   // Faltas (docs/regras-do-mix.md): ligadas até o admin desligar.
   strike_late_leave: true,
   strike_no_show: true,
+  // Patentes no lugar do círculo do nível: desligadas até o admin ligar.
+  ranks: false,
 };
 
 export async function getFeatures(): Promise<Record<FeatureKey, boolean>> {

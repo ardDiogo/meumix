@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoBadge } from "@/components/demo-notice";
 import { MixList } from "@/components/mixes/mix-list";
-import { LevelBadge } from "@/components/players/level-badge";
+import { LevelBadge, RankImage } from "@/components/players/level-badge";
 import { NextMixPanel } from "@/components/registrations/next-mix-panel";
 import { preloadNextMix } from "@/services/mix-events";
 import { ChampionshipHome } from "@/components/championships/championship-home";
@@ -26,6 +26,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { eloChangeSince, toEloSeries } from "@/lib/elo";
 import { ELO_CAP, levelForElo, type LevelDef } from "@/lib/levels";
 import { getLevels } from "@/services/levels";
+import { getRanks } from "@/services/ranks";
+import { nextRank, rankForElo, type RankDef } from "@/lib/ranks";
 import { formatDate, formatDecimal, formatPercent } from "@/lib/format";
 import { mapName } from "@/lib/maps";
 import { aggregatePlayer } from "@/lib/stats";
@@ -128,7 +130,12 @@ export default async function DashboardPage() {
     player.id,
     recent.map((r) => r.mix),
   );
-  const [levels, elos, players] = await Promise.all([getLevels(), ds.getElos(), ds.listPlayers()]);
+  const [levels, elos, players, ranks] = await Promise.all([
+    getLevels(),
+    ds.getElos(),
+    ds.listPlayers(),
+    getRanks().catch(() => null),
+  ]);
   const nowMs = ds.now().getTime();
   // Quem está logo acima e logo abaixo no ranking da liga.
   const nickOf = new Map(players.map((p) => [p.id, p.nickname]));
@@ -204,7 +211,8 @@ export default async function DashboardPage() {
           accent
           hint={
             <span className="flex items-center gap-1">
-              Nível {levelForElo(elo, levels).level} · <Delta value={elo30d} /> 30d
+              {ranks ? rankForElo(elo, ranks).name : `Nível ${levelForElo(elo, levels).level}`} ·{" "}
+              <Delta value={elo30d} /> 30d
             </span>
           }
         />
@@ -232,7 +240,8 @@ export default async function DashboardPage() {
             action={<DemoBadge kind={kind} />}
           />
           <CardContent className="pb-2">
-            <EloChart data={series} nextLevel={nextLevel} />
+            {/* Com patentes, a linha do "próximo nível" no gráfico confundiria: some. */}
+            <EloChart data={series} nextLevel={ranks ? null : nextLevel} />
           </CardContent>
           <div className="grid gap-4 border-t border-border p-4 sm:grid-cols-[1fr_auto]">
             <div>
@@ -337,7 +346,7 @@ export default async function DashboardPage() {
         </Card>
 
         {/* Nível */}
-        <LevelCard elo={elo} levels={levels} above={above} below={below} />
+        <LevelCard elo={elo} levels={levels} ranks={ranks} above={above} below={below} />
       </div>
     </>
   );
@@ -419,27 +428,40 @@ type Neighbor = { position: number; name: string; gap: number } | null;
 function LevelCard({
   elo,
   levels,
+  ranks,
   above,
   below,
 }: {
   elo: number;
   levels: LevelDef[];
+  /** Patentes ligadas: o card mostra a patente no lugar do nível. */
+  ranks: RankDef[] | null;
   above: Neighbor;
   below: Neighbor;
 }) {
-  const current = levelForElo(elo, levels);
-  const next = levels.find((l) => l.level === current.level + 1);
+  const lv = levelForElo(elo, levels);
+  const lvNext = levels.find((l) => l.level === lv.level + 1);
+  const rank = ranks ? rankForElo(elo, ranks) : null;
+  const rankNext = rank && ranks ? nextRank(rank, ranks) : null;
+  // Mesmo card para nível ou patente: nome, faixa, próxima e cor da barra.
+  const current = rank
+    ? { name: rank.name, min: rank.min, color: "var(--color-brand)" }
+    : { name: `Nível ${lv.level}`, min: lv.min, color: lv.color };
+  const next = rank
+    ? rankNext && { min: rankNext.min, label: rankNext.name }
+    : lvNext && { min: lvNext.min, label: `o nível ${lvNext.level}` };
   const progress = next ? Math.round(((elo - current.min) / (next.min - current.min)) * 100) : 100;
   return (
     <Card>
-      <CardHeader title="Seu nível" />
+      <CardHeader title={rank ? "Sua patente" : "Seu nível"} />
       <CardContent>
         <div className="flex items-center gap-4">
-          <LevelBadge elo={elo} size="md" />
+          {rank ? <RankImage rank={rank} size="lg" /> : <LevelBadge elo={elo} size="md" />}
           <div className="min-w-0 flex-1">
-            <div className="font-display text-lg font-bold">Nível {current.level}</div>
+            <div className="font-display text-lg font-bold">{current.name}</div>
             <div className="text-sm text-muted tabular">
-              {elo} de ELO {next ? `· faltam ${next.min - elo} para o nível ${next.level}` : "· nível máximo"}
+              {elo} de ELO{" "}
+              {next ? `· faltam ${next.min - elo} para ${next.label}` : rank ? "· patente máxima" : "· nível máximo"}
             </div>
           </div>
         </div>

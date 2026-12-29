@@ -3,6 +3,7 @@
 import { revalidatePath } from "@/lib/shared-cache";
 import { canManageAdmins, isPlatformAdmin } from "@/lib/auth/permissions";
 import { validateLevels, type LevelDef } from "@/lib/levels";
+import { validateRankMins } from "@/lib/ranks";
 import { MAPS_IN_ROTATION } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
@@ -147,6 +148,36 @@ export async function saveLevels(levels: LevelDef[]): Promise<ConfigResult> {
   await audit({ action: "admin.levels_save", outcome: "success", actorId: auth.session.id, detail: { levels: clean } });
   refreshAll();
   return { ok: true, message: "Níveis salvos. O nível de todos os jogadores foi recalculado." };
+}
+
+/* -------------------------------- Patentes ------------------------------- */
+
+/** Liga/desliga as patentes e salva as faixas (ELO mínimo de cada). Só o super admin. */
+export async function saveRanks(enabled: boolean, mins: number[]): Promise<ConfigResult> {
+  const auth = await requireAdmin(true);
+  if ("error" in auth) return { ok: false, message: auth.error! };
+  const clean = Array.isArray(mins) ? mins.map((v) => Number(v)) : [];
+  const invalid = validateRankMins(clean);
+  if (invalid) return { ok: false, message: invalid };
+  const now = new Date().toISOString();
+  const [setting, feature] = await Promise.all([
+    auth.admin
+      .from("app_settings")
+      .upsert({ key: "rank_mins", value: JSON.stringify(clean), updated_by: auth.session.id, updated_at: now }),
+    auth.admin
+      .from("feature_settings")
+      .upsert({ feature_key: "ranks", enabled: !!enabled, updated_by: auth.session.id, updated_at: now }),
+  ]);
+  const error = setting.error ?? feature.error;
+  if (error) return { ok: false, message: dbMessage(error, "Não foi possível salvar as patentes.") };
+  await audit({
+    action: "admin.ranks_save",
+    outcome: "success",
+    actorId: auth.session.id,
+    detail: { enabled: !!enabled, mins: clean },
+  });
+  refreshAll();
+  return { ok: true, message: enabled ? "Patentes salvas e ligadas." : "Patentes salvas (desligadas)." };
 }
 
 /* ----------------------------- Música de fundo ---------------------------- */

@@ -1,12 +1,15 @@
 "use client";
 
 import { levelForElo } from "@/lib/levels";
+import { nextRank, rankForElo, type RankDef } from "@/lib/ranks";
 import { cn } from "@/lib/utils";
-import { useLevels } from "../players/levels-context";
+import { useLevels, useRanks } from "../players/levels-context";
 
 /** Barrinha até o próximo nível, com o quanto falta (nível 10: "nível máximo"). */
 export function LevelProgress({ elo }: { elo: number }) {
   const levels = useLevels();
+  const ranks = useRanks();
+  if (ranks) return <RankProgress elo={elo} ranks={ranks} />;
   const cur = levelForElo(elo, levels);
   const next = levels.find((l) => l.level === cur.level + 1);
   const pct = next ? Math.min(100, Math.max(0, ((elo - cur.min) / (next.min - cur.min)) * 100)) : 100;
@@ -24,6 +27,30 @@ export function LevelProgress({ elo }: { elo: number }) {
           </>
         ) : (
           "nível máximo"
+        )}
+      </div>
+    </div>
+  );
+}
+
+/** Barrinha até a próxima patente, com o quanto falta. */
+function RankProgress({ elo, ranks }: { elo: number; ranks: readonly RankDef[] }) {
+  const cur = rankForElo(elo, ranks);
+  const next = nextRank(cur, ranks);
+  const pct = next ? Math.min(100, Math.max(0, ((elo - cur.min) / (next.min - cur.min)) * 100)) : 100;
+  return (
+    <div className="mt-1" title={next ? `${elo} de ${next.min} de ELO para ${next.name}` : "Patente máxima"}>
+      <div className="h-1 overflow-hidden rounded-full bg-border">
+        <div className="h-full rounded-full bg-brand" style={{ width: `${pct}%` }} />
+      </div>
+      <div className="mt-0.5 truncate text-[10px] text-muted tabular">
+        {next ? (
+          <>
+            <span className="hidden sm:inline">faltam </span>
+            <b className="text-fg">{next.min - elo}</b> p/ {next.name}
+          </>
+        ) : (
+          "patente máxima"
         )}
       </div>
     </div>

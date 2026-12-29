@@ -95,6 +95,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "admin.map_toggle": "Ativou/desativou mapa",
   "admin.map_delete": "Excluiu mapa",
   "admin.levels_save": "Alterou os níveis",
+  "admin.ranks_save": "Alterou as patentes",
   "admin.rotate_confirm_link": "Gerou novo link pessoal",
   "badge.create": "Criou insígnia",
   "badge.delete": "Excluiu insígnia",

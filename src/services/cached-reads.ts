@@ -262,6 +262,17 @@ export const cachedFeatureRows = sharedCache(
   { ttl: 60, tags: [DATA_TAGS.config] },
 );
 
+/** Faixas das patentes (app_settings "rank_mins", JSON). `null` do cache = sem cache. */
+export const cachedRankMins = sharedCache(
+  "config:patentes",
+  async () => {
+    const { data, error } = await admin().from("app_settings").select("value").eq("key", "rank_mins").maybeSingle();
+    if (error) throw new Error(error.message);
+    return { value: ((data?.value as string | null | undefined) ?? null) as string | null };
+  },
+  { ttl: 60, tags: [DATA_TAGS.config] },
+);
+
 /** Música de fundo (app_settings "music_url"). Embrulhado: `null` do cache = sem cache. */
 export const cachedMusicUrl = sharedCache(
   "config:musica",

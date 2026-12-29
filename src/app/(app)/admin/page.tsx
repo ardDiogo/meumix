@@ -16,6 +16,7 @@ import {
   LogIn,
   Settings,
   Swords,
+  Medal,
   Trophy,
   Network,
   UsersRound,
@@ -39,6 +40,8 @@ import { DeleteMixButton } from "@/components/admin/delete-mix-button";
 import { FinalizeSection } from "@/components/admin/finalize-section";
 import { GcExample } from "@/components/admin/gc-example";
 import { LevelsEditor } from "@/components/admin/levels-editor";
+import { RanksEditor } from "@/components/admin/ranks-editor";
+import { getRankMins } from "@/services/ranks";
 import { MapsManager } from "@/components/admin/maps-manager";
 import { MusicSettings } from "@/components/admin/music-settings";
 import { CsrepApiPanel } from "@/components/admin/csrep-api-panel";
@@ -528,6 +531,7 @@ const SETTINGS_SECTIONS = {
   punicoes: "Punições",
   mapas: "Mapas",
   niveis: "Níveis",
+  patentes: "Patentes",
   integracoes: "Integrações",
 } as const;
 type SettingsSection = keyof typeof SETTINGS_SECTIONS;
@@ -547,12 +551,15 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
     (k) => k !== "punicoes" || canManageAdmins,
   );
   const section: SettingsSection = sections.includes(secao as SettingsSection) ? (secao as SettingsSection) : "mix";
-  const [features, musicUrl, maps, levels, elos] = await Promise.all([
+  const [features, musicUrl, maps, levels, elos, rankMins] = await Promise.all([
     getFeatures(),
     section === "mix" ? getAppSetting("music_url") : Promise.resolve(null),
     section === "mapas" ? listAllMaps() : Promise.resolve([]),
     section === "niveis" ? getLevels() : Promise.resolve([]),
-    section === "niveis" ? getDataSource().getElos() : Promise.resolve(new Map<string, number>()),
+    section === "niveis" || section === "patentes"
+      ? getDataSource().getElos()
+      : Promise.resolve(new Map<string, number>()),
+    section === "patentes" ? getRankMins() : Promise.resolve([]),
   ]);
   const title = (Icon: typeof Settings, text: string, className?: string) => (
     <span className="flex flex-wrap items-center gap-2">
@@ -656,6 +663,17 @@ async function SettingsTab({ canManageAdmins, secao }: { canManageAdmins: boolea
             action={<Scope />}
           />
           <LevelsEditor levels={levels} canEdit={canManageAdmins} elos={[...elos.values()]} />
+        </Card>
+      )}
+
+      {section === "patentes" && (
+        <Card>
+          <CardHeader
+            title={title(Medal, "Patentes")}
+            description="A patente de cada jogador vem do ELO dele na liga. Aqui você liga ou desliga as patentes e ajusta o ELO mínimo de cada uma. A contagem de jogadores é da liga escolhida no topo."
+            action={<Scope />}
+          />
+          <RanksEditor enabled={features.ranks} mins={rankMins} canEdit={canManageAdmins} elos={[...elos.values()]} />
         </Card>
       )}
 

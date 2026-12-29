@@ -6,6 +6,7 @@ import { getPermissions } from "@/services/auth";
 import { getCurrentLeague, leagueMenuInfo, visibleLeagues } from "@/services/league";
 import { profileAvatars } from "@/services/avatars";
 import { getLevels } from "@/services/levels";
+import { getRanks } from "@/services/ranks";
 import { LevelsProvider } from "@/components/players/levels-context";
 import { BackgroundMusic, MusicSettingsWatcher } from "@/components/layout/background-music";
 import { getFeatures } from "@/services/features";
@@ -19,13 +20,14 @@ import { pushConfigured, vapidPublicKey } from "@/services/push";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const ds = getDataSource();
-  const [league, leagues, { session, canManageMixes }, levels, features, musicUrl] = await Promise.all([
+  const [league, leagues, { session, canManageMixes }, levels, features, musicUrl, ranks] = await Promise.all([
     ds.kind === "supabase" ? getCurrentLeague() : null,
     ds.kind === "supabase" ? visibleLeagues() : [],
     getPermissions(),
     getLevels(),
     getFeatures(),
     getAppSetting("music_url"),
+    getRanks().catch(() => null),
   ]);
   const [avatars, pending, menuInfo] = await Promise.all([
     session ? profileAvatars([session.id]) : null,
@@ -49,7 +51,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   };
 
   return (
-    <LevelsProvider levels={levels}>
+    <LevelsProvider levels={levels} ranks={ranks}>
       <div className="flex min-h-dvh flex-col">
         <Topbar leagues={leagues} league={league} leagueInfo={menuInfo} user={user} showAdmin={canManageMixes} />
         <DemoBanner kind={ds.kind} />
