@@ -1,4 +1,4 @@
-import { Crosshair, Flame, Plus, ShieldCheck, Trophy, UserRoundX } from "lucide-react";
+import { Crosshair, Flame, Plus, ShieldCheck, Sparkles, Trophy, UserRoundX } from "lucide-react";
 import { MyLastMix } from "@/components/dashboard/my-last-mix";
 import { getLastMixSummary } from "@/services/last-mix";
 import { getCurrentLeague } from "@/services/league";
@@ -35,6 +35,8 @@ import { cn } from "@/lib/utils";
 import { getDataSource } from "@/services";
 import { getPermissions } from "@/services/auth";
 import { getDashboard } from "@/services/queries";
+import { getFeatures } from "@/services/features";
+import { RECAP_YEAR } from "@/lib/recap";
 import { mixHref } from "@/lib/mix-slug";
 
 export const metadata: Metadata = {
@@ -130,11 +132,12 @@ export default async function DashboardPage() {
     player.id,
     recent.map((r) => r.mix),
   );
-  const [levels, elos, players, ranks] = await Promise.all([
+  const [levels, elos, players, ranks, features] = await Promise.all([
     getLevels(),
     ds.getElos(),
     ds.listPlayers(),
     getRanks().catch(() => null),
+    getFeatures().catch(() => null),
   ]);
   const nowMs = ds.now().getTime();
   // Quem está logo acima e logo abaixo no ranking da liga.
@@ -196,6 +199,20 @@ export default async function DashboardPage() {
               }
             />
           ))}
+      {features?.recap && !isMixDay && (
+        <Link
+          prefetch={false}
+          href="/recap"
+          className="flex items-center gap-3 rounded-xl border border-brand/60 bg-surface px-4 py-3 transition-colors hover:bg-surface-2"
+        >
+          <Sparkles className="size-5 shrink-0 text-brand" aria-hidden />
+          <div className="min-w-0 flex-1">
+            <div className="font-semibold">Seu Recap {RECAP_YEAR} chegou</div>
+            <div className="text-sm text-muted">Veja como foi a sua temporada no mix.</div>
+          </div>
+          <span className="text-sm font-semibold text-brand">Ver</span>
+        </Link>
+      )}
 
       {session && pushConfigured() && !isMixDay && <PushPrompt />}
       <LiveNow />

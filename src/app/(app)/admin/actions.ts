@@ -224,12 +224,12 @@ export async function deactivatePenalty(penaltyId: string): Promise<RoleChangeRe
 
 /** Liga/desliga uma funcionalidade (admin). */
 export async function setFeature(
-  key: "map_tiebreaker" | "captain_proposal" | "strike_late_leave" | "strike_no_show",
+  key: "map_tiebreaker" | "captain_proposal" | "strike_late_leave" | "strike_no_show" | "recap",
   enabled: boolean,
 ): Promise<RoleChangeResult> {
   const session = await getSession();
   if (!isPlatformAdmin(session)) return { ok: false, message: "Apenas administradores podem alterar funcionalidades." };
-  if (!["map_tiebreaker", "captain_proposal", "strike_late_leave", "strike_no_show"].includes(key)) {
+  if (!["map_tiebreaker", "captain_proposal", "strike_late_leave", "strike_no_show", "recap"].includes(key)) {
     return { ok: false, message: "Funcionalidade ainda não disponível." };
   }
   const admin = createSupabaseAdminClient();

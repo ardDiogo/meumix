@@ -19,6 +19,13 @@ const FEATURES = [
       "A decisão é dos capitães: depois da votação de capitães, propõe a divisão mais perto de 50% × 50% e só os 2 capitães respondem. Se os dois aceitarem, os times estão fechados; se um recusar, segue para o pedra, papel ou tesoura.",
     available: true,
   },
+  {
+    key: "recap" as const,
+    name: "Recap 2026",
+    description:
+      "Libera para todos a retrospectiva da temporada (/recap) e o aviso no painel. Desligado, só o super admin vê, para conferir antes.",
+    available: true,
+  },
 ];
 
 export function FeatureToggles({ values }: { values: Record<string, boolean> }) {
