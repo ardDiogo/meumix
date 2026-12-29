@@ -36,7 +36,7 @@ const COLS: Col[] = [
     value: (r) => r.elo,
     render: (r) => (
       <div className="flex items-center justify-end gap-2">
-        <LevelBadge elo={r.elo} />
+        <LevelBadge elo={r.elo} rankSize="rk" link />
         <span className="font-display text-base font-bold">{r.elo}</span>
       </div>
     ),

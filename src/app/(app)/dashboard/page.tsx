@@ -7,7 +7,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { DemoBadge } from "@/components/demo-notice";
 import { MixList } from "@/components/mixes/mix-list";
-import { LevelBadge, RankImage } from "@/components/players/level-badge";
+import { LevelBadge, RankImage, RankLink } from "@/components/players/level-badge";
 import { NextMixPanel } from "@/components/registrations/next-mix-panel";
 import { preloadNextMix } from "@/services/mix-events";
 import { ChampionshipHome } from "@/components/championships/championship-home";
@@ -456,7 +456,13 @@ function LevelCard({
       <CardHeader title={rank ? "Sua patente" : "Seu nível"} />
       <CardContent>
         <div className="flex items-center gap-4">
-          {rank ? <RankImage rank={rank} size="lg" /> : <LevelBadge elo={elo} size="md" />}
+          {rank ? (
+            <RankLink rank={rank}>
+              <RankImage rank={rank} size="lg" />
+            </RankLink>
+          ) : (
+            <LevelBadge elo={elo} size="md" />
+          )}
           <div className="min-w-0 flex-1">
             <div className="font-display text-lg font-bold">{current.name}</div>
             <div className="text-sm text-muted tabular">

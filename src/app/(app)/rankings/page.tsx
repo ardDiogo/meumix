@@ -10,6 +10,8 @@ import { getDataSource } from "@/services";
 import { getRanking, parsePeriod, RANKING_PERIODS } from "@/services/queries";
 import { getSession } from "@/services/auth";
 import { coringaHistory } from "@/services/coringa";
+import { getRanks } from "@/services/ranks";
+import Link from "next/link";
 
 export const metadata: Metadata = { title: "Rankings" };
 
@@ -17,13 +19,15 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
   const sp = await searchParams;
   const period = parsePeriod(sp.periodo);
   const query = typeof sp.q === "string" ? sp.q.slice(0, 64) : "";
-  const [ranking, community, session, history] = await Promise.all([
+  const [ranking, community, session, history, ranks] = await Promise.all([
     getRanking({ period, query }),
     getDataSource().getCommunity(),
     getSession().catch(() => null),
     // Coringa de cada mix (o mesmo do Desempenho no mix); falha = zero.
     coringaHistory().catch(() => ({}) as Awaited<ReturnType<typeof coringaHistory>>),
+    getRanks().catch(() => null),
   ]);
+  const ranksOn = !!ranks;
   const { kind, total } = ranking;
   const coringas = new Map<string, number>();
   for (const id of ranking.mixIds) for (const u of history[id]?.ids ?? []) coringas.set(u, (coringas.get(u) ?? 0) + 1);
@@ -40,7 +44,21 @@ export default async function RankingsPage({ searchParams }: PageProps<"/ranking
       <PageHeader
         eyebrow={community.name}
         title="Rankings"
-        description="Classificação por ELO. Estatísticas e variação consideram apenas o período selecionado. Clique no título de uma coluna para ordenar."
+        description={
+          <>
+            Classificação por ELO. Estatísticas e variação consideram apenas o período selecionado. Clique no título de
+            uma coluna para ordenar.
+            {ranksOn && (
+              <>
+                {" "}
+                <Link prefetch={false} href="/patentes" className="text-brand hover:underline">
+                  Ver as patentes
+                </Link>
+                .
+              </>
+            )}
+          </>
+        }
         actions={<DemoBadge kind={kind} />}
       />
 

@@ -23,7 +23,7 @@ import { FormStrip } from "@/components/stats/form-strip";
 import { StatCard } from "@/components/stats/stat-card";
 import { ComparePlayers } from "@/components/players/compare-players";
 import { CompareButton } from "@/components/players/compare-button";
-import { LevelBadge } from "@/components/players/level-badge";
+import { LevelBadge, RankName } from "@/components/players/level-badge";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -420,9 +420,10 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
               <div>
                 <div className="text-[11px] font-semibold tracking-wider text-muted uppercase">ELO</div>
                 <div className="flex items-center gap-2">
-                  <LevelBadge elo={elo} size="md" />
+                  <LevelBadge elo={elo} size="md" link />
                   <span className="font-display text-4xl font-bold text-brand tabular">{elo}</span>
                 </div>
+                <RankName elo={elo} className="block text-sm font-semibold" />
                 <Delta value={recentChange} className="mt-0.5" />
                 <div className="text-[10px] text-subtle">em 30 dias</div>
                 <div className="mt-1 w-36 sm:ml-auto">
