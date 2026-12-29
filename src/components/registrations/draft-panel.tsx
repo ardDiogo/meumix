@@ -654,11 +654,11 @@ function TeamHeader({
     ? averages.elos.reduce((s, e) => s + levelForElo(e, levels).level, 0) / averages.elos.length
     : null;
   return (
-    <div className="mb-2 flex flex-wrap items-center gap-x-2 gap-y-1">
+    <div className="mb-2 flex items-center gap-1.5 sm:gap-2">
       <TeamDot side={side === "a" ? "A" : "B"} />
-      <span className="min-w-0 truncate font-display text-sm font-semibold uppercase">{title}</span>
-      <span className="text-xs text-muted tabular">{count}/5</span>
-      <span className="ml-auto flex shrink-0 items-center gap-2">
+      <span className="min-w-0 truncate font-display text-xs font-semibold uppercase sm:text-sm">{title}</span>
+      <span className="shrink-0 text-xs text-muted tabular">{count}/5</span>
+      <span className="ml-auto hidden shrink-0 items-center gap-2 sm:flex">
         {/* Com patentes: a patente média (sem o número do ELO). */}
         {averages && ranks ? (
           <span className="hidden text-[11px] text-muted sm:inline">
@@ -670,8 +670,11 @@ function TeamHeader({
             {avgLevel.toFixed(1).replace(".", ",")}
           </span>
         ) : null}
+        {/* No celular só o nome e o x/5: a borda laranja já mostra quem está escolhendo. */}
         {choosing && (
-          <span className="rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-[#0a0b0d]">Escolhendo</span>
+          <span className="hidden rounded-full bg-brand px-2 py-0.5 text-[10px] font-bold text-[#0a0b0d] sm:inline">
+            Escolhendo
+          </span>
         )}
       </span>
     </div>
