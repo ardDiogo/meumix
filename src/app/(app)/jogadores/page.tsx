@@ -6,6 +6,7 @@ import { PlayerSearch } from "@/components/layout/player-search";
 import { PageHeader } from "@/components/page-header";
 import { PlayerCardElo } from "@/components/players/rank-display";
 import { getRanks } from "@/services/ranks";
+import { rankForElo } from "@/lib/ranks";
 import { PlayerFilters } from "@/components/players/player-filters";
 import { PLAYER_SORTS, type PlayerSort } from "@/lib/player-sorts";
 import { FormStrip } from "@/components/stats/form-strip";
@@ -37,10 +38,11 @@ const INACTIVE_DAYS = 30;
 const MAX_BADGES = 3;
 
 export default async function PlayersPage({ searchParams }: PageProps<"/jogadores">) {
-  const { q, ordem, nivel, perfil } = await searchParams;
+  const { q, ordem, nivel, patente, perfil } = await searchParams;
   const query = typeof q === "string" ? q.slice(0, 64) : "";
   const sort: PlayerSort = typeof ordem === "string" && ordem in PLAYER_SORTS ? (ordem as PlayerSort) : "elo";
   const levelFilter = typeof nivel === "string" && /^([1-9]|10)$/.test(nivel) ? Number(nivel) : null;
+  const rankParam = typeof patente === "string" && /^([1-9]|1[0-8])$/.test(patente) ? Number(patente) : null;
   // Estilo pelo radar da GC (um eixo ou "equilibrado"); quem não tem radar suficiente sai do filtro.
   const styleFilter =
     typeof perfil === "string" && (perfil === "equilibrado" || (PROFILE_AXES as readonly string[]).includes(perfil))
@@ -57,6 +59,8 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
     ds.kind === "supabase" ? getGcCareerCached().catch(() => []) : [],
     getRanks().catch(() => null),
   ]);
+  // Patentes ligadas: o filtro é por patente (o de nível só vale com elas desligadas).
+  const rankFilter = ranks ? rankParam : null;
   // Radar da GC na liga (o mesmo do PICK): só com mapas suficientes.
   const profileOf = new Map<string, GcProfile>();
   for (const l of gcLines)
@@ -112,6 +116,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       (r) =>
         (!qn || norm(r.player.nickname).includes(qn)) &&
         (levelFilter == null || r.level === levelFilter) &&
+        (rankFilter == null || (ranks != null && rankForElo(r.elo, ranks).rank === rankFilter)) &&
         (styleFilter == null || styleKey(r.profile) === styleFilter),
     )
     .sort(sorters[sort]);
@@ -119,10 +124,11 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
     [
       ["ordem", sort === "elo" ? "" : sort],
       ["nivel", levelFilter ? String(levelFilter) : ""],
+      ["patente", rankFilter ? String(rankFilter) : ""],
       ["perfil", styleFilter ?? ""],
     ].filter(([, v]) => v),
   );
-  const filtered = !!query || levelFilter != null || styleFilter != null;
+  const filtered = !!query || levelFilter != null || rankFilter != null || styleFilter != null;
 
   return (
     <>
@@ -143,7 +149,7 @@ export default async function PlayersPage({ searchParams }: PageProps<"/jogadore
       <div className="mb-4 flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <PlayerSearch className="w-full sm:max-w-sm" defaultValue={query} keep={keep} />
-          <PlayerFilters sort={sort} level={levelFilter} style={styleFilter} />
+          <PlayerFilters sort={sort} level={levelFilter} rank={rankFilter} style={styleFilter} />
         </div>
         <p className="text-sm text-muted" aria-live="polite">
           {filtered ? `${results.length} de ${rows.length} jogadores` : `${rows.length} jogadores`}

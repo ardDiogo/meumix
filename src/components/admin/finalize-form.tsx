@@ -8,7 +8,8 @@ import { aliasKey } from "@/lib/alias";
 import { toast } from "sonner";
 import { finalizeMix, type FinalizeMap, type FinalizePlayer } from "@/app/(app)/admin/finalizar/actions";
 import { ELO_CAP, levelForElo } from "@/lib/levels";
-import { useLevels } from "../players/levels-context";
+import { useLevels, useRanks } from "../players/levels-context";
+import { rankForElo } from "@/lib/ranks";
 import { mapIdFromName, matchProfiles, type MergedResult } from "@/lib/gc-ocr";
 import { pickMvpAndLanterna } from "@/lib/match-rules";
 import { mixRp } from "@/lib/rp";
@@ -89,6 +90,7 @@ export function FinalizeForm({
   steamIds?: Record<string, string>;
 }) {
   const levels = useLevels();
+  const ranks = useRanks();
   const router = useRouter();
   const [saving, start] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -650,7 +652,9 @@ export function FinalizeForm({
                       ) : (
                         <>
                           {r.elo} → <span className="font-semibold text-fg">{after}</span>
-                          <span className="ml-1">(N{levelForElo(after ?? 0, levels).level})</span>
+                          <span className="ml-1">
+                            ({ranks ? rankForElo(after ?? 0, ranks).name : `N${levelForElo(after ?? 0, levels).level}`})
+                          </span>
                         </>
                       )}
                     </td>

@@ -124,3 +124,13 @@ export function PickRank({ elo }: { elo: number }) {
   if (!ranks) return <LevelBadge elo={elo} />;
   return <RankWithBar elo={elo} ranks={ranks} size="sm" />;
 }
+
+/**
+ * Selo genérico: com patentes, a patente com a barrinha; sem patentes, o nível como
+ * antes. Para listas e cards que mostram o jogador.
+ */
+export function RankBadge({ elo, size = "sm", link = false }: { elo: number; size?: "sm" | "md"; link?: boolean }) {
+  const ranks = useRanks();
+  if (!ranks) return <LevelBadge elo={elo} size={size} />;
+  return <RankWithBar elo={elo} ranks={ranks} size={size} link={link} />;
+}

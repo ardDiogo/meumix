@@ -7,7 +7,7 @@ import type { MapId } from "@/types/domain";
 import { cn } from "@/lib/utils";
 import { BadgeIcon } from "../badges/badge-icon";
 import { MapIcon } from "../maps/map-icon";
-import { LevelBadge } from "../players/level-badge";
+import { RankBadge } from "../players/rank-display";
 import { Avatar } from "../ui/avatar";
 import { EloSparkline, LevelProgress } from "./elo-progress";
 
@@ -125,7 +125,7 @@ export function MyLastMix({ data, compact = false }: { data: LastMixSummary; com
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <span className="truncate font-display text-2xl font-bold sm:text-3xl">{me.person.name}</span>
-              {me.eloAfter != null && <LevelBadge elo={me.eloAfter} size="md" />}
+              {me.eloAfter != null && <RankBadge elo={me.eloAfter} size="md" link />}
               {me.isMvp && (
                 <span className="rounded-full border border-brand/40 bg-brand/15 px-2.5 py-0.5 text-xs font-bold text-brand">
                   MVP

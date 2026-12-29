@@ -19,7 +19,8 @@ import { TeamDot } from "../mixes/badges";
 import { BadgeIcon } from "../badges/badge-icon";
 import { WinProbability } from "./win-probability";
 import { PickRank } from "../players/rank-display";
-import { useLevels } from "../players/levels-context";
+import { useLevels, useRanks } from "../players/levels-context";
+import { rankForElo } from "@/lib/ranks";
 import { levelForElo } from "@/lib/levels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { PickPlayer } from "./pick-player";
@@ -676,6 +677,7 @@ function TeamHeader({
   averages: { elo: number; elos: number[] } | null;
 }) {
   const levels = useLevels();
+  const ranks = useRanks();
   const avgLevel = averages
     ? averages.elos.reduce((s, e) => s + levelForElo(e, levels).level, 0) / averages.elos.length
     : null;
@@ -686,7 +688,9 @@ function TeamHeader({
       {averages && avgLevel != null ? (
         <span className="ml-auto shrink-0 text-right text-[11px] text-muted tabular">
           ELO médio <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
-          <span className="hidden sm:inline"> · nível {avgLevel.toFixed(1).replace(".", ",")}</span>
+          <span className="hidden sm:inline">
+            {ranks ? ` · ${rankForElo(averages.elo, ranks).name}` : ` · nível ${avgLevel.toFixed(1).replace(".", ",")}`}
+          </span>
         </span>
       ) : (
         <span className="ml-auto text-xs text-muted tabular">{count}/5</span>

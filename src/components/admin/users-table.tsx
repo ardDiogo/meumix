@@ -37,8 +37,9 @@ import { ELO_CAP, initialEloFromGc, levelForElo } from "@/lib/levels";
 import { cn } from "@/lib/utils";
 import type { ManagedUser } from "@/services/admin-users";
 import { ConfirmLinkBox } from "../players/confirm-link-box";
-import { LevelBadge } from "../players/level-badge";
-import { useLevels } from "../players/levels-context";
+import { RankBadge } from "../players/rank-display";
+import { useLevels, useRanks } from "../players/levels-context";
+import { rankForElo } from "@/lib/ranks";
 import { Avatar } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -240,7 +241,7 @@ export function UsersTable({
                   </TD>
                   <TD>
                     <div className="flex items-center gap-1.5">
-                      <LevelBadge elo={u.elo} />
+                      <RankBadge elo={u.elo} />
                       <span className="font-semibold tabular">{u.elo}</span>
                     </div>
                   </TD>
@@ -548,7 +549,9 @@ function EloDialog({ user, onDone }: { user: ManagedUser; onDone: () => void }) 
   const [elo, setElo] = useState(user.elo);
   const [gc, setGc] = useState<number | null>(null);
   const [help, setHelp] = useState(false);
-  const current = levelForElo(user.elo, levels);
+  const ranks = useRanks();
+  // Com patentes ligadas, o resumo mostra a patente no lugar do nível.
+  const tag = (e: number) => (ranks ? rankForElo(e, ranks).name : `Nível ${levelForElo(e, levels).level}`);
   const next = levelForElo(elo, levels);
   const valid = Number.isInteger(elo) && elo >= 0 && elo <= ELO_CAP;
 
@@ -651,13 +654,13 @@ function EloDialog({ user, onDone }: { user: ManagedUser; onDone: () => void }) 
           <div>
             Valores atuais:{" "}
             <span className="font-semibold">
-              Nível {current.level} | {user.elo} ELO
+              {tag(user.elo)} | {user.elo} ELO
             </span>
           </div>
           <div>
             Novos valores:{" "}
             <span className="font-semibold text-brand">
-              {valid ? `Nível ${next.level} | ${elo} ELO` : `ELO de 0 a ${ELO_CAP}`}
+              {valid ? `${tag(elo)} | ${elo} ELO` : `ELO de 0 a ${ELO_CAP}`}
             </span>
           </div>
           {user.mixesPlayed > 0 && (

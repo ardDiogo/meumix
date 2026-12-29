@@ -4,17 +4,22 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { PLAYER_SORTS, type PlayerSort } from "@/lib/player-sorts";
 import { PROFILE_AXES, STYLE_LABEL } from "@/lib/gc-profile";
 import { Select } from "../ui/input";
+import { useRanks } from "./levels-context";
 
-/** Ordenar e filtrar por nível e por perfil de jogo (mantém a busca na URL). */
+/** Ordenar e filtrar por nível (ou patente, se ligadas) e por perfil de jogo (mantém a busca na URL). */
 export function PlayerFilters({
   sort,
   level,
+  rank = null,
   style,
 }: {
   sort: PlayerSort;
   level: number | null;
+  /** Patente filtrada (1–18), com as patentes ligadas. */
+  rank?: number | null;
   style: string | null;
 }) {
+  const ranks = useRanks();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -43,20 +48,33 @@ export function PlayerFilters({
         ))}
       </Select>
       <label className="sr-only" htmlFor="player-level">
-        Nível
+        {ranks ? "Patente" : "Nível"}
       </label>
       <Select
         id="player-level"
         className="h-9 min-w-0 flex-1 text-sm sm:w-auto sm:flex-none"
-        value={level ?? ""}
-        onChange={(e) => set("nivel", e.target.value || null)}
+        value={ranks ? (rank ?? "") : (level ?? "")}
+        onChange={(e) => set(ranks ? "patente" : "nivel", e.target.value || null)}
       >
-        <option value="">Todos os níveis</option>
-        {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
-          <option key={n} value={n}>
-            Nível {n}
-          </option>
-        ))}
+        {ranks ? (
+          <>
+            <option value="">Todas as patentes</option>
+            {ranks.map((r) => (
+              <option key={r.rank} value={r.rank}>
+                {r.name}
+              </option>
+            ))}
+          </>
+        ) : (
+          <>
+            <option value="">Todos os níveis</option>
+            {Array.from({ length: 10 }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                Nível {n}
+              </option>
+            ))}
+          </>
+        )}
       </Select>
       <label className="sr-only" htmlFor="player-style">
         Perfil de jogo

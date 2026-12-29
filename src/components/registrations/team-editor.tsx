@@ -10,7 +10,7 @@ import type { PickInfo } from "@/lib/pick-types";
 import { cn } from "@/lib/utils";
 import type { DraftView } from "@/services/mix-events";
 import { TeamDot } from "../mixes/badges";
-import { LevelBadge } from "../players/level-badge";
+import { RankBadge } from "../players/rank-display";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 
@@ -214,7 +214,7 @@ export function TeamEditor({
                       </span>
                       {elo ? (
                         <>
-                          <LevelBadge elo={elo} />
+                          <RankBadge elo={elo} />
                           <span className="w-11 text-right font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
                         </>
                       ) : (

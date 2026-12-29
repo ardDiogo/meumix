@@ -15,7 +15,7 @@ import { Lantern } from "../ui/lantern";
 import { deathSplit, PTS, ptsShown } from "@/lib/match-rules";
 import type { MapId } from "@/types/domain";
 import { cn } from "@/lib/utils";
-import { LevelBadge } from "../players/level-badge";
+import { RankBadge } from "../players/rank-display";
 import { Avatar } from "../ui/avatar";
 import { TeamDot } from "./badges";
 import { MixProfile } from "./mix-profile";
@@ -677,7 +677,7 @@ export function MatchStatsTable({
                               {shortNick(r.name)}
                             </span>
                           )}
-                          {r.elo != null && <LevelBadge elo={r.elo} />}
+                          {r.elo != null && <RankBadge elo={r.elo} />}
                           {r.key === tags.mvp && (
                             <span className="shrink-0 rounded bg-amber-400/15 px-1.5 text-[10px] font-bold tracking-wide text-amber-300">
                               MVP

@@ -49,7 +49,7 @@ import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Card, CardHeader } from "../ui/card";
 import { Dialog, DialogContent } from "../ui/dialog";
-import { LevelBadge } from "./level-badge";
+import { RankBadge } from "./rank-display";
 
 type Side = "a" | "b";
 const normalize = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
@@ -434,7 +434,7 @@ export function TeamSimulator({
                     <Avatar name={p.name} src={p.avatarUrl} size="sm" />
                     <span className="min-w-0 flex-1 truncate font-medium">{p.name}</span>
                     <StyleChip info={info[p.id]} />
-                    <LevelBadge elo={p.elo} />
+                    <RankBadge elo={p.elo} />
                     <span className="w-10 shrink-0 text-right text-xs text-muted tabular">{p.elo}</span>
                   </button>
                 </li>
@@ -899,7 +899,7 @@ function TeamsBoard({
         </button>
         <span className="hidden sm:contents">
           <StyleChip info={info[p.id]} />
-          <LevelBadge elo={p.elo} />
+          <RankBadge elo={p.elo} />
         </span>
         <span
           className={cn("w-8 text-right text-[11px] text-muted tabular sm:block sm:w-10 sm:text-xs", isSel && "hidden")}
@@ -1204,7 +1204,7 @@ function DuelsCard({ A, B, nameA, nameB }: Teams) {
             style={{ gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)" }}
           >
             <span className="flex min-w-0 items-center gap-2">
-              <LevelBadge elo={d.a.elo} />
+              <RankBadge elo={d.a.elo} />
               <span className={cn("truncate", d.winner === "a" && "font-semibold text-team-a")}>{d.a.name}</span>
               <span className="ml-auto text-xs text-muted tabular">{r(d.a.rating)}</span>
             </span>
@@ -1214,7 +1214,7 @@ function DuelsCard({ A, B, nameA, nameB }: Teams) {
               <span className={cn("ml-auto truncate", d.winner === "b" && "font-semibold text-team-b")}>
                 {d.b.name}
               </span>
-              <LevelBadge elo={d.b.elo} />
+              <RankBadge elo={d.b.elo} />
             </span>
           </li>
         ))}

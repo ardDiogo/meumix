@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import type { MapId, Player } from "@/types/domain";
 import type { PlayerAggregate } from "@/types/views";
 import { MapIcon } from "../maps/map-icon";
-import { LevelBadge } from "../players/level-badge";
+import { RankBadge } from "../players/rank-display";
 import { Card } from "../ui/card";
 import { Avatar } from "../ui/avatar";
 import { Table, TD, TH, THead, TR } from "../ui/table";
@@ -268,7 +268,7 @@ export function ComparePlayers({
       <span className="flex flex-col items-center gap-1 sm:items-start">
         <span className="flex items-center gap-1.5">
           {p.nickname}
-          {x && <LevelBadge elo={x.elo} />}
+          {x && <RankBadge elo={x.elo} />}
         </span>
         <span className="text-xs font-normal text-muted">
           {s.mixes} {s.mixes === 1 ? "mix" : "mixes"}
