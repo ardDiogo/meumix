@@ -9,7 +9,10 @@ import { localActionEnd, localActionStart } from "@/lib/local-action";
 import { cn } from "@/lib/utils";
 import type { CaptainProposalView } from "@/services/team-suggestion";
 import type { PickInfo } from "@/lib/pick-types";
+import { rankForElo } from "@/lib/ranks";
 import { TeamDot } from "../mixes/badges";
+import { useRanks } from "../players/levels-context";
+import { PickRank } from "../players/rank-display";
 import { Avatar } from "../ui/avatar";
 import { Button } from "../ui/button";
 import { Dialog, DialogContent } from "../ui/dialog";
@@ -66,6 +69,7 @@ export function CaptainProposalStage({
   const otherCaptain = mySide === "a" ? captainB : mySide === "b" ? captainA : null;
   const otherAccepted = mySide === "a" ? proposal.answerB === true : mySide === "b" ? proposal.answerA === true : false;
   const deciding = !!mySide && mine !== true;
+  const ranks = useRanks();
   const avgA = teamAvg(proposal.teamA, info);
   const avgB = teamAvg(proposal.teamB, info);
   const pct = Math.round(proposal.probA * 100);
@@ -131,6 +135,7 @@ export function CaptainProposalStage({
             {avg != null && (
               <div className="mt-0.5 text-xs text-muted">
                 ELO médio <b className="text-fg tabular">{avg}</b>
+                {ranks && ` · ${rankForElo(avg, ranks).name}`}
               </div>
             )}
             <ul className="mt-2 space-y-1.5">
@@ -139,7 +144,13 @@ export function CaptainProposalStage({
                   <Avatar name={name(id)} src={avatar(id)} size="xs" />
                   <span className="truncate">{name(id)}</span>
                   {id === ids[0] && <span className="text-xs text-subtle">capitão</span>}
-                  {info[id] && <span className="ml-auto text-xs text-muted tabular">{info[id].elo}</span>}
+                  {info[id] && (
+                    <span className="ml-auto flex items-center gap-1.5">
+                      {/* Com patentes: a patente com a barrinha, como no PICK (o ELO fica ao lado). */}
+                      {ranks && info[id].elo > 0 && <PickRank elo={info[id].elo} />}
+                      <span className="min-w-9 text-right text-xs text-muted tabular">{info[id].elo}</span>
+                    </span>
+                  )}
                 </li>
               ))}
             </ul>
