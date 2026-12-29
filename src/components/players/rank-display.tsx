@@ -1,6 +1,6 @@
 "use client";
 
-import { nextRank, rankForElo } from "@/lib/ranks";
+import { nextRank, rankForElo, type RankDef } from "@/lib/ranks";
 import { LevelProgress } from "../dashboard/elo-progress";
 import { LevelBadge, RankImage, RankLink } from "./level-badge";
 import { useRanks } from "./levels-context";
@@ -11,25 +11,7 @@ import { useRanks } from "./levels-context";
  */
 export function PlayerCardElo({ elo }: { elo: number }) {
   const ranks = useRanks();
-  if (ranks) {
-    const rank = rankForElo(elo, ranks);
-    const next = nextRank(rank, ranks);
-    const pct = next ? Math.min(100, Math.max(0, ((elo - rank.min) / (next.min - rank.min)) * 100)) : 100;
-    return (
-      <div className="inline-flex flex-col items-end gap-1">
-        <RankImage rank={rank} size="md" />
-        {/* Progresso até a próxima patente: fininha e discreta (o número fica no título). */}
-        <div
-          className="h-[3px] w-[88px] overflow-hidden rounded-full bg-border"
-          role="img"
-          aria-label={next ? `${Math.round(pct)}% até ${next.name}` : "Patente máxima"}
-          title={next ? `Faltam ${next.min - elo} de ELO para ${next.name}` : "Patente máxima"}
-        >
-          <div className="h-full rounded-full bg-brand/80" style={{ width: `${pct}%` }} />
-        </div>
-      </div>
-    );
-  }
+  if (ranks) return <RankWithBar elo={elo} ranks={ranks} size="md" />;
   return (
     <div className="flex items-center gap-1.5">
       <LevelBadge elo={elo} />
@@ -86,11 +68,52 @@ export function ProfileEloBlock({ elo, delta }: { elo: number; delta: React.Reac
  */
 export function RegistrationElo({ elo }: { elo: number }) {
   const ranks = useRanks();
-  if (ranks) return <RankImage rank={rankForElo(elo, ranks)} size="rk" />;
+  if (ranks) return <RankWithBar elo={elo} ranks={ranks} size="rk" />;
   return (
     <>
       <LevelBadge elo={elo} />
       <span className="w-11 text-right text-sm font-semibold tabular">{elo.toLocaleString("pt-BR")}</span>
     </>
+  );
+}
+
+/** Ranking: patente (clicável) com a barrinha; sem patentes, o nível como antes. */
+export function RankingRank({ elo }: { elo: number }) {
+  const ranks = useRanks();
+  if (!ranks) return <LevelBadge elo={elo} />;
+  return <RankWithBar elo={elo} ranks={ranks} size="rk" link />;
+}
+
+const BAR_WIDTH = { rk: 73, md: 88 } as const;
+
+/** Patente com a barrinha de progresso até a próxima (fina e discreta; o número fica no título). */
+function RankWithBar({
+  elo,
+  ranks,
+  size,
+  link = false,
+}: {
+  elo: number;
+  ranks: readonly RankDef[];
+  size: keyof typeof BAR_WIDTH;
+  link?: boolean;
+}) {
+  const rank = rankForElo(elo, ranks);
+  const next = nextRank(rank, ranks);
+  const pct = next ? Math.min(100, Math.max(0, ((elo - rank.min) / (next.min - rank.min)) * 100)) : 100;
+  const img = <RankImage rank={rank} size={size} />;
+  return (
+    <div className="inline-flex shrink-0 flex-col items-end gap-1">
+      {link ? <RankLink rank={rank}>{img}</RankLink> : img}
+      <div
+        className="h-[3px] overflow-hidden rounded-full bg-border"
+        style={{ width: BAR_WIDTH[size] }}
+        role="img"
+        aria-label={next ? `${Math.round(pct)}% até ${next.name}` : "Patente máxima"}
+        title={next ? `Faltam ${next.min - elo} de ELO para ${next.name}` : "Patente máxima"}
+      >
+        <div className="h-full rounded-full bg-brand/80" style={{ width: `${pct}%` }} />
+      </div>
+    </div>
   );
 }

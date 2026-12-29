@@ -7,7 +7,7 @@ import { formatDecimal, formatPercent } from "@/lib/format";
 import { playerHref } from "@/lib/player-slug";
 import { cn } from "@/lib/utils";
 import type { RankingRow } from "@/types/views";
-import { LevelBadge } from "../players/level-badge";
+import { RankingRank } from "../players/rank-display";
 import { Delta } from "../stats/delta";
 import { Avatar } from "../ui/avatar";
 import { Table, TD, TH, THead, TR } from "../ui/table";
@@ -36,7 +36,7 @@ const COLS: Col[] = [
     value: (r) => r.elo,
     render: (r) => (
       <div className="flex items-center justify-end gap-2">
-        <LevelBadge elo={r.elo} rankSize="rk" link />
+        <RankingRank elo={r.elo} />
         <span className="font-display text-base font-bold">{r.elo}</span>
       </div>
     ),
