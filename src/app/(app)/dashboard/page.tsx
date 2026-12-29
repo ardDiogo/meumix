@@ -170,7 +170,7 @@ export default async function DashboardPage() {
   const lastMvpLine = highlights.lastMvp ? recentMixes.find((r) => r.mix.id === highlights.lastMvp!.mix.id) : null;
   const elo30d = eloChangeSince(eloHistory, new Date(ds.now().getTime() - 30 * 86_400_000));
 
-  // Aviso do Recap: no topo; em dia de mix, abaixo do painel do mix (não empurra o card do mix).
+  // Aviso do Recap (ligado no admin).
   const recapBanner = features?.recap ? (
     <Link
       prefetch={false}
@@ -188,6 +188,8 @@ export default async function DashboardPage() {
 
   return (
     <>
+      {/* Recap: sempre no topo, com ou sem mix no dia. */}
+      {recapBanner}
       {/* Em dia de mix, o card do mix vem primeiro (sem o banner). */}
       {isMixDay
         ? null
@@ -215,13 +217,11 @@ export default async function DashboardPage() {
               }
             />
           ))}
-      {!isMixDay && recapBanner}
 
       {session && pushConfigured() && !isMixDay && <PushPrompt />}
       <LiveNow />
       <NextMixPanel />
       {carouselBelow}
-      {isMixDay && recapBanner}
       <ChampionshipHome items={championships} loggedIn={!!session} />
 
       {/* Resumo competitivo */}
