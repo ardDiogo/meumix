@@ -14,7 +14,7 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { formatDecimal } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -125,6 +125,25 @@ export function RecapStories({ view }: { view: RecapView }) {
     a.download = fileName;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  // Baixa a imagem uma vez, ao chegar no último card. Sem cancelar na troca de estado
+  // (antes o "carregando" cancelava o próprio download e o botão ficava girando).
+  const started = useRef(false);
+  const loadImage = () => {
+    if (started.current) return;
+    started.current = true;
+    setImageState("loading");
+    fetch("/api/recap/card")
+      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
+      .then((blob) => {
+        setImage(new File([blob], fileName, { type: "image/png" }));
+        setImageState("idle");
+      })
+      .catch(() => {
+        started.current = false; // permite tentar de novo
+        setImageState("error");
+      });
   };
 
   const share = async () => {
@@ -475,8 +494,8 @@ export function RecapStories({ view }: { view: RecapView }) {
         {me && (
           <button
             type="button"
-            onClick={download}
-            disabled={!image}
+            onClick={() => (image ? download() : loadImage())}
+            disabled={imageState === "loading"}
             className="flex items-center justify-center gap-2 rounded-xl border border-border py-3 text-sm font-semibold hover:bg-surface-2 disabled:opacity-60"
           >
             {imageState === "loading" ? (
@@ -484,7 +503,7 @@ export function RecapStories({ view }: { view: RecapView }) {
             ) : (
               <Download className="size-4" aria-hidden />
             )}
-            {imageState === "error" ? "Imagem indisponível" : "Baixar imagem"}
+            {imageState === "error" ? "Tentar de novo" : "Baixar imagem"}
           </button>
         )}
         <button type="button" onClick={copy} className="py-1.5 text-sm text-muted hover:text-fg">
@@ -498,25 +517,12 @@ export function RecapStories({ view }: { view: RecapView }) {
   );
 
   const last = slides.length - 1;
-  const go = (d: number) => setIndex((i) => Math.min(last, Math.max(0, i + d)));
-
-  useEffect(() => {
-    if (!me || index !== last || image || imageState !== "idle") return;
-    let cancelled = false;
-    const timer = setTimeout(() => setImageState("loading"));
-    fetch("/api/recap/card")
-      .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(String(r.status)))))
-      .then((blob) => {
-        if (cancelled) return;
-        setImage(new File([blob], fileName, { type: "image/png" }));
-        setImageState("idle");
-      })
-      .catch(() => !cancelled && setImageState("error"));
-    return () => {
-      cancelled = true;
-      clearTimeout(timer);
-    };
-  }, [me, index, last, image, imageState, fileName]);
+  const go = (d: number) => {
+    const next = Math.min(last, Math.max(0, index + d));
+    setIndex(next);
+    // Começa a gerar a imagem ao chegar no último card (para compartilhar logo após o clique).
+    if (next === last && me) loadImage();
+  };
 
   return (
     <section aria-label={`Recap ${year}`} className="mx-auto w-full max-w-sm">
