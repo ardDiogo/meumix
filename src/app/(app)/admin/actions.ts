@@ -106,6 +106,57 @@ export async function deactivateSchedule(scheduleId: string): Promise<RoleChange
   return { ok: true, message: "Mix encerrado." };
 }
 
+/**
+ * Ajusta o horário do mix e o da abertura das inscrições na agenda (vale para esta e as
+ * próximas ocorrências). Admin da liga do mix ou super admin.
+ */
+export async function updateScheduleTimes(
+  scheduleId: string,
+  eventTime: string,
+  registrationOpensAt: string,
+): Promise<RoleChangeResult> {
+  const session = await getSession();
+  if (!canManageMixes(session) || !(await canManageLeagueOf({ scheduleId })))
+    return { ok: false, message: "Apenas administradores podem ajustar o horário." };
+  // Mesma validação do formulário de novo mix (formato e abertura antes do mix).
+  const { errors } = parseSchedule(
+    { recurrence: "weekly:0", date: "", eventTime, registrationOpensAt },
+    communityToday(new Date()),
+  );
+  const invalid = errors.eventTime ?? errors.registrationOpensAt;
+  if (invalid) return { ok: false, message: invalid };
+
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
+  const { data: before } = await admin
+    .from("mix_schedules")
+    .select("event_time, registration_opens_at")
+    .eq("id", scheduleId)
+    .maybeSingle();
+  if (!before) return { ok: false, message: "Mix não encontrado." };
+  const { error } = await admin
+    .from("mix_schedules")
+    .update({ event_time: eventTime, registration_opens_at: registrationOpensAt })
+    .eq("id", scheduleId);
+  if (error) return { ok: false, message: "Não foi possível salvar o horário." };
+  await audit({
+    action: "admin.schedule_time",
+    outcome: "success",
+    actorId: session!.id,
+    scheduleId,
+    detail: {
+      antes: {
+        mix: String(before.event_time).slice(0, 5),
+        inscricoes: String(before.registration_opens_at).slice(0, 5),
+      },
+      depois: { mix: eventTime, inscricoes: registrationOpensAt },
+    },
+  });
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  return { ok: true, message: `Horário ajustado: inscrições às ${registrationOpensAt}, mix às ${eventTime}.` };
+}
+
 export type RoleChangeResult = { ok: true; message: string } | { ok: false; message: string };
 
 /** Concede ou remove o papel de administrador. Somente super admins. */

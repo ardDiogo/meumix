@@ -40,6 +40,7 @@ import {
   AddPlayerButton,
   RemoveButton,
   ResetButton,
+  AdjustTimeButton,
   SetCaptainsButton,
   StartDraftButton,
 } from "./registration-controls";
@@ -560,6 +561,12 @@ export async function NextMixPanel() {
                     />
                   )}
                   {draft?.status === "completed" && !result.mix.finalizedMatchId && <EditTeamsButton />}
+                  <AdjustTimeButton
+                    scheduleId={schedule.id}
+                    eventTime={schedule.eventTime}
+                    registrationOpensAt={schedule.registrationOpensAt}
+                    weekly={schedule.recurrence.kind === "weekly"}
+                  />
                   {registrations.length > 0 && <ResetButton scheduleId={schedule.id} date={occurrence.date} />}
                   <Button variant="ghost" size="sm" asChild>
                     <Link prefetch={false} href="/admin">

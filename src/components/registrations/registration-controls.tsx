@@ -1,9 +1,10 @@
 "use client";
 
-import { Crown, Loader2, Play, RotateCcw, Search, Trash2, UserPlus, UserX } from "lucide-react";
+import { Clock, Crown, Loader2, Play, RotateCcw, Search, Trash2, UserPlus, UserX } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import { setCaptains, startDraft } from "@/app/(app)/draft/actions";
+import { updateScheduleTimes } from "@/app/(app)/admin/actions";
 import {
   addPlayerToMix,
   removeRegistration,
@@ -322,6 +323,94 @@ export function SetCaptainsButton({
             {pending ? <Loader2 className="animate-spin" /> : <Crown />} Confirmar
           </Button>
         </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * Admin (da liga ou super admin): ajusta o horário do mix e o da abertura das inscrições.
+ * Vale para a agenda toda (este mix e os próximos, se for semanal).
+ */
+export function AdjustTimeButton({
+  scheduleId,
+  eventTime,
+  registrationOpensAt,
+  weekly,
+}: {
+  scheduleId: string;
+  eventTime: string;
+  registrationOpensAt: string;
+  weekly: boolean;
+}) {
+  const [open, setOpen] = useState(false);
+  const [mix, setMix] = useState(eventTime);
+  const [opens, setOpens] = useState(registrationOpensAt);
+  const [pending, start] = useTransition();
+  const save = () =>
+    start(async () => {
+      const r = await updateScheduleTimes(scheduleId, mix, opens);
+      if (r.ok) {
+        toast.success(r.message);
+        setOpen(false);
+      } else toast.error(r.message);
+    });
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(v) => {
+        setOpen(v);
+        if (v) {
+          setMix(eventTime);
+          setOpens(registrationOpensAt);
+        }
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="sm">
+          <Clock /> Ajustar horário
+        </Button>
+      </DialogTrigger>
+      <DialogContent
+        title="Ajustar horário"
+        description={
+          weekly ? "Vale para este mix e para os próximos desta agenda (toda semana)." : "Vale para este mix."
+        }
+      >
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            save();
+          }}
+        >
+          <div className="grid grid-cols-2 gap-3">
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">Abertura das inscrições</span>
+              <Input type="time" required value={opens} onChange={(e) => setOpens(e.target.value)} />
+            </label>
+            <label className="space-y-1.5 text-sm">
+              <span className="font-medium">Horário do mix</span>
+              <Input type="time" required value={mix} onChange={(e) => setMix(e.target.value)} />
+            </label>
+          </div>
+          <p className="text-xs text-muted">
+            As inscrições precisam abrir antes do horário do mix. Horário de Brasília.
+          </p>
+          <div className="flex justify-end gap-2 border-t border-border pt-3">
+            <Button type="button" variant="ghost" size="sm" disabled={pending} onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={pending || (mix === eventTime && opens === registrationOpensAt)}
+            >
+              {pending ? <Loader2 className="animate-spin" /> : <Clock />} Salvar
+            </Button>
+          </div>
+        </form>
       </DialogContent>
     </Dialog>
   );
