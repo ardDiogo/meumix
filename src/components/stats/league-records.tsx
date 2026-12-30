@@ -79,14 +79,18 @@ function context(meta: Meta, h: RecordHolder) {
   return [h.mapId ? mapName(h.mapId) : null, formatDate(h.date)].filter(Boolean).join(" · ");
 }
 
-function Icon({ icon: Glyph, shame }: { icon: Meta["icon"]; shame?: boolean }) {
+/** Ícone pequeno ao lado do título (hall da vergonha). */
+function ShameGlyph({ icon: Glyph }: { icon: Meta["icon"] }) {
+  return Glyph === "lantern" ? (
+    <Lantern glow={false} className="size-3.5" />
+  ) : (
+    <Glyph className="size-3.5 text-loss" aria-hidden />
+  );
+}
+
+function Icon({ icon: Glyph }: { icon: Meta["icon"] }) {
   return (
-    <span
-      className={cn(
-        "flex size-8 shrink-0 items-center justify-center rounded-md",
-        shame ? "bg-loss/10 text-loss" : "bg-brand/10 text-brand",
-      )}
-    >
+    <span className={cn("flex size-8 shrink-0 items-center justify-center rounded-md", "bg-brand/10 text-brand")}>
       {Glyph === "lantern" ? <Lantern glow={false} className="size-5" /> : <Glyph className="size-4" aria-hidden />}
     </span>
   );
@@ -190,9 +194,9 @@ export function LeagueRecords({
                 <Link
                   prefetch={false}
                   href={playerHref(player)}
-                  className="group flex min-w-0 items-center gap-2 rounded-sm"
+                  className="group flex min-w-0 items-center gap-3 rounded-sm"
                 >
-                  <Avatar name={player.nickname} src={player.avatarUrl} size="sm" />
+                  <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-14 sm:text-lg" />
                   <span className="flex min-w-0 flex-col">
                     <span
                       className={cn(
@@ -238,9 +242,14 @@ export function LeagueRecords({
                   key={r.key}
                   className="flex min-w-0 items-center gap-3 rounded-xl border border-loss/30 bg-loss/5 p-3"
                 >
-                  <Icon icon={meta.icon} shame />
+                  <Link prefetch={false} href={playerHref(player)} tabIndex={-1} aria-hidden className="shrink-0">
+                    <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-12" />
+                  </Link>
                   <div className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-xs text-muted">{meta.title}</span>
+                    <span className="flex items-center gap-1.5 text-xs text-muted">
+                      <ShameGlyph icon={meta.icon} />
+                      {meta.title}
+                    </span>
                     <Link
                       prefetch={false}
                       href={playerHref(player)}
