@@ -13,7 +13,7 @@ import { ChampionshipStatusBadge } from "./status-badge";
 export function ChampionshipHome({ items, loggedIn }: { items: HomeChampionship[]; loggedIn: boolean }) {
   if (!items.length) return null;
   return (
-    <section aria-label="Campeonatos" className="space-y-3">
+    <section aria-label="Campeonatos" className="mb-4 space-y-3">
       {items.map((item) => (
         <ChampionshipCard key={item.championship.id} item={item} loggedIn={loggedIn} />
       ))}
