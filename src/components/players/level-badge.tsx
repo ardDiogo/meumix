@@ -49,7 +49,7 @@ export function LevelBadge({
 }
 
 type RankSize = "sm" | "rk" | "md" | "lg";
-const RANK_SIZES: Record<RankSize, [number, number]> = { sm: [58, 27], rk: [73, 34], md: [88, 41], lg: [146, 68] };
+const RANK_SIZES: Record<RankSize, [number, number]> = { sm: [58, 24], rk: [73, 30], md: [88, 36], lg: [146, 60] };
 
 /** Link para a página das patentes, na patente indicada. */
 export function RankLink({ rank, children }: { rank: RankDef; children: React.ReactNode }) {
@@ -72,7 +72,7 @@ export function RankName({ elo, className }: { elo: number; className?: string }
   return <span className={className}>{rankForElo(elo, ranks).name}</span>;
 }
 
-/** Imagem da patente (proporção 146×68). */
+/** Imagem da patente (proporção 146×60). */
 export function RankImage({ rank, size = "sm", className }: { rank: RankDef; size?: RankSize; className?: string }) {
   const [w, h] = RANK_SIZES[size];
   return (
