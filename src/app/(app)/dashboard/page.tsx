@@ -175,7 +175,11 @@ export default async function DashboardPage() {
     <Link
       prefetch={false}
       href="/recap"
-      className="flex items-center gap-3 rounded-xl border border-brand/60 bg-surface px-4 py-3 transition-colors hover:bg-surface-2"
+      className={cn(
+        "flex items-center gap-3 rounded-xl border border-brand/60 bg-surface px-4 py-3 transition-colors hover:bg-surface-2",
+        // Espaço até o card de baixo; no celular, o card do topo sobe 24px (-mt-6), então mais margem.
+        isMixDay ? "mb-4" : "mb-10 sm:mb-4",
+      )}
     >
       <Sparkles className="size-5 shrink-0 text-brand" aria-hidden />
       <div className="min-w-0 flex-1">
