@@ -18,6 +18,7 @@ import { Card } from "../ui/card";
 import { TeamDot } from "../mixes/badges";
 import { WinProbability } from "./win-probability";
 import { useLevels, useRanks } from "../players/levels-context";
+import { RankImage } from "../players/level-badge";
 import { rankForElo } from "@/lib/ranks";
 import { levelForElo } from "@/lib/levels";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
@@ -655,10 +656,15 @@ function TeamHeader({
       <span className="min-w-0 truncate font-display text-xs font-semibold uppercase sm:text-sm">{title}</span>
       <span className="shrink-0 text-xs text-muted tabular">{count}/5</span>
       <span className="ml-auto hidden shrink-0 items-center gap-2 sm:flex">
-        {/* Com patentes: a patente média (sem o número do ELO). */}
+        {/* Com patentes: a patente média, com o selo e o ELO médio (dois times podem ter a mesma patente). */}
         {averages && ranks ? (
-          <span className="hidden text-[11px] text-muted sm:inline">
-            Média <b className="text-xs text-fg">{rankForElo(averages.elo, ranks).name}</b>
+          <span className="hidden items-center gap-1.5 text-[11px] text-muted tabular sm:inline-flex">
+            Média
+            <RankImage rank={rankForElo(averages.elo, ranks)} size="sm" className="-my-1" />
+            <b className="text-xs text-fg">{rankForElo(averages.elo, ranks).name}</b>
+            <span>
+              · ELO <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
+            </span>
           </span>
         ) : averages && showElo && avgLevel != null ? (
           <span className="hidden text-right text-[11px] text-muted tabular sm:inline">
