@@ -10,7 +10,8 @@ import { formatDecimal, formatInt, formatPercent } from "@/lib/format";
 import { mapName } from "@/lib/maps";
 import type { Player } from "@/types/domain";
 import type { PlayerAggregate } from "@/types/views";
-import { getCommunityStats, parsePeriod, RANKING_PERIODS } from "@/services/queries";
+import { getCommunityStats, getLeagueRecords, parsePeriod, RANKING_PERIODS } from "@/services/queries";
+import { LeagueRecords } from "@/components/stats/league-records";
 import { FilterTabs } from "@/components/ui/filter-tabs";
 import { getSession } from "@/services/auth";
 import { cn } from "@/lib/utils";
@@ -117,7 +118,13 @@ const BOARDS: Board[] = [
   { title: "Mais Coringas", value: (s) => s.coringas, format: (n) => String(n), total: true },
 ];
 
-const TABS = { mapas: "Mapas", lideres: "Líderes", gc: "Dados da GC", perfis: "Perfis" } as const;
+const TABS = {
+  mapas: "Mapas",
+  lideres: "Líderes",
+  recordes: "Recordes",
+  gc: "Dados da GC",
+  perfis: "Perfis",
+} as const;
 type Tab = keyof typeof TABS;
 
 export default async function StatsPage({ searchParams }: PageProps<"/estatisticas">) {
@@ -141,6 +148,7 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
   }));
   const gc = tab === "gc" || tab === "mapas" || tab === "perfis" ? await getGcStats(since) : { lines: [], sides: {} };
   const viewerId = session?.id ?? null;
+  const records = tab === "recordes" ? await getLeagueRecords({ period }) : null;
 
   const href = (over: Record<string, string | null>) => {
     const q = new URLSearchParams();
@@ -290,7 +298,17 @@ export default async function StatsPage({ searchParams }: PageProps<"/estatistic
         </>
       )}
 
-      {tab !== "mapas" && tab !== "perfis" && (
+      {records && (
+        <LeagueRecords
+          records={records.records}
+          latest={records.latest}
+          players={players}
+          viewerId={viewerId}
+          newSince={records.newSince}
+        />
+      )}
+
+      {tab !== "mapas" && tab !== "perfis" && tab !== "recordes" && (
         <div className="mt-6 mb-3 flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-display text-sm font-semibold tracking-wide text-muted uppercase">
             {tab === "lideres" ? "Líderes" : "Dados da GC"}{" "}

@@ -43,7 +43,8 @@
     "test:log-atrasos": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/audit-penalties.test.mts",
     "test:campeonato-liga": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/championship-league.test.mts",
     "test:patentes": "node --import tsx --test src/lib/ranks.test.mts",
-    "test:recap": "node --import tsx --test src/lib/recap.test.mts"
+    "test:recap": "node --import tsx --test src/lib/recap.test.mts",
+    "test:recordes": "node --import tsx --test src/lib/records.test.mts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

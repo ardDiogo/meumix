@@ -2,6 +2,7 @@ import "server-only";
 import { findMixBySlug, mixSlug } from "@/lib/mix-slug";
 import { eloChangeSince } from "@/lib/elo";
 import { aggregatePlayer, buildScoreboard, playerMixResult } from "@/lib/stats";
+import { computeRecords, latestBroken } from "@/lib/records";
 import type { ID, MapId, Player } from "@/types/domain";
 import type { Highlights, PlayerMixResult, PlayerProfile, RankingPeriod, RankingRow } from "@/types/views";
 import { getDataSource } from "./index";
@@ -224,6 +225,23 @@ export async function getDashboard() {
 }
 
 /* ----------------------------- Estatísticas ------------------------------ */
+
+/** Recordes da liga no período (só leitura do histórico). Donos: jogadores com conta. */
+export async function getLeagueRecords({ period = "all" }: { period?: RankingPeriod } = {}) {
+  const ds = getDataSource();
+  const [allMixes, players, history] = await Promise.all([
+    ds.listMixes({ status: "finished" }),
+    ds.listPlayers(),
+    ds.getEloHistory(),
+  ]);
+  const since = sinceDate(ds.now(), period);
+  const mixes = since ? allMixes.filter((m) => new Date(m.scheduledAt) >= since) : allMixes;
+  const registered = new Set(players.map((p) => p.id));
+  const records = computeRecords(mixes, history, (id) => registered.has(id));
+  const now = ds.now();
+  // "Novo" e o destaque: recordes da última semana.
+  return { records, latest: latestBroken(records, now), newSince: new Date(now.getTime() - 7 * 86_400_000) };
+}
 
 export async function getCommunityStats({ period = "all" }: { period?: RankingPeriod } = {}) {
   const ds = getDataSource();
