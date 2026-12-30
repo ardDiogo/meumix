@@ -14,7 +14,7 @@ export function RecordsTabs({ fame, shame }: { fame: ReactNode; shame: ReactNode
       onClick={() => setTab(value)}
       className={cn(
         "h-10 flex-1 rounded-lg text-sm font-semibold transition-colors",
-        tab === value ? (value === "fame" ? "bg-brand/15 text-brand" : "bg-loss/15 text-loss") : "text-muted",
+        tab === value ? (value === "fame" ? "bg-win/15 text-win" : "bg-loss/15 text-loss") : "text-muted",
       )}
     >
       {label}

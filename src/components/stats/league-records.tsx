@@ -198,8 +198,8 @@ function Cell({ r, player, shame, isNew, viewer, previousName }: CellProps) {
         shame
           ? "border-loss/30 bg-loss/5 hover:border-loss/60 hover:bg-loss/10"
           : isNew
-            ? "border-brand bg-surface hover:bg-surface-2"
-            : "border-border bg-surface hover:border-brand/50 hover:bg-surface-2",
+            ? "border-brand bg-win/5 hover:bg-win/10"
+            : "border-win/30 bg-win/5 hover:border-win/60 hover:bg-win/10",
       )}
     >
       <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-11" />
@@ -218,7 +218,7 @@ function Cell({ r, player, shame, isNew, viewer, previousName }: CellProps) {
         {ctx && <span className="truncate text-[11px] text-subtle">{ctx}</span>}
       </span>
       <span className="flex shrink-0 flex-col items-end gap-0.5">
-        <span className={cn("font-display text-2xl leading-none font-bold tabular", shame ? "text-loss" : "text-fg")}>
+        <span className={cn("font-display text-2xl leading-none font-bold tabular", shame ? "text-loss" : "text-win")}>
           {meta.format(r.holder.value)}
         </span>
         {under && <span className="max-w-32 truncate text-[10px] text-subtle">{under}</span>}
@@ -333,8 +333,8 @@ export function LeagueRecords({
       {/* Computador: fama e vergonha lado a lado, uma linha por estatística. */}
       <div className="hidden flex-col gap-2 md:flex">
         <div className="grid grid-cols-2 gap-3">
-          <h2 className="flex items-center gap-2 font-display text-sm font-semibold tracking-wide text-brand uppercase">
-            <span className="size-2 rounded-full bg-brand" aria-hidden />
+          <h2 className="flex items-center gap-2 font-display text-sm font-semibold tracking-wide text-win uppercase">
+            <span className="size-2 rounded-full bg-win" aria-hidden />
             Hall da fama
           </h2>
           <h2 className="flex items-center gap-2 font-display text-sm font-semibold tracking-wide text-loss uppercase">
