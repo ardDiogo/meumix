@@ -55,6 +55,8 @@ export function ChampionshipForm({
   const players = v.teamCount * v.playersPerTeam;
   const prize = prizeDistribution(v.entryFee || 0, players, v.prizeSplit, v.costs || 0);
   const splitSum = v.prizeSplit.reduce((s, p) => s + (p || 0), 0);
+  // Sem colocações = sem premiação (o botão esconde inscrição, custos e percentuais).
+  const noPrize = v.prizeSplit.length === 0;
 
   const pickBanner = async (file: File | undefined) => {
     if (!file) return;
@@ -401,81 +403,104 @@ export function ChampionshipForm({
       <Card>
         <CardHeader
           title="Inscrição e premiação"
-          description="O pagamento é controlado fora do site; aqui só o cálculo da premiação."
+          description={
+            noPrize
+              ? "Campeonato sem premiação em dinheiro: vale pelos troféus e pela resenha."
+              : "O pagamento é controlado fora do site; aqui só o cálculo da premiação."
+          }
+          action={
+            <button
+              type="button"
+              aria-pressed={noPrize}
+              onClick={() =>
+                noPrize
+                  ? set("prizeSplit", [60, 25, 15])
+                  : setV((cur) => ({ ...cur, prizeSplit: [], entryFee: 0, costs: 0 }))
+              }
+              className={cn(
+                "rounded-full border px-3 py-1 text-xs font-semibold transition-colors",
+                noPrize ? "border-brand/60 bg-brand/15 text-brand" : "border-border text-muted hover:text-fg",
+              )}
+            >
+              Sem premiação
+            </button>
+          }
         />
-        <CardContent className="grid gap-4 sm:grid-cols-3">
-          <div>
-            <Label htmlFor="ch-fee">Inscrição por jogador (R$)</Label>
-            <Input
-              id="ch-fee"
-              type="number"
-              min={0}
-              step="0.01"
-              value={Number.isNaN(v.entryFee) ? "" : v.entryFee}
-              onChange={(e) => set("entryFee", num(e.target.value))}
-            />
-          </div>
-          <div>
-            <Label htmlFor="ch-costs">Custos operacionais (R$)</Label>
-            <Input
-              id="ch-costs"
-              type="number"
-              min={0}
-              step="0.01"
-              value={Number.isNaN(v.costs) ? "" : v.costs}
-              onChange={(e) => set("costs", num(e.target.value))}
-            />
-          </div>
-          <div className="hidden sm:block" />
-          <div className="sm:col-span-3">
-            <Label>
-              Percentual por colocação{" "}
-              <span className={cn(Math.abs(splitSum - 100) > 0.01 ? "text-loss" : "text-subtle")}>
-                (soma {splitSum.toLocaleString("pt-BR")}%)
-              </span>
-            </Label>
-            <div className="flex flex-wrap items-center gap-2">
-              {v.prizeSplit.map((p, i) => (
-                <div key={i} className="flex items-center gap-1.5">
-                  <span className="text-xs font-semibold text-muted">{i + 1}º</span>
-                  <Input
-                    type="number"
-                    min={0}
-                    max={100}
-                    step="0.5"
-                    aria-label={`Percentual do ${i + 1}º lugar`}
-                    className="w-20"
-                    value={Number.isNaN(p) ? "" : p}
-                    onChange={(e) =>
-                      set(
-                        "prizeSplit",
-                        v.prizeSplit.map((x, j) => (j === i ? num(e.target.value) : x)),
-                      )
-                    }
-                  />
-                  <span className="text-xs text-muted">%</span>
-                </div>
-              ))}
-              {v.prizeSplit.length < 8 && (
-                <Button variant="ghost" size="sm" onClick={() => set("prizeSplit", [...v.prizeSplit, 0])}>
-                  <Plus /> Colocação
-                </Button>
-              )}
-              {v.prizeSplit.length > 1 && (
-                <Button variant="ghost" size="sm" onClick={() => set("prizeSplit", v.prizeSplit.slice(0, -1))}>
-                  <Trash2 /> Última
-                </Button>
-              )}
+        {!noPrize && (
+          <CardContent className="grid gap-4 sm:grid-cols-3">
+            <div>
+              <Label htmlFor="ch-fee">Inscrição por jogador (R$)</Label>
+              <Input
+                id="ch-fee"
+                type="number"
+                min={0}
+                step="0.01"
+                value={Number.isNaN(v.entryFee) ? "" : v.entryFee}
+                onChange={(e) => set("entryFee", num(e.target.value))}
+              />
             </div>
-          </div>
-          {Number.isFinite(players) && players > 0 && (
-            <p className="text-xs text-muted sm:col-span-3">
-              Com {players} inscritos: arrecadação de {formatMoney(prize.collected)}
-              {v.costs ? `, ${formatMoney(prize.pool)} depois dos custos` : ""} →{" "}
-              {prize.prizes.map((p, i) => `${i + 1}º ${formatMoney(p)}`).join(" · ")}.
-            </p>
-          )}
-        </CardContent>
+            <div>
+              <Label htmlFor="ch-costs">Custos operacionais (R$)</Label>
+              <Input
+                id="ch-costs"
+                type="number"
+                min={0}
+                step="0.01"
+                value={Number.isNaN(v.costs) ? "" : v.costs}
+                onChange={(e) => set("costs", num(e.target.value))}
+              />
+            </div>
+            <div className="hidden sm:block" />
+            <div className="sm:col-span-3">
+              <Label>
+                Percentual por colocação{" "}
+                <span className={cn(Math.abs(splitSum - 100) > 0.01 ? "text-loss" : "text-subtle")}>
+                  (soma {splitSum.toLocaleString("pt-BR")}%)
+                </span>
+              </Label>
+              <div className="flex flex-wrap items-center gap-2">
+                {v.prizeSplit.map((p, i) => (
+                  <div key={i} className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold text-muted">{i + 1}º</span>
+                    <Input
+                      type="number"
+                      min={0}
+                      max={100}
+                      step="0.5"
+                      aria-label={`Percentual do ${i + 1}º lugar`}
+                      className="w-20"
+                      value={Number.isNaN(p) ? "" : p}
+                      onChange={(e) =>
+                        set(
+                          "prizeSplit",
+                          v.prizeSplit.map((x, j) => (j === i ? num(e.target.value) : x)),
+                        )
+                      }
+                    />
+                    <span className="text-xs text-muted">%</span>
+                  </div>
+                ))}
+                {v.prizeSplit.length < 8 && (
+                  <Button variant="ghost" size="sm" onClick={() => set("prizeSplit", [...v.prizeSplit, 0])}>
+                    <Plus /> Colocação
+                  </Button>
+                )}
+                {v.prizeSplit.length > 1 && (
+                  <Button variant="ghost" size="sm" onClick={() => set("prizeSplit", v.prizeSplit.slice(0, -1))}>
+                    <Trash2 /> Última
+                  </Button>
+                )}
+              </div>
+            </div>
+            {Number.isFinite(players) && players > 0 && (
+              <p className="text-xs text-muted sm:col-span-3">
+                Com {players} inscritos: arrecadação de {formatMoney(prize.collected)}
+                {v.costs ? `, ${formatMoney(prize.pool)} depois dos custos` : ""} →{" "}
+                {prize.prizes.map((p, i) => `${i + 1}º ${formatMoney(p)}`).join(" · ")}.
+              </p>
+            )}
+          </CardContent>
+        )}
       </Card>
 
       <div className="flex flex-wrap items-center justify-end gap-3">

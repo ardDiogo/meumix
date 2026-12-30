@@ -24,6 +24,16 @@ export default async function PrizePage({ params }: PageProps<"/campeonatos/[slu
   const byId = new Map(s.teams.map((t) => [t.id, t]));
   const playersPerTeam = c.playersPerTeam;
 
+  if (!c.prizeSplit.length)
+    return (
+      <Card>
+        <CardHeader
+          title="Sem premiação"
+          description="Este campeonato não tem premiação em dinheiro: vale pelos troféus e pela resenha."
+        />
+      </Card>
+    );
+
   return (
     <div className="grid gap-4 lg:grid-cols-[1fr_20rem]">
       <Card>

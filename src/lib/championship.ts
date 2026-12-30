@@ -184,13 +184,19 @@ export function validateChampionship(i: ChampionshipInput): string[] {
   if (!int(i.servers, 1, 10)) e.push("Servidores simultâneos: de 1 a 10.");
   if (!(i.entryFee >= 0 && i.entryFee <= 100000)) e.push("Valor da inscrição inválido.");
   if (!(i.costs >= 0 && i.costs <= 1000000)) e.push("Custos inválidos.");
-  if (!i.prizeSplit.length || i.prizeSplit.length > 8 || i.prizeSplit.some((p) => !(p > 0 && p <= 100)))
-    e.push("Premiação: de 1 a 8 colocações, cada uma com mais de 0%.");
-  else if (Math.abs(i.prizeSplit.reduce((s, p) => s + p, 0) - 100) > 0.01)
-    e.push("Os percentuais da premiação precisam somar 100%.");
+  // Lista vazia = sem premiação; com premiação, de 1 a 8 colocações somando 100%.
+  if (i.prizeSplit.length) {
+    if (i.prizeSplit.length > 8 || i.prizeSplit.some((p) => !(p > 0 && p <= 100)))
+      e.push("Premiação: de 1 a 8 colocações, cada uma com mais de 0%.");
+    else if (Math.abs(i.prizeSplit.reduce((s, p) => s + p, 0) - 100) > 0.01)
+      e.push("Os percentuais da premiação precisam somar 100%.");
+  }
   if (!STATUS_ORDER.includes(i.status)) e.push("Status inválido.");
   return e;
 }
+
+/** Campeonato sem premiação em dinheiro (nenhuma colocação com percentual). */
+export const hasPrize = (c: { prizeSplit: number[] }) => c.prizeSplit.length > 0;
 
 /** Quem pode ver o botão "Novo campeonato": os administradores. */
 export const canCreateChampionship = (user: { role: string; isSuperAdmin: boolean } | null) =>

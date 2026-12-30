@@ -39,6 +39,8 @@ describe("validateChampionship", () => {
     assert.match(validateChampionship({ ...ok, playoffFormat: "quarters_semis_final" }).join(), /8 equipes/));
   it("premiação soma 100%", () =>
     assert.match(validateChampionship({ ...ok, prizeSplit: [60, 30, 15] }).join(), /somar 100%/));
+  it("sem premiação (nenhuma colocação) é válido", () =>
+    assert.deepEqual(validateChampionship({ ...ok, prizeSplit: [], entryFee: 0, costs: 0 }), []));
   it("datas, dias e horário", () => {
     const e = validateChampionship({
       ...ok,

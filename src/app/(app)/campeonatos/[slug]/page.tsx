@@ -374,27 +374,29 @@ export default async function ChampionshipOverview({ params }: PageProps<"/campe
               </ol>
             </Card>
           )}
-          <Card>
-            <CardHeader
-              title="Premiação"
-              description={`Inscrição de ${formatMoney(c.entryFee)} por jogador`}
-              action={
-                <Link href={`/campeonatos/${c.slug}/premiacao`} className="text-xs text-muted hover:text-brand">
-                  Detalhes →
-                </Link>
-              }
-            />
-            <CardContent className="space-y-2">
-              {prize.prizes.map((p, i) => (
-                <div key={i} className="flex items-center justify-between text-sm">
-                  <span className={i === 0 ? "font-semibold text-brand" : "text-muted"}>
-                    {i + 1}º lugar · {c.prizeSplit[i]?.toLocaleString("pt-BR")}%
-                  </span>
-                  <span className="font-semibold tabular">{formatMoney(p)}</span>
-                </div>
-              ))}
-            </CardContent>
-          </Card>
+          {c.prizeSplit.length > 0 && (
+            <Card>
+              <CardHeader
+                title="Premiação"
+                description={`Inscrição de ${formatMoney(c.entryFee)} por jogador`}
+                action={
+                  <Link href={`/campeonatos/${c.slug}/premiacao`} className="text-xs text-muted hover:text-brand">
+                    Detalhes →
+                  </Link>
+                }
+              />
+              <CardContent className="space-y-2">
+                {prize.prizes.map((p, i) => (
+                  <div key={i} className="flex items-center justify-between text-sm">
+                    <span className={i === 0 ? "font-semibold text-brand" : "text-muted"}>
+                      {i + 1}º lugar · {c.prizeSplit[i]?.toLocaleString("pt-BR")}%
+                    </span>
+                    <span className="font-semibold tabular">{formatMoney(p)}</span>
+                  </div>
+                ))}
+              </CardContent>
+            </Card>
+          )}
           {staff.length > 0 && (
             <Card>
               <CardHeader title="Organização" />

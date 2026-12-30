@@ -540,14 +540,18 @@ export function HowItWorks({ c, general = false }: { c: ChampionshipInput; gener
             </li>
           </ul>
           {here(
-            <>
-              {formatMoney(c.entryFee)} por jogador × {players} = {formatMoney(prize.collected)}
-              {c.costs > 0 && ` − ${formatMoney(c.costs)} de custos`} →{" "}
-              {prize.prizes
-                .map((p, i) => `${i + 1}º ${formatMoney(p)} (${c.prizeSplit[i]?.toLocaleString("pt-BR")}%)`)
-                .join(" · ")}
-              .
-            </>,
+            !c.prizeSplit.length ? (
+              <>Este campeonato não tem premiação em dinheiro.</>
+            ) : (
+              <>
+                {formatMoney(c.entryFee)} por jogador × {players} = {formatMoney(prize.collected)}
+                {c.costs > 0 && ` − ${formatMoney(c.costs)} de custos`} →{" "}
+                {prize.prizes
+                  .map((p, i) => `${i + 1}º ${formatMoney(p)} (${c.prizeSplit[i]?.toLocaleString("pt-BR")}%)`)
+                  .join(" · ")}
+                .
+              </>
+            ),
           )}
         </Section>
 
