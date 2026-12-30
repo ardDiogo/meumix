@@ -22,6 +22,11 @@ export default async function ChampionshipsPage() {
         actions={
           <>
             <Button variant="outline" asChild>
+              <Link href="/campeonatos/trofeus">
+                <Trophy /> Sala de troféus
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
               <Link href="/campeonatos/como-funciona">
                 <HelpCircle /> Como funciona
               </Link>

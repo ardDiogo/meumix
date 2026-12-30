@@ -21,7 +21,7 @@
     "test:tempo-real": "tsx --test src/lib/live-phase.test.ts src/lib/refresh-crowd.test.ts",
     "test:rp": "tsx --test src/lib/rp.test.ts",
     "test:mapas": "tsx --test src/lib/map-tiebreak-lock.test.ts src/lib/tiebreak-log.test.ts src/lib/team-sim.test.ts",
-    "test:campeonato": "tsx --test src/lib/championship.test.ts src/lib/championship-draft.test.ts src/lib/championship-schedule.test.ts src/lib/championship-standings.test.ts src/lib/championship-playoffs.test.ts src/lib/championship-stats.test.ts src/lib/championship-balance.test.ts",
+    "test:campeonato": "tsx --test src/lib/championship.test.ts src/lib/championship-draft.test.ts src/lib/championship-schedule.test.ts src/lib/championship-standings.test.ts src/lib/championship-playoffs.test.ts src/lib/championship-stats.test.ts src/lib/championship-balance.test.ts src/lib/trophies.test.ts",
     "test:cache": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/supabase/data-source-cache.test.mts",
     "test:limites": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/rate-limit.test.mts",
     "test:cronica-liga": "node --conditions=react-server --experimental-test-module-mocks --import tsx --test src/services/chronicle-league.test.mts",
@@ -64,6 +64,7 @@
     "server-only": "^0.0.1",
     "sonner": "^2.0.8",
     "tailwind-merge": "^3.7.0",
+    "three": "^0.188.0",
     "web-push": "3.6.7"
   },
   "devDependencies": {
@@ -71,6 +72,7 @@
     "@types/node": "^26.6.5",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/three": "^0.188.0",
     "@types/web-push": "3.6.4",
     "eslint": "^9.39.5",
     "eslint-config-next": "^16.5.3",

@@ -12,6 +12,8 @@ import {
   UsersRound,
 } from "lucide-react";
 import { Lantern } from "@/components/ui/lantern";
+import { Suspense } from "react";
+import { PlayerTrophies } from "@/components/trophies/player-trophies";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
@@ -647,6 +649,10 @@ export default async function PlayerProfilePage({ params, searchParams }: PagePr
       </div>
 
       {liveItems.length > 0 && <TwitchStreams className="mt-4" title="Ao vivo agora" items={liveItems} />}
+
+      <Suspense fallback={null}>
+        <PlayerTrophies userId={player.id} />
+      </Suspense>
 
       <div id="insignias" className="scroll-mt-32">
         <PlayerBadgesCard badges={allBadges} catalog={catalog ?? []} progress={progress} />
