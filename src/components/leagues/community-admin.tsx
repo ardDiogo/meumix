@@ -436,7 +436,7 @@ function LeaguePlayers({
               />
             </div>
           )}
-          <ul className="max-h-96 divide-y divide-border overflow-y-auto rounded-md border border-border">
+          <ul className="divide-y divide-border rounded-md border border-border">
             {shown.map((p) => {
               const role = p.leagues[l.id]!;
               const starter = !!p.starters[l.id];
