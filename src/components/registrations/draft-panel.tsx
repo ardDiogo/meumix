@@ -517,7 +517,7 @@ function PickStage({
                       key={id}
                       title={name(id)}
                       className={cn(
-                        "flex h-8 min-w-0 items-center gap-2 rounded-md bg-surface-2 px-1 lg:h-[7.25rem] lg:flex-col lg:justify-center lg:gap-1.5 lg:px-1.5",
+                        "relative flex h-8 min-w-0 items-center gap-2 rounded-md bg-surface-2 px-1 pr-5 lg:h-[7.25rem] lg:flex-col lg:justify-center lg:gap-1.5 lg:px-1.5",
                         !serverTaken.has(id) && "opacity-60",
                       )}
                     >
@@ -535,6 +535,13 @@ function PickStage({
                         <span className={cn("truncate text-xs font-semibold", id === captain && "text-brand")}>
                           {name(id)}
                         </span>
+                      </span>
+                      {/* Posição no time (1 = capitão), como nas vagas vazias. */}
+                      <span
+                        className="absolute top-1/2 right-2 -translate-y-1/2 text-[10px] leading-none font-semibold text-subtle tabular lg:top-auto lg:bottom-1.5 lg:translate-y-0"
+                        aria-label={`${i + 1}º do time`}
+                      >
+                        {i + 1}
                       </span>
                     </li>
                   );
@@ -656,14 +663,13 @@ function TeamHeader({
       <span className="min-w-0 truncate font-display text-xs font-semibold uppercase sm:text-sm">{title}</span>
       <span className="shrink-0 text-xs text-muted tabular">{count}/5</span>
       <span className="ml-auto hidden shrink-0 items-center gap-2 sm:flex">
-        {/* Com patentes: a patente média, com o selo e o ELO médio (dois times podem ter a mesma patente). */}
+        {/* Com patentes: o selo da patente média e o ELO médio (dois times podem ter a mesma patente). */}
         {averages && ranks ? (
           <span className="hidden items-center gap-1.5 text-[11px] text-muted tabular sm:inline-flex">
             Média
             <RankImage rank={rankForElo(averages.elo, ranks)} size="sm" className="-my-1" />
-            <b className="text-xs text-fg">{rankForElo(averages.elo, ranks).name}</b>
             <span>
-              · ELO <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
+              ELO <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
             </span>
           </span>
         ) : averages && showElo && avgLevel != null ? (
