@@ -6,28 +6,34 @@ import { RIVAL_MIN_GAMES, type Rival, type RivalKind } from "@/lib/rivalries";
 import { cn } from "@/lib/utils";
 import type { Player } from "@/types/domain";
 
-const KIND: Record<RivalKind, { label: string; tone: string; line: (r: Rival) => string }> = {
+const KIND: Record<RivalKind, { label: string; tone: string; line: (r: Rival) => string; empty: string }> = {
   carrasco: {
     label: "Carrasco",
     tone: "bg-loss/15 text-loss",
     line: (r) => `Contra ele você venceu ${r.wins} de ${r.games}`,
+    empty: "Ainda ninguém (3+ mixes contra, com mais derrotas)",
   },
   fregues: {
     label: "Freguês",
     tone: "bg-win/15 text-win",
     line: (r) => `Contra ele você venceu ${r.wins} de ${r.games}`,
+    empty: "Ainda ninguém (3+ mixes contra, com mais vitórias)",
   },
   parceiro: {
     label: "Parceiro",
     tone: "bg-team-a/15 text-team-a",
     line: (r) => `Juntos: ${r.wins} ${r.wins === 1 ? "vitória" : "vitórias"} em ${r.games} mixes`,
+    empty: "Ainda ninguém (3+ mixes juntos, com mais vitórias)",
   },
   pefrio: {
     label: "Pé-frio",
     tone: "bg-team-b/15 text-team-b",
     line: (r) => `Juntos: ${r.wins} ${r.wins === 1 ? "vitória" : "vitórias"} em ${r.games} mixes`,
+    empty: "Ainda ninguém (3+ mixes juntos, com mais derrotas)",
   },
 };
+
+const KINDS: RivalKind[] = ["carrasco", "fregues", "parceiro", "pefrio"];
 
 /** Carrasco, freguês, parceiro e pé-frio do jogador (no dashboard). */
 export function RivalriesCard({ rivals, players }: { rivals: Rival[]; players: Map<string, Player> }) {
@@ -40,7 +46,32 @@ export function RivalriesCard({ rivals, players }: { rivals: Rival[]; players: M
       <CardHeader title="Suas rivalidades" description={`Mínimo de ${RIVAL_MIN_GAMES} mixes contra ou junto`} />
       {rows.length ? (
         <ul className="divide-y divide-border border-t border-border">
-          {rows.map(({ r, p }) => {
+          {KINDS.map((kind) => rows.find(({ r }) => r.kind === kind) ?? kind).map((row) => {
+            if (typeof row === "string") {
+              const k = KIND[row];
+              return (
+                <li key={row} className="flex items-center gap-3 px-4 py-3">
+                  <span
+                    aria-hidden
+                    className="flex size-10 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-subtle"
+                  >
+                    ?
+                  </span>
+                  <span className="flex min-w-0 flex-1 flex-col gap-1">
+                    <span
+                      className={cn(
+                        "w-fit rounded px-1.5 py-0.5 text-[9px] font-bold tracking-widest uppercase",
+                        k.tone,
+                      )}
+                    >
+                      {k.label}
+                    </span>
+                    <span className="text-[11px] text-subtle">{k.empty}</span>
+                  </span>
+                </li>
+              );
+            }
+            const { r, p } = row;
             const k = KIND[r.kind];
             return (
               <li key={r.kind}>
