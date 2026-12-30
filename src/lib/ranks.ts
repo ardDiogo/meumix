@@ -1,6 +1,6 @@
 /**
  * Patentes: camada visual sobre o ELO da liga (não mexem no cálculo do ELO, no ranking
- * nem no balanceamento). 18 faixas; só o ELO mínimo de cada uma é editável no admin.
+ * nem no balanceamento). 20 faixas; só o ELO mínimo de cada uma é editável no admin.
  * Ligadas/desligadas em feature_settings ("ranks"); faixas em app_settings ("rank_mins").
  */
 import { ELO_CAP } from "./levels";
@@ -22,17 +22,19 @@ export const RANK_NAMES = [
   "Xerife",
   "Águia I",
   "Águia II",
-  "Supremo",
+  "Supremo I",
+  "Supremo II",
   "Global",
+  "Global Elite",
 ] as const;
 
-/** Faixas aprovadas em 29/12/2026 (pelos ELOs do Lanterna + Jantinha). */
+/** Faixas aprovadas em 30/12/2026, com as 20 insígnias novas. */
 export const DEFAULT_RANK_MINS: readonly number[] = [
-  0, 200, 300, 350, 400, 450, 520, 620, 670, 720, 760, 820, 900, 1000, 1050, 1100, 1200, 1350,
+  0, 150, 250, 350, 450, 520, 590, 660, 730, 800, 870, 940, 1010, 1080, 1150, 1220, 1290, 1360, 1430, 1500,
 ];
 
 export interface RankDef {
-  /** 1–18. */
+  /** 1–20. */
   rank: number;
   name: string;
   min: number;

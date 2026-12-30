@@ -14,7 +14,7 @@ import { getRanks } from "@/services/ranks";
 
 export const metadata: Metadata = { title: "Patentes" };
 
-/** As 18 patentes, as faixas de ELO e quantos jogadores da liga estão em cada uma. */
+/** As 20 patentes, as faixas de ELO e quantos jogadores da liga estão em cada uma. */
 export default async function PatentesPage() {
   const ds = getDataSource();
   const [ranks, elos, session, league, players] = await Promise.all([
