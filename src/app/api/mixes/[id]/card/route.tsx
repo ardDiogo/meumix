@@ -1,5 +1,6 @@
 import { ImageResponse } from "next/og";
 import { publicOrigin } from "@/lib/public-origin";
+import { publicAsset } from "@/lib/og-assets";
 import { byMixScore, diffOf, kdrOf, matchHighlights, type HighlightKey, type StatRow } from "@/lib/match-highlights";
 import {
   aggregateGc,
@@ -286,12 +287,15 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
   // Coringa e lanterna lado a lado: cards mais compactos.
   const both = !!(joker && worst);
   const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+  // Imagens do próprio site: do disco; se não der, pelo endereço (como antes).
+  const asset = async (file: string | null) =>
+    file ? ((await publicAsset(file)) ?? toDataUri(`${origin}${file}`)) : null;
   const [fonts, logo, hero, lanternImg, jokerImg, ...avatars] = await Promise.all([
     loadFonts(),
-    toDataUri(`${origin}/brand/logo.png`),
-    toDataUri(`${origin}/brand/share-hero.jpg`),
-    toDataUri(`${origin}/brand/lanterna.svg`),
-    toDataUri(joker ? `${origin}/brand/coringa-chapeu.png` : null),
+    asset("/brand/logo.png"),
+    asset("/brand/share-hero.jpg"),
+    asset("/brand/lanterna.svg"),
+    asset(joker ? "/brand/coringa-chapeu.png" : null),
     ...rows.map((r) => toDataUri(r.avatarUrl)),
   ]);
   const avatarOf = new Map(rows.map((r, i) => [r.key, avatars[i] ?? null]));
@@ -299,7 +303,7 @@ export async function GET(request: Request, ctx: RouteContext<"/api/mixes/[id]/c
   const mapIcons = await Promise.all(
     mix.maps.map((mp) => {
       const icon = mapIcon(mp.mapId);
-      return toDataUri(icon ? (icon.startsWith("/") ? `${origin}${icon}` : icon) : null);
+      return icon?.startsWith("/") ? asset(icon) : toDataUri(icon ?? null);
     }),
   );
 

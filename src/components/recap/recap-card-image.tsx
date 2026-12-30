@@ -1,4 +1,5 @@
 import "server-only";
+import { publicAsset } from "@/lib/og-assets";
 import { ImageResponse } from "next/og";
 import { formatDecimal } from "@/lib/format";
 import type { RecapView } from "@/services/recap";
@@ -127,12 +128,15 @@ function Line({ label, value, hint }: { label: string; value: string; hint: stri
 export async function renderRecapCard(view: RecapView, origin: string, host: string) {
   const me = view.me!;
   const s = me.stats;
+  // Imagens do próprio site: do disco; se não der, pelo endereço (como antes).
+  const asset = async (file: string | null) =>
+    file ? ((await publicAsset(file)) ?? toDataUri(`${origin}${file}`)) : null;
   const [fonts, logo, hero, current, peak] = await Promise.all([
     loadFonts(),
-    toDataUri(`${origin}/brand/logo.png`),
-    toDataUri(`${origin}/brand/share-hero.jpg`),
-    toDataUri(me.rank ? `${origin}${pngOf(me.rank.current.image)}` : null),
-    toDataUri(me.rank && me.rank.peak.rank !== me.rank.current.rank ? `${origin}${pngOf(me.rank.peak.image)}` : null),
+    asset("/brand/logo.png"),
+    asset("/brand/share-hero.jpg"),
+    asset(me.rank ? pngOf(me.rank.current.image) : null),
+    asset(me.rank && me.rank.peak.rank !== me.rank.current.rank ? pngOf(me.rank.peak.image) : null),
   ]);
 
   const lines = [
