@@ -31,6 +31,9 @@ export const DEFAULT_RANK_MINS: readonly number[] = [
   0, 200, 300, 350, 400, 450, 520, 620, 670, 720, 760, 820, 900, 1000, 1050, 1100, 1200, 1350,
 ];
 
+/** Sobe quando as imagens mudam: o navegador e o Cloudflare guardam cada uma por horas. */
+const RANK_IMAGE_VERSION = 2;
+
 export interface RankDef {
   /** 1–18. */
   rank: number;
@@ -47,7 +50,7 @@ export function buildRanks(mins: readonly number[] = DEFAULT_RANK_MINS): RankDef
     name,
     min: mins[i]!,
     max: i < RANK_NAMES.length - 1 ? mins[i + 1]! - 1 : ELO_CAP,
-    image: `/patentes/${String(i + 1).padStart(2, "0")}.webp`,
+    image: `/patentes/${String(i + 1).padStart(2, "0")}.webp?v=${RANK_IMAGE_VERSION}`,
   }));
 }
 

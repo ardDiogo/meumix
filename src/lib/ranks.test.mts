@@ -9,7 +9,7 @@ test("18 patentes contíguas de 0 ao teto, com imagem", () => {
   assert.equal(ranks[0]!.min, 0);
   assert.equal(ranks.at(-1)!.max, 1600);
   for (let i = 1; i < ranks.length; i++) assert.equal(ranks[i]!.min, ranks[i - 1]!.max + 1);
-  assert.equal(ranks[13]!.image, "/patentes/14.webp");
+  assert.match(ranks[13]!.image, /^\/patentes\/14\.webp\?v=\d+$/);
 });
 
 test("faixas aprovadas: patente de ELOs de exemplo", () => {

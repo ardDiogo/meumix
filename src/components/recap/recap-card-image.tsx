@@ -74,7 +74,7 @@ async function toDataUri(url: string | null): Promise<string | null> {
  * As patentes em PNG (o gerador não lê WebP), em /brand/: fora da checagem de login
  * do proxy, como o logo e a arte (senão o servidor recebe uma página, não a imagem).
  */
-const pngOf = (image: string) => image.replace(/^\/patentes\/(\d+)\.webp$/, "/brand/patentes/$1.png");
+const pngOf = (image: string) => image.replace(/^\/patentes\/(\d+)\.webp(\?.*)?$/, "/brand/patentes/$1.png");
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
