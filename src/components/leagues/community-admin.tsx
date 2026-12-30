@@ -359,6 +359,14 @@ function LeagueName({ league }: { league: CommunityLeague }) {
   );
 }
 
+type MemberFilter = "todos" | "titulares" | "reservas" | "admins";
+const MEMBER_FILTERS: [MemberFilter, string][] = [
+  ["todos", "Todos"],
+  ["titulares", "Titulares"],
+  ["reservas", "Reservas"],
+  ["admins", "Admins"],
+];
+
 /** Jogadores da liga, dentro do card: admins, titulares, remover e incluir. */
 function LeaguePlayers({
   league: l,
@@ -372,6 +380,7 @@ function LeaguePlayers({
   const [pending, run] = useRun();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<MemberFilter>("todos");
   const [adding, setAdding] = useState("");
   const norm = (s: string) =>
     s
@@ -380,7 +389,12 @@ function LeaguePlayers({
       .toLowerCase();
   const members = players.filter((p) => p.leagues[l.id]);
   const others = players.filter((p) => !p.leagues[l.id]);
-  const shown = members.filter((p) => norm(p.name).includes(norm(query.trim())));
+  const inFilter = (p: (typeof members)[number], f: MemberFilter) =>
+    f === "todos" ||
+    (f === "titulares" && !!p.starters[l.id]) ||
+    (f === "reservas" && !p.starters[l.id]) ||
+    (f === "admins" && p.leagues[l.id] === "admin");
+  const shown = members.filter((p) => inFilter(p, filter) && norm(p.name).includes(norm(query.trim())));
   const btn = "flex size-7 shrink-0 items-center justify-center rounded-md border transition-colors";
   return (
     <div className="mt-3 border-t border-border pt-3">
@@ -424,6 +438,22 @@ function LeaguePlayers({
               <Plus /> Incluir
             </Button>
           </form>
+          <div role="group" aria-label={`Filtrar jogadores do ${l.name}`} className="flex flex-wrap gap-1">
+            {MEMBER_FILTERS.map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                aria-pressed={filter === key}
+                onClick={() => setFilter(key)}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  filter === key ? "border-brand/60 bg-brand/15 text-brand" : "border-border text-muted hover:text-fg",
+                )}
+              >
+                {label} <span className="tabular opacity-70">{members.filter((p) => inFilter(p, key)).length}</span>
+              </button>
+            ))}
+          </div>
           {members.length > 6 && (
             <div className="relative">
               <Search className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-subtle" />
