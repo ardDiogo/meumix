@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "@/lib/shared-cache";
 import { isPlatformAdmin } from "@/lib/auth/permissions";
-import { fetchSteamProfile, offlineSteamProfile, parseSteamInput } from "@/lib/integrations/steam";
+import { fetchSteamProfile, parseSteamInput, pendingSteamLink } from "@/lib/integrations/steam";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
@@ -50,25 +50,27 @@ export async function linkSteamProfile(input: string, targetUserId?: string): Pr
     return { ok: false, message: "Cole o link do perfil, ex.: https://steamcommunity.com/id/seunick" };
   }
 
-  let profile;
+  let profile: { steamId: string | null; steamUrl: string; avatarUrl: string | null; nickname: string | null };
   let later = false;
   try {
-    profile = await fetchSteamProfile(parsed);
+    const p = await fetchSteamProfile(parsed);
+    profile = { steamId: p.steamId, steamUrl: p.profileUrl, avatarUrl: p.avatarUrl, nickname: p.nickname };
   } catch (e) {
-    // Link com SteamID e a Steam limitando as consultas: vincula agora, a foto vem depois.
-    profile = offlineSteamProfile(parsed, e);
-    later = !!profile;
-    if (!profile) {
+    // Steam limitando as consultas: vincula o link agora; número (se faltar) e foto vêm depois.
+    const pending = pendingSteamLink(parsed, e);
+    if (!pending) {
       const reason = e instanceof Error ? e.message : "erro desconhecido";
       return { ok: false, message: `Não foi possível ler o perfil na Steam (${reason}).` };
     }
+    profile = { ...pending, avatarUrl: null, nickname: null };
+    later = true;
   }
 
   const { error } = await auth.admin
     .from("profiles")
     .update({
       steam_id: profile.steamId,
-      steam_url: profile.profileUrl,
+      steam_url: profile.steamUrl,
       ...(later ? {} : { avatar_url: profile.avatarUrl }),
       steam_synced_at: later ? null : new Date().toISOString(),
     })
@@ -90,7 +92,7 @@ export async function linkSteamProfile(input: string, targetUserId?: string): Pr
         ? `Perfil Steam vinculado${profile.nickname ? ` (${profile.nickname})` : ""}.`
         : "Perfil vinculado, mas a Steam não retornou foto.",
     avatarUrl: profile.avatarUrl,
-    steamUrl: profile.profileUrl,
+    steamUrl: profile.steamUrl,
   };
 }
 

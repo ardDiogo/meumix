@@ -150,11 +150,16 @@ export async function fetchSteamProfile(input: SteamInput): Promise<SteamProfile
 }
 
 /**
- * Vínculo sem a foto: link com SteamID64 e a Steam fora do ar ou limitando as
- * consultas. Fica com steam_synced_at vazio e a foto é buscada depois (cron de avisos).
+ * Vínculo para completar depois: a Steam está fora do ar ou limitando as consultas.
+ * Com SteamID64 o número já fica gravado; com apelido (…/id/nick) fica só o link,
+ * e o número e a foto são buscados depois (cron de avisos). steam_synced_at fica vazio.
  */
-export function offlineSteamProfile(input: SteamInput, error: unknown): SteamProfile | null {
-  return input.kind === "id64" && error instanceof SteamTemporaryError
-    ? { steamId: input.value, nickname: null, avatarUrl: null, profileUrl: steamProfileUrl(input.value)! }
-    : null;
+export function pendingSteamLink(
+  input: SteamInput,
+  error: unknown,
+): { steamId: string | null; steamUrl: string } | null {
+  if (!(error instanceof SteamTemporaryError)) return null;
+  return input.kind === "id64"
+    ? { steamId: input.value, steamUrl: steamProfileUrl(input.value)! }
+    : { steamId: null, steamUrl: `https://steamcommunity.com/id/${encodeURIComponent(input.value)}` };
 }

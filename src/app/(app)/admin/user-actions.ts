@@ -6,7 +6,7 @@ import { randomInt } from "node:crypto";
 import { revalidatePath } from "@/lib/shared-cache";
 import { canManageAdmins, isSuperAdminEmail, isPlatformAdmin } from "@/lib/auth/permissions";
 import { validateDisplayName, validatePassword } from "@/lib/auth/validation";
-import { fetchSteamProfile, offlineSteamProfile, parseSteamInput } from "@/lib/integrations/steam";
+import { fetchSteamProfile, parseSteamInput, pendingSteamLink } from "@/lib/integrations/steam";
 import { resolveTwitchLogin } from "@/services/twitch";
 import { resolveYoutubeChannel } from "@/services/youtube";
 import { youtubeChannelUrl } from "@/lib/youtube";
@@ -102,8 +102,12 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
   } else {
     const parsed = parseSteamInput(steamInput);
     if (!parsed) return { ok: false, message: "Link da Steam inválido. Ex.: https://steamcommunity.com/id/seunick" };
+    // Mesmo link já salvo (com número, ou apelido ainda aguardando a Steam): não busca de novo.
     const sameLink =
-      current?.steam_url && parsed.kind === "id64" && current.steam_url.endsWith(`/profiles/${parsed.value}`);
+      !!current?.steam_url &&
+      (parsed.kind === "id64"
+        ? current.steam_url.endsWith(`/profiles/${parsed.value}`)
+        : current.steam_url.toLowerCase().endsWith(`/id/${encodeURIComponent(parsed.value)}`.toLowerCase()));
     if (!sameLink) {
       try {
         const p = await fetchSteamProfile(parsed);
@@ -114,10 +118,10 @@ export async function updateUserData(userId: string, input: UserDataInput): Prom
           steam_synced_at: new Date().toISOString(),
         };
       } catch (e) {
-        // Link com SteamID e a Steam limitando as consultas: vincula agora, a foto vem depois.
-        const offline = offlineSteamProfile(parsed, e);
-        if (offline) {
-          steamPatch = { steam_id: offline.steamId, steam_url: offline.profileUrl, steam_synced_at: null };
+        // Steam limitando as consultas: vincula o link agora; número (se faltar) e foto vêm depois.
+        const pending = pendingSteamLink(parsed, e);
+        if (pending) {
+          steamPatch = { steam_id: pending.steamId, steam_url: pending.steamUrl, steam_synced_at: null };
           steamLater = true;
         } else
           return {

@@ -45,7 +45,8 @@
     "test:patentes": "node --import tsx --test src/lib/ranks.test.mts",
     "test:recap": "node --import tsx --test src/lib/recap.test.mts",
     "test:recordes": "node --import tsx --test src/lib/records.test.mts",
-    "test:rivalidades": "node --import tsx --test src/lib/rivalries.test.mts"
+    "test:rivalidades": "node --import tsx --test src/lib/rivalries.test.mts",
+    "test:steam": "node --import tsx --test src/lib/integrations/steam.test.mts"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",
