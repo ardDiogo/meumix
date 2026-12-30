@@ -27,6 +27,12 @@ export type RecordKey =
   | "captainLosses"
   | "lanternStreak"
   | "worstWinRate"
+  | "bestKd"
+  | "mostAssists"
+  | "fewestDeaths"
+  | "bestWinRate"
+  | "captainWins"
+  | "mostMixes"
   | "firstDeaths";
 
 export interface RecordHolder {
@@ -65,6 +71,9 @@ interface Line {
   clutches: number | null;
   hs: number | null;
   kd: number | null;
+  /** KD para o melhor KD: mínimo de rounds e ao menos 3 mortes. */
+  kdBest: number | null;
+  assists: number;
   /** Rounds jogados (0 quando o placar não tem o dado). */
   rounds: number;
   firstDeaths: number | null;
@@ -107,6 +116,8 @@ function linesOf(mix: Mix): Line[] {
           : null,
       rounds,
       firstDeaths: rows.every((r) => r.firstDeaths != null) ? sum(rows.map((r) => r.firstDeaths!)) : null,
+      assists,
+      kdBest: rounds >= RECORD_MIN.kdRounds && deaths >= 3 ? r2(kills / deaths) : null,
       kd: rounds >= RECORD_MIN.kdRounds && deaths >= RECORD_MIN.kdDeaths ? r2(kills / deaths) : null,
     });
   }
@@ -415,30 +426,74 @@ export function computeRecords(
       e.last = mix;
       wr.set(id, e);
     }
-  const worst = [...wr.entries()]
+  const rates = [...wr.entries()]
     .filter(([, e]) => e.mixes >= RECORD_MIN.winRateMixes)
-    .map(([playerId, e]) => ({ playerId, pct: Math.round((e.wins / e.mixes) * 100), e }))
-    .sort((a, b) => a.pct - b.pct || b.e.mixes - a.e.mixes || a.playerId.localeCompare(b.playerId))[0];
-  if (worst)
-    out.push({
-      key: "worstWinRate",
-      holder: {
-        playerId: worst.playerId,
-        value: worst.pct,
-        mixId: null,
-        mapId: null,
-        date: worst.e.last.scheduledAt,
-        count: worst.e.mixes,
-      },
-      previous: null,
-    });
+    .map(([playerId, e]) => ({ playerId, pct: Math.round((e.wins / e.mixes) * 100), e }));
+  const rateRecord = (key: RecordKey, dir: 1 | -1) => {
+    const best = [...rates].sort(
+      (a, b) => dir * (a.pct - b.pct) || b.e.mixes - a.e.mixes || a.playerId.localeCompare(b.playerId),
+    )[0];
+    if (best)
+      out.push({
+        key,
+        holder: {
+          playerId: best.playerId,
+          value: best.pct,
+          mixId: null,
+          mapId: null,
+          date: best.e.last.scheduledAt,
+          count: best.e.mixes,
+        },
+        previous: null,
+      });
+  };
+  rateRecord("worstWinRate", 1);
+  rateRecord("bestWinRate", -1);
+
+  // Mais pontos do hall da fama.
+  add(
+    "bestKd",
+    track(
+      pick((l) => l.kdBest),
+      gt,
+    ),
+  );
+  add(
+    "mostAssists",
+    track(
+      pick((l) => l.assists),
+      gt,
+    ),
+  );
+  add(
+    "fewestDeaths",
+    track(
+      pick((l) => (full(l) ? l.deaths : null)),
+      lt,
+    ),
+    false,
+  );
+  add(
+    "captainWins",
+    track(
+      counter((m, id) => m.teams.some((t) => t.captainId === id) && playerResult(m, id) === "win"),
+      gt,
+    ),
+  );
+  add(
+    "mostMixes",
+    track(
+      counter((m, id) => playerResult(m, id) != null),
+      gt,
+    ),
+  );
   return out;
 }
 
 /** O recorde batido mais recentemente (com dono anterior), se foi nos últimos `days` dias. */
 export function latestBroken(records: LeagueRecord[], now: Date, days = 7) {
   const since = now.getTime() - days * 86_400_000;
-  const fame = records.filter((r) => !SHAME_KEYS.has(r.key) && r.previous && r.holder.date);
+  const fame = records.filter((r) => !SHAME_KEYS.has(r.key) && !TALLY_KEYS.has(r.key) && r.previous && r.holder.date);
   const recent = fame.filter((r) => new Date(r.holder.date!).getTime() >= since);
   return recent.sort((a, b) => b.holder.date!.localeCompare(a.holder.date!))[0] ?? null;
 }
@@ -457,4 +512,16 @@ export const SHAME_KEYS: ReadonlySet<RecordKey> = new Set([
   "lanternStreak",
   "worstWinRate",
   "firstDeaths",
+]);
+
+/** Totais e médias do período: o líder muda aos poucos, então não viram "recorde quebrado" nem "Novo". */
+export const TALLY_KEYS: ReadonlySet<RecordKey> = new Set([
+  "mvps",
+  "captainWins",
+  "mostMixes",
+  "bestWinRate",
+  "lanterns",
+  "captainLosses",
+  "worstWinRate",
+  "baiter",
 ]);

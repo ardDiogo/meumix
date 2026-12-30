@@ -191,6 +191,33 @@ describe("hall da vergonha", () => {
   });
 });
 
+describe("hall da fama: novos", () => {
+  it("melhor KD, assistências, menos mortes, aproveitamento, capitão e mixes jogados", () => {
+    const ms = [1, 2, 3, 4, 5].map((d) =>
+      mix(
+        d,
+        "A",
+        ["x", "w"],
+        ["y"],
+        [
+          { playerId: "x", kills: 30, deaths: 5, assists: 2, roundsPlayed: 21 },
+          { playerId: "w", kills: 10, deaths: 4, assists: 9, roundsPlayed: 21 },
+          { playerId: "y", kills: 40, deaths: 2, assists: 0, roundsPlayed: 10 },
+        ],
+      ),
+    );
+    const rs = computeRecords(ms, []);
+    assert.equal(get(rs, "bestKd")!.holder.playerId, "x");
+    assert.equal(get(rs, "bestKd")!.holder.value, 6);
+    assert.equal(get(rs, "mostAssists")!.holder.playerId, "w");
+    assert.equal(get(rs, "fewestDeaths")!.holder.playerId, "w");
+    assert.equal(get(rs, "bestWinRate")!.holder.value, 100);
+    assert.equal(get(rs, "captainWins")!.holder.playerId, "x");
+    assert.equal(get(rs, "captainWins")!.holder.value, 5);
+    assert.equal(get(rs, "mostMixes")!.holder.value, 5);
+  });
+});
+
 describe("baiter", () => {
   it("menor média de first kills, com mínimo de mixes e só com o dado", () => {
     const ms = [1, 2, 3, 4, 5].map((d) =>

@@ -2,6 +2,10 @@ import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
   ArrowDownRight,
+  CalendarCheck,
+  Handshake,
+  Shield,
+  Swords,
   BatteryLow,
   ChartColumn,
   CircleSlash,
@@ -26,7 +30,14 @@ import { Lantern } from "@/components/ui/lantern";
 import { formatDate, formatDecimal, formatInt, formatSigned } from "@/lib/format";
 import { mapName } from "@/lib/maps";
 import { playerHref } from "@/lib/player-slug";
-import { RECORD_MIN, SHAME_KEYS, type LeagueRecord, type RecordHolder, type RecordKey } from "@/lib/records";
+import {
+  RECORD_MIN,
+  SHAME_KEYS,
+  TALLY_KEYS,
+  type LeagueRecord,
+  type RecordHolder,
+  type RecordKey,
+} from "@/lib/records";
 import { cn } from "@/lib/utils";
 import type { Player } from "@/types/domain";
 
@@ -48,6 +59,24 @@ const META: Record<RecordKey, Meta> = {
   eloGain: { title: "Maior subida de ELO num mix", unit: "ELO", icon: TrendingUp, format: (n) => `+${formatInt(n)}` },
   clutches: { title: "Mais clutches num mix", unit: "clutches", icon: ShieldCheck, format: formatInt },
   mvps: { title: "Mais MVPs", unit: "MVPs", icon: Trophy, format: formatInt, span: "total" },
+  bestKd: { title: "Melhor KD num mix", unit: "KD", icon: Swords, format: (n) => formatDecimal(n, 2) },
+  mostAssists: { title: "Mais assistências num mix", unit: "assists", icon: Handshake, format: formatInt },
+  fewestDeaths: { title: "Menos mortes num mix", unit: "mortes", icon: Shield, format: formatInt },
+  bestWinRate: {
+    title: "Melhor aproveitamento",
+    unit: "vitórias",
+    icon: Percent,
+    format: (n) => `${formatInt(n)}%`,
+    span: "average",
+  },
+  captainWins: { title: "Capitão com mais vitórias", unit: "vitórias", icon: Crown, format: formatInt, span: "total" },
+  mostMixes: {
+    title: "Rato de mix · mais mixes jogados",
+    unit: "mixes",
+    icon: CalendarCheck,
+    format: formatInt,
+    span: "total",
+  },
   hs: {
     title: "Maior % de HS num mix",
     unit: "HS",
@@ -113,6 +142,12 @@ const ORDER: RecordKey[] = [
   "eloGain",
   "clutches",
   "mvps",
+  "bestKd",
+  "mostAssists",
+  "fewestDeaths",
+  "bestWinRate",
+  "captainWins",
+  "mostMixes",
   "hs",
   "worstKd",
   "mostDeaths",
@@ -155,6 +190,11 @@ function Icon({ icon: Glyph }: { icon: Meta["icon"] }) {
   );
 }
 
+/** Recorde de um mix leva ao mix; sequências e totais, ao perfil do jogador. */
+function target(r: LeagueRecord, player: Player) {
+  return r.holder.mixId && !META[r.key].span ? `/mixes/${r.holder.mixId}` : playerHref(player);
+}
+
 export function LeagueRecords({
   records,
   latest,
@@ -173,7 +213,7 @@ export function LeagueRecords({
   const sorted = ORDER.flatMap((k) => records.filter((r) => r.key === k && byId.has(r.holder.playerId)));
   const fame = sorted.filter((r) => !SHAME_KEYS.has(r.key));
   const shame = sorted.filter((r) => SHAME_KEYS.has(r.key));
-  const isNew = (r: LeagueRecord) => !!r.holder.date && new Date(r.holder.date) >= newSince;
+  const isNew = (r: LeagueRecord) => !TALLY_KEYS.has(r.key) && !!r.holder.date && new Date(r.holder.date) >= newSince;
   const name = (h: RecordHolder | null) => (h ? (byId.get(h.playerId)?.nickname ?? "ex-jogador") : null);
 
   if (!sorted.length)
@@ -228,11 +268,14 @@ export function LeagueRecords({
             const player = byId.get(r.holder.playerId)!;
             const ctx = context(meta, r.holder);
             return (
-              <article
+              <Link
+                prefetch={false}
                 key={r.key}
+                href={target(r, player)}
+                title={r.holder.mixId && !meta.span ? "Ver o mix" : "Ver o jogador"}
                 className={cn(
-                  "flex flex-col gap-2.5 rounded-xl border bg-surface p-3 sm:gap-3 sm:p-4",
-                  isNew(r) ? "border-brand" : "border-border",
+                  "group flex flex-col gap-2.5 rounded-xl border bg-surface p-3 transition-colors hover:bg-surface-2 sm:gap-3 sm:p-4",
+                  isNew(r) ? "border-brand" : "border-border hover:border-brand/50",
                 )}
               >
                 <div className="flex items-center gap-2">
@@ -250,11 +293,7 @@ export function LeagueRecords({
                   </span>
                   <span className="text-sm text-subtle">{meta.unit}</span>
                 </div>
-                <Link
-                  prefetch={false}
-                  href={playerHref(player)}
-                  className="group flex min-w-0 items-center gap-3 rounded-sm"
-                >
+                <div className="flex min-w-0 items-center gap-3">
                   <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-14 sm:text-lg" />
                   <span className="flex min-w-0 flex-col">
                     <span
@@ -273,13 +312,13 @@ export function LeagueRecords({
                     </span>
                     <span className="text-xs text-subtle">{meta.unit}</span>
                   </span>
-                </Link>
+                </div>
                 <p className="mt-auto border-t border-border pt-2 text-[11px] text-subtle sm:text-xs">
                   {r.previous
                     ? `antes: ${meta.format(r.previous.value)} · ${name(r.previous)}`
                     : (meta.hint ?? "primeiro a marcar")}
                 </p>
-              </article>
+              </Link>
             );
           })}
         </div>
@@ -297,31 +336,28 @@ export function LeagueRecords({
               const player = byId.get(r.holder.playerId)!;
               const ctx = context(meta, r.holder);
               return (
-                <div
+                <Link
+                  prefetch={false}
                   key={r.key}
-                  className="flex min-w-0 items-center gap-3 rounded-xl border border-loss/30 bg-loss/5 p-3"
+                  href={target(r, player)}
+                  title={r.holder.mixId && !meta.span ? "Ver o mix" : "Ver o jogador"}
+                  className="group flex min-w-0 items-center gap-3 rounded-xl border border-loss/30 bg-loss/5 p-3 transition-colors hover:border-loss/60 hover:bg-loss/10"
                 >
-                  <Link prefetch={false} href={playerHref(player)} tabIndex={-1} aria-hidden className="shrink-0">
-                    <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-12" />
-                  </Link>
+                  <Avatar name={player.nickname} src={player.avatarUrl} size="md" className="sm:size-12" />
                   <div className="flex min-w-0 flex-1 flex-col">
                     <span className="flex items-center gap-1.5 text-xs text-muted">
                       <ShameGlyph icon={meta.icon} />
                       {meta.title}
                     </span>
-                    <Link
-                      prefetch={false}
-                      href={playerHref(player)}
-                      className="truncate text-sm font-semibold hover:text-brand"
-                    >
+                    <span className="truncate text-sm font-semibold group-hover:text-brand">
                       {player.nickname}
                       {ctx && <span className="font-normal text-subtle"> · {ctx}</span>}
-                    </Link>
+                    </span>
                   </div>
                   <span className="font-display text-2xl font-bold text-loss tabular">
                     {meta.format(r.holder.value)}
                   </span>
-                </div>
+                </Link>
               );
             })}
           </div>
