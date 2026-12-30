@@ -54,6 +54,14 @@ export async function loadBalancePlayers(
   });
 }
 
+/** Força de cada jogador (a mesma do balanceamento do mix), para a simulação do draft do campeonato. */
+export async function playerStrengths(ids: string[]): Promise<Record<string, number>> {
+  const client = await readClient();
+  if (!client || !ids.length) return {};
+  const players = await loadBalancePlayers(client, ids);
+  return Object.fromEntries(players.map((p) => [p.id, playerStrength(p)]));
+}
+
 /** Chance do time A com os dados atuais dos jogadores. */
 export async function teamWinProbability(teamA: string[], teamB: string[], scheduleId: string | null = null) {
   const client = await readClient();

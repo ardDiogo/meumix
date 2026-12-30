@@ -7,6 +7,7 @@ import { rosterIssues } from "@/lib/championship";
 import { potIssues } from "@/lib/championship-draft";
 import { getChampionship, getDraft, getRoster } from "@/services/championships";
 import { getDataSource } from "@/services";
+import { playerStrengths } from "@/services/team-suggestion";
 
 export const metadata = { title: "Draft do campeonato" };
 
@@ -47,6 +48,10 @@ export default async function DraftPage({ params }: PageProps<"/campeonatos/[slu
       </Card>
     );
   const byId = new Map(all.map((p) => [p.id, p]));
+  const strengths =
+    draft.status == null
+      ? await playerStrengths(players.map((p) => p.userId)).catch(() => ({}) as Record<string, number>)
+      : {};
   const captains = new Set(teams.map((t) => t.captainId).filter((x): x is string => !!x));
   const issues = [...rosterIssues(c, teams, players), ...potIssues(players, captains, c.potCount, c.teamCount)];
   const boardPlayers = players.map((p) => ({
@@ -68,6 +73,7 @@ export default async function DraftPage({ params }: PageProps<"/campeonatos/[slu
             ),
           )}
           issues={issues}
+          strengths={strengths}
         />
       )}
       <DraftBoard

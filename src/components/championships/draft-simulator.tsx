@@ -1,7 +1,20 @@
 "use client";
 
-import { ArrowDown, ArrowUp, Crown, FlaskConical, Play, RotateCcw, Shuffle, Undo2, Wand2, X } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Crown,
+  FlaskConical,
+  Play,
+  RotateCcw,
+  Scale,
+  Shuffle,
+  Undo2,
+  Wand2,
+  X,
+} from "lucide-react";
 import { useState } from "react";
+import { averageChance, balanceByPots } from "@/lib/championship-balance";
 import { snakeSlot } from "@/lib/championship-draft";
 import { cn } from "@/lib/utils";
 import { Avatar } from "../ui/avatar";
@@ -32,6 +45,7 @@ export function DraftSimulator({
   potCount,
   elos,
   issues,
+  strengths = {},
 }: {
   teams: BoardTeam[];
   players: BoardPlayer[];
@@ -40,6 +54,8 @@ export function DraftSimulator({
   elos: Record<string, number>;
   /** O que falta (capitães, potes): com pendência, a simulação não abre. */
   issues: string[];
+  /** Força de cada jogador, a mesma do balanceamento do mix (para o 50% × 50%). */
+  strengths?: Record<string, number>;
 }) {
   const [open, setOpen] = useState(false);
   const [order, setOrder] = useState(() => teams.map((t) => t.id));
@@ -103,6 +119,42 @@ export function DraftSimulator({
     [a[i], a[j]] = [a[j]!, a[i]!];
     setOrder(a);
   };
+
+  const hasStrength = Object.keys(strengths).length > 0;
+  const strengthOf = (id: string | null | undefined) => (id ? (strengths[id] ?? 0) : 0);
+
+  /** Times equilibrados (50% × 50% entre todos), um jogador de cada pote por time, na ordem da serpentina. */
+  const balance = () => {
+    const pots = Array.from({ length: potCount }, (_, k) =>
+      pool.filter((p) => p.pot === k + 1).map((p) => ({ id: p.userId, strength: strengthOf(p.userId) })),
+    );
+    const r = balanceByPots(
+      order.map((id) => ({ id, captain: strengthOf(teamById.get(id)?.captainId) })),
+      pots,
+    );
+    if (!r) return;
+    setStarted(true);
+    setPicks(
+      Array.from({ length: total }, (_, k) => {
+        const slot = snakeSlot(k + 1, order);
+        return { teamId: slot.teamId, userId: r.rosters[slot.teamId]![slot.pot - 1]!, pot: slot.pot, auto: false };
+      }),
+    );
+  };
+
+  /** Chance média de cada time contra os outros (mesma conta do mix); só com os elencos completos. */
+  const chances =
+    hasStrength && picks.length === total
+      ? averageChance(
+          Object.fromEntries(
+            order.map((id) => [
+              id,
+              strengthOf(teamById.get(id)?.captainId) +
+                picks.filter((p) => p.teamId === id).reduce((s, p) => s + strengthOf(p.userId), 0),
+            ]),
+          ),
+        )
+      : null;
 
   const reset = () => {
     setPicks([]);
@@ -195,6 +247,9 @@ export function DraftSimulator({
               <Button variant="outline" size="sm" onClick={() => setOrder(shuffle(order))}>
                 <Shuffle /> Sortear ordem
               </Button>
+              <Button variant="outline" size="sm" disabled={!hasStrength} onClick={balance}>
+                <Scale /> Balancear (50% × 50%)
+              </Button>
               <Button
                 variant="primary"
                 size="sm"
@@ -230,6 +285,9 @@ export function DraftSimulator({
                   <Wand2 /> Completar aleatório
                 </Button>
               )}
+              <Button variant="outline" size="sm" disabled={!hasStrength} onClick={balance}>
+                <Scale /> Balancear (50% × 50%)
+              </Button>
               <Button variant="outline" size="sm" disabled={!picks.some((p) => !p.auto)} onClick={undo}>
                 <Undo2 /> Desfazer
               </Button>
@@ -274,6 +332,15 @@ export function DraftSimulator({
               </div>
             )}
 
+            {chances && (
+              <p className="text-sm text-muted">
+                Equilíbrio: chance média de cada time contra os outros, de{" "}
+                <b className="text-fg tabular">{Math.round(Math.min(...Object.values(chances)) * 100)}%</b> a{" "}
+                <b className="text-fg tabular">{Math.round(Math.max(...Object.values(chances)) * 100)}%</b> (o ideal é
+                todos em 50%).
+              </p>
+            )}
+
             {/* Times */}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {order.map((id, i) => {
@@ -293,6 +360,14 @@ export function DraftSimulator({
                       <TeamLogo team={t} size={22} />
                       <span className="min-w-0 flex-1 truncate text-sm font-semibold">{t.name}</span>
                       {avg != null && <span className="text-[11px] text-muted tabular">ELO médio {avg}</span>}
+                      {chances && (
+                        <span
+                          className="rounded bg-surface-3 px-1.5 py-0.5 text-[11px] font-semibold tabular"
+                          title="Chance média contra cada um dos outros times (mesma conta do mix)"
+                        >
+                          {Math.round(chances[id]! * 100)}%
+                        </span>
+                      )}
                       <span className="text-xs font-semibold text-muted">{i + 1}º</span>
                     </div>
                     <ul className="divide-y divide-border border-t border-border text-sm">
