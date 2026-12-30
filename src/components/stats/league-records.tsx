@@ -1,7 +1,15 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
 import {
+  ArrowDownRight,
+  BatteryLow,
   ChartColumn,
+  CircleSlash,
+  Crown,
+  DoorOpen,
+  HeartCrack,
+  Percent,
+  StarOff,
   Crosshair,
   Flame,
   Footprints,
@@ -15,7 +23,7 @@ import {
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Lantern } from "@/components/ui/lantern";
-import { formatDate, formatDecimal, formatInt } from "@/lib/format";
+import { formatDate, formatDecimal, formatInt, formatSigned } from "@/lib/format";
 import { mapName } from "@/lib/maps";
 import { playerHref } from "@/lib/player-slug";
 import { RECORD_MIN, SHAME_KEYS, type LeagueRecord, type RecordHolder, type RecordKey } from "@/lib/records";
@@ -62,6 +70,38 @@ const META: Record<RecordKey, Meta> = {
     format: (n) => formatDecimal(n, 2),
     span: "average",
   },
+  mostDeaths: { title: "Mais mortes num mix", unit: "mortes", icon: HeartCrack, format: formatInt },
+  fewestKills: { title: "Menos kills num mix", unit: "kills", icon: CircleSlash, format: formatInt },
+  lowestAdr: {
+    title: "Turista · menor ADR num mix",
+    unit: "ADR",
+    icon: BatteryLow,
+    format: (n) => formatDecimal(n, 1),
+  },
+  eloDrop: { title: "Maior queda de ELO num mix", unit: "ELO", icon: ArrowDownRight, format: formatSigned },
+  worstRating: { title: "Pior nota num mix", unit: "nota", icon: StarOff, format: (n) => formatDecimal(n, 2) },
+  captainLosses: {
+    title: "Capitão com mais derrotas",
+    unit: "derrotas",
+    icon: Crown,
+    format: formatInt,
+    span: "total",
+  },
+  lanternStreak: {
+    title: "Mais lanternas seguidas",
+    unit: "seguidas",
+    icon: "lantern",
+    format: formatInt,
+    span: "streak",
+  },
+  worstWinRate: {
+    title: "Pior aproveitamento",
+    unit: "vitórias",
+    icon: Percent,
+    format: (n) => `${formatInt(n)}%`,
+    span: "average",
+  },
+  firstDeaths: { title: "Mais vezes morto primeiro num mix", unit: "vezes", icon: DoorOpen, format: formatInt },
   lanterns: { title: "Mais vezes lanterna", unit: "vezes", icon: "lantern", format: formatInt, span: "total" },
 };
 
@@ -75,9 +115,18 @@ const ORDER: RecordKey[] = [
   "mvps",
   "hs",
   "worstKd",
+  "mostDeaths",
+  "fewestKills",
+  "lowestAdr",
+  "worstRating",
+  "eloDrop",
   "lossStreak",
+  "worstWinRate",
+  "captainLosses",
   "lanterns",
+  "lanternStreak",
   "baiter",
+  "firstDeaths",
 ];
 
 /** Onde e quando: "Mirage · 29 dez", "de 03 nov a 01 dez" ou "até 29 dez". */
@@ -242,7 +291,7 @@ export function LeagueRecords({
             <h2 className="font-display text-sm font-semibold tracking-wide text-loss uppercase">Hall da vergonha</h2>
             <span className="text-xs text-subtle">Para a resenha</span>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {shame.map((r) => {
               const meta = META[r.key];
               const player = byId.get(r.holder.playerId)!;

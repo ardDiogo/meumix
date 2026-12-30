@@ -18,7 +18,16 @@ export type RecordKey =
   | "worstKd"
   | "lossStreak"
   | "lanterns"
-  | "baiter";
+  | "baiter"
+  | "mostDeaths"
+  | "fewestKills"
+  | "lowestAdr"
+  | "eloDrop"
+  | "worstRating"
+  | "captainLosses"
+  | "lanternStreak"
+  | "worstWinRate"
+  | "firstDeaths";
 
 export interface RecordHolder {
   playerId: ID;
@@ -29,7 +38,7 @@ export interface RecordHolder {
   date: string | null;
   /** Início da sequência (só nas sequências). */
   fromDate?: string | null;
-  /** Mixes que entraram na média (só no "baiter"). */
+  /** Mixes que entraram na média (baiter e aproveitamento). */
   count?: number;
 }
 
@@ -41,7 +50,7 @@ export interface LeagueRecord {
 }
 
 /** Mínimos para o número valer como recorde. */
-export const RECORD_MIN = { hsKills: 15, kdRounds: 16, kdDeaths: 10, baiterMixes: 5 } as const;
+export const RECORD_MIN = { hsKills: 15, kdRounds: 16, kdDeaths: 10, baiterMixes: 5, winRateMixes: 5 } as const;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -56,6 +65,9 @@ interface Line {
   clutches: number | null;
   hs: number | null;
   kd: number | null;
+  /** Rounds jogados (0 quando o placar não tem o dado). */
+  rounds: number;
+  firstDeaths: number | null;
 }
 
 /** Números de cada jogador em cada mix (soma dos mapas). */
@@ -93,6 +105,8 @@ function linesOf(mix: Mix): Line[] {
         hsAll && kills >= RECORD_MIN.hsKills
           ? Math.round((sum(rows.map((r) => r.headshotKills!)) / kills) * 100)
           : null,
+      rounds,
+      firstDeaths: rows.every((r) => r.firstDeaths != null) ? sum(rows.map((r) => r.firstDeaths!)) : null,
       kd: rounds >= RECORD_MIN.kdRounds && deaths >= RECORD_MIN.kdDeaths ? r2(kills / deaths) : null,
     });
   }
@@ -311,6 +325,113 @@ export function computeRecords(
       },
       previous: null,
     });
+
+  // Mais pontos do hall da vergonha. "Num mix" exige um mix inteiro (mínimo de rounds).
+  const full = (l: Line) => l.rounds >= RECORD_MIN.kdRounds;
+  add(
+    "mostDeaths",
+    track(
+      pick((l) => l.deaths),
+      gt,
+    ),
+  );
+  add(
+    "fewestKills",
+    track(
+      pick((l) => (full(l) ? l.kills : null)),
+      lt,
+    ),
+    false,
+  );
+  add(
+    "lowestAdr",
+    track(
+      pick((l) => (full(l) ? l.adr : null)),
+      lt,
+    ),
+    false,
+  );
+  const drop = track(
+    gains.filter((g) => g.value < 0),
+    lt,
+  );
+  add("eloDrop", drop, false);
+  add(
+    "worstRating",
+    track(
+      pick((l) => (full(l) ? l.rating : null)),
+      lt,
+    ),
+    false,
+  );
+  add(
+    "captainLosses",
+    track(
+      counter((m, id) => m.teams.some((t) => t.captainId === id) && playerResult(m, id) === "loss"),
+      gt,
+    ),
+  );
+  add(
+    "firstDeaths",
+    track(
+      pick((l) => l.firstDeaths),
+      gt,
+    ),
+  );
+
+  // Lanternas seguidas (nos mixes que o jogador jogou).
+  const lanternRuns: RecordHolder[] = [];
+  for (const id of players) {
+    let run = 0;
+    let start: Mix | null = null;
+    for (const mix of mixes) {
+      if (!playerResult(mix, id)) continue;
+      if (isLantern(mix, id)) {
+        if (!run) start = mix;
+        run++;
+        if (run >= 2)
+          lanternRuns.push({
+            playerId: id,
+            value: run,
+            mixId: mix.id,
+            mapId: null,
+            date: mix.scheduledAt,
+            fromDate: start!.scheduledAt,
+          });
+      } else run = 0;
+    }
+  }
+  add("lanternStreak", track(lanternRuns.sort(byHolderDate), gt));
+
+  // Pior aproveitamento: menor % de vitórias no período (mínimo de mixes).
+  const wr = new Map<ID, { wins: number; mixes: number; last: Mix }>();
+  for (const mix of mixes)
+    for (const id of mix.teams.flatMap((t) => t.playerIds)) {
+      const res = ok(id) ? playerResult(mix, id) : null;
+      if (!res) continue;
+      const e = wr.get(id) ?? { wins: 0, mixes: 0, last: mix };
+      if (res === "win") e.wins++;
+      e.mixes++;
+      e.last = mix;
+      wr.set(id, e);
+    }
+  const worst = [...wr.entries()]
+    .filter(([, e]) => e.mixes >= RECORD_MIN.winRateMixes)
+    .map(([playerId, e]) => ({ playerId, pct: Math.round((e.wins / e.mixes) * 100), e }))
+    .sort((a, b) => a.pct - b.pct || b.e.mixes - a.e.mixes || a.playerId.localeCompare(b.playerId))[0];
+  if (worst)
+    out.push({
+      key: "worstWinRate",
+      holder: {
+        playerId: worst.playerId,
+        value: worst.pct,
+        mixId: null,
+        mapId: null,
+        date: worst.e.last.scheduledAt,
+        count: worst.e.mixes,
+      },
+      previous: null,
+    });
   return out;
 }
 
@@ -322,4 +443,18 @@ export function latestBroken(records: LeagueRecord[], now: Date, days = 7) {
   return recent.sort((a, b) => b.holder.date!.localeCompare(a.holder.date!))[0] ?? null;
 }
 
-export const SHAME_KEYS: ReadonlySet<RecordKey> = new Set(["worstKd", "lossStreak", "lanterns", "baiter"]);
+export const SHAME_KEYS: ReadonlySet<RecordKey> = new Set([
+  "worstKd",
+  "lossStreak",
+  "lanterns",
+  "baiter",
+  "mostDeaths",
+  "fewestKills",
+  "lowestAdr",
+  "eloDrop",
+  "worstRating",
+  "captainLosses",
+  "lanternStreak",
+  "worstWinRate",
+  "firstDeaths",
+]);

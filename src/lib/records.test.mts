@@ -155,6 +155,42 @@ describe("computeRecords", () => {
   });
 });
 
+describe("hall da vergonha", () => {
+  it("mortes, menos kills (mín. rounds), queda de ELO, capitão, lanternas seguidas, aproveitamento", () => {
+    const line = (playerId: string, kills: number, deaths: number, rounds = 21) => ({
+      playerId,
+      kills,
+      deaths,
+      roundsPlayed: rounds,
+      firstDeaths: playerId === "y" ? 6 : 1,
+    });
+    const ms = [1, 2, 3, 4, 5].map((d) =>
+      mix(d, "A", ["x", "w"], ["y", "z"], [line("x", 20, 10), line("w", 15, 12), line("y", 3, 22), line("z", 1, 5, 8)]),
+    );
+    const h = (playerId: string, d: number): EloHistoryEntry => ({
+      playerId,
+      communityId: "c",
+      mixId: ms[0].id,
+      date: "",
+      eloBefore: 500,
+      eloAfter: 500 + d,
+      result: "loss",
+    });
+    const rs = computeRecords(ms, [h("y", -30), h("z", -10), h("x", 25)]);
+    assert.equal(get(rs, "mostDeaths")!.holder.playerId, "y");
+    assert.equal(get(rs, "fewestKills")!.holder.playerId, "y");
+    assert.equal(get(rs, "fewestKills")!.holder.value, 3);
+    assert.equal(get(rs, "eloDrop")!.holder.value, -30);
+    assert.equal(get(rs, "captainLosses")!.holder.playerId, "y");
+    assert.equal(get(rs, "captainLosses")!.holder.value, 5);
+    assert.equal(get(rs, "lanternStreak")!.holder.playerId, "y");
+    assert.equal(get(rs, "lanternStreak")!.holder.value, 5);
+    assert.equal(get(rs, "worstWinRate")!.holder.value, 0);
+    assert.equal(get(rs, "worstWinRate")!.holder.count, 5);
+    assert.equal(get(rs, "firstDeaths")!.holder.playerId, "y");
+  });
+});
+
 describe("baiter", () => {
   it("menor média de first kills, com mínimo de mixes e só com o dado", () => {
     const ms = [1, 2, 3, 4, 5].map((d) =>
