@@ -663,14 +663,11 @@ function TeamHeader({
       <span className="min-w-0 truncate font-display text-xs font-semibold uppercase sm:text-sm">{title}</span>
       <span className="shrink-0 text-xs text-muted tabular">{count}/5</span>
       <span className="ml-auto hidden shrink-0 items-center gap-2 sm:flex">
-        {/* Com patentes: o selo da patente média e o ELO médio (dois times podem ter a mesma patente). */}
+        {/* Com patentes: só o selo da patente média (o nome e a faixa aparecem ao passar o mouse). */}
         {averages && ranks ? (
           <span className="hidden items-center gap-1.5 text-[11px] text-muted tabular sm:inline-flex">
             Média
             <RankImage rank={rankForElo(averages.elo, ranks)} size="sm" className="-my-1" />
-            <span>
-              ELO <b className="text-xs text-fg">{averages.elo.toLocaleString("pt-BR")}</b>
-            </span>
           </span>
         ) : averages && showElo && avgLevel != null ? (
           <span className="hidden text-right text-[11px] text-muted tabular sm:inline">
