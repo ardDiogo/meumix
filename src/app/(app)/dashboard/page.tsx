@@ -38,6 +38,8 @@ import { getDashboard } from "@/services/queries";
 import { getFeatures } from "@/services/features";
 import { RECAP_YEAR } from "@/lib/recap";
 import { mixHref } from "@/lib/mix-slug";
+import { computeRivalries } from "@/lib/rivalries";
+import { RivalriesCard } from "@/components/dashboard/rivalries-card";
 
 export const metadata: Metadata = {
   title: "Dashboard",
@@ -132,14 +134,18 @@ export default async function DashboardPage() {
     player.id,
     recent.map((r) => r.mix),
   );
-  const [levels, elos, players, ranks, features] = await Promise.all([
+  const [levels, elos, players, ranks, features, finished] = await Promise.all([
     getLevels(),
     ds.getElos(),
     ds.listPlayers(),
     getRanks().catch(() => null),
     getFeatures().catch(() => null),
+    ds.listMixes({ status: "finished" }).catch(() => []),
   ]);
   const nowMs = ds.now().getTime();
+  // Carrasco, freguês, parceiro e pé-frio (só jogadores com conta).
+  const playerById = new Map(players.map((p) => [p.id, p]));
+  const rivals = computeRivalries(player.id, finished, (id) => playerById.has(id));
   // Quem está logo acima e logo abaixo no ranking da liga.
   const nickOf = new Map(players.map((p) => [p.id, p.nickname]));
   const ranked = [...elos.entries()].sort((x, y) => y[1] - x[1]);
@@ -348,8 +354,8 @@ export default async function DashboardPage() {
           </ul>
         </Card>
 
-        {/* Últimos mixes */}
-        <Card className="lg:col-span-2">
+        {/* Últimos mixes (no celular, depois das rivalidades) */}
+        <Card className="max-lg:order-1 lg:col-span-2">
           <CardHeader
             title="Últimos mixes"
             action={
@@ -370,8 +376,13 @@ export default async function DashboardPage() {
           />
         </Card>
 
-        {/* Nível */}
-        <LevelCard elo={elo} levels={levels} ranks={ranks} above={above} below={below} />
+        {/* Nível e rivalidades: na coluna da direita; no celular, rivalidades logo após os destaques. */}
+        <div className="contents lg:flex lg:flex-col lg:gap-4">
+          <div className="max-lg:order-1">
+            <LevelCard elo={elo} levels={levels} ranks={ranks} above={above} below={below} />
+          </div>
+          <RivalriesCard rivals={rivals} players={playerById} />
+        </div>
       </div>
     </>
   );

@@ -76,6 +76,8 @@ jobs:
         run: npm run test:recap
       - name: Recordes da liga
         run: npm run test:recordes
+      - name: Rivalidades
+        run: npm run test:rivalidades
       - name: Migrações e RLS (Postgres descartável)
         run: npm run test:rls
       - name: Consultas com volume de ~3 anos (função das médias = conta em JavaScript)
