@@ -2,10 +2,11 @@ import { Medal } from "lucide-react";
 import type { Metadata } from "next";
 import { PageHeader } from "@/components/page-header";
 import { RankImage } from "@/components/players/level-badge";
+import { RankGrid, type RankGridItem } from "@/components/ranks/rank-grid";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
+import { playerHref } from "@/lib/player-slug";
 import { nextRank, rankForElo } from "@/lib/ranks";
-import { cn } from "@/lib/utils";
 import { getDataSource } from "@/services";
 import { getSession } from "@/services/auth";
 import { getCurrentLeague } from "@/services/league";
@@ -16,11 +17,12 @@ export const metadata: Metadata = { title: "Patentes" };
 /** As 18 patentes, as faixas de ELO e quantos jogadores da liga estão em cada uma. */
 export default async function PatentesPage() {
   const ds = getDataSource();
-  const [ranks, elos, session, league] = await Promise.all([
+  const [ranks, elos, session, league, players] = await Promise.all([
     getRanks().catch(() => null),
     ds.getElos().catch(() => new Map<string, number>()),
     getSession().catch(() => null),
     getCurrentLeague().catch(() => null),
+    ds.listPlayers().catch(() => []),
   ]);
   if (!ranks) {
     return (
@@ -40,6 +42,24 @@ export default async function PatentesPage() {
     const r = rankForElo(e, ranks).rank;
     count.set(r, (count.get(r) ?? 0) + 1);
   }
+  // Quem está em cada patente (só jogadores com conta), do maior para o menor ELO.
+  const byRank = new Map<number, RankGridItem["players"]>();
+  for (const p of players) {
+    const elo = elos.get(p.id);
+    if (elo == null) continue;
+    const r = rankForElo(elo, ranks).rank;
+    const list = byRank.get(r) ?? [];
+    list.push({
+      id: p.id,
+      nickname: p.nickname,
+      avatarUrl: p.avatarUrl ?? null,
+      elo,
+      href: playerHref(p),
+      me: p.id === session?.id,
+    });
+    byRank.set(r, list);
+  }
+  for (const list of byRank.values()) list.sort((a, b) => b.elo - a.elo || a.nickname.localeCompare(b.nickname));
   const leagueName = league && !league.none ? league.name : null;
 
   return (
@@ -68,33 +88,17 @@ export default async function PatentesPage() {
           </div>
         </Card>
       )}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-        {ranks.map((r) => {
-          const n = count.get(r.rank) ?? 0;
-          const isMine = mine?.rank === r.rank;
-          return (
-            <Card
-              key={r.rank}
-              id={`patente-${r.rank}`}
-              className={cn(
-                "flex scroll-mt-24 flex-col items-center gap-2 p-3 text-center target:border-brand target:ring-1 target:ring-brand",
-                isMine && "border-brand",
-              )}
-            >
-              <RankImage rank={r} size="lg" className="h-auto max-w-full" />
-              <div className="font-semibold">{r.name}</div>
-              <div className="text-xs text-muted tabular">
-                ELO {r.min}
-                {r.rank === ranks.length ? "+" : `–${r.max}`}
-              </div>
-              <div className={cn("text-[11px] font-medium", n ? "text-fg" : "text-subtle")}>
-                {isMine ? "Você está aqui · " : ""}
-                {n} jogador{n === 1 ? "" : "es"}
-              </div>
-            </Card>
-          );
-        })}
-      </div>
+      <RankGrid
+        items={ranks.map((r) => ({
+          rank: r.rank,
+          name: r.name,
+          range: `${r.min}${r.rank === ranks.length ? "+" : `–${r.max}`}`,
+          image: <RankImage rank={r} size="lg" className="h-auto max-w-full" />,
+          count: count.get(r.rank) ?? 0,
+          isMine: mine?.rank === r.rank,
+          players: byRank.get(r.rank) ?? [],
+        }))}
+      />
     </>
   );
 }
