@@ -155,6 +155,29 @@ describe("computeRecords", () => {
   });
 });
 
+describe("baiter", () => {
+  it("menor média de first kills, com mínimo de mixes e só com o dado", () => {
+    const ms = [1, 2, 3, 4, 5].map((d) =>
+      mix(
+        d,
+        "A",
+        ["x", "y"],
+        ["z"],
+        [
+          { playerId: "x", kills: 10, firstKills: 1 },
+          { playerId: "y", kills: 10, firstKills: d === 5 ? 0 : 2 },
+          { playerId: "z", kills: 10 },
+        ],
+      ),
+    );
+    ms.push(mix(6, "A", ["w"], ["x"], [{ playerId: "w", kills: 10, firstKills: 0 }]));
+    const r = get(computeRecords(ms, []), "baiter")!;
+    assert.equal(r.holder.playerId, "x");
+    assert.equal(r.holder.value, 1);
+    assert.equal(r.holder.count, 5);
+  });
+});
+
 describe("latestBroken", () => {
   it("pega o recorde batido mais recente dentro da janela", () => {
     const ms = [

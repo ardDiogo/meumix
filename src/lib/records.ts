@@ -17,7 +17,8 @@ export type RecordKey =
   | "mvps"
   | "worstKd"
   | "lossStreak"
-  | "lanterns";
+  | "lanterns"
+  | "baiter";
 
 export interface RecordHolder {
   playerId: ID;
@@ -28,6 +29,8 @@ export interface RecordHolder {
   date: string | null;
   /** Início da sequência (só nas sequências). */
   fromDate?: string | null;
+  /** Mixes que entraram na média (só no "baiter"). */
+  count?: number;
 }
 
 export interface LeagueRecord {
@@ -38,7 +41,7 @@ export interface LeagueRecord {
 }
 
 /** Mínimos para o número valer como recorde. */
-export const RECORD_MIN = { hsKills: 15, kdRounds: 16, kdDeaths: 10 } as const;
+export const RECORD_MIN = { hsKills: 15, kdRounds: 16, kdDeaths: 10, baiterMixes: 5 } as const;
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
 const r2 = (n: number) => Math.round(n * 100) / 100;
@@ -276,6 +279,38 @@ export function computeRecords(
       gt,
     ),
   );
+
+  // Baiter: menor média de first kills por mix (só mixes com o dado; mínimo de mixes).
+  const fk = new Map<ID, { total: number; mixes: number; last: Mix }>();
+  for (const mix of mixes) {
+    for (const id of new Set(mix.stats.map((s) => s.playerId))) {
+      if (!ok(id)) continue;
+      const rows = statsForPlayer(mix, id);
+      if (!rows.length || rows.some((r) => r.firstKills == null)) continue;
+      const e = fk.get(id) ?? { total: 0, mixes: 0, last: mix };
+      e.total += sum(rows.map((r) => r.firstKills!));
+      e.mixes += 1;
+      e.last = mix;
+      fk.set(id, e);
+    }
+  }
+  const baiter = [...fk.entries()]
+    .filter(([, e]) => e.mixes >= RECORD_MIN.baiterMixes)
+    .map(([playerId, e]) => ({ playerId, avg: r2(e.total / e.mixes), e }))
+    .sort((a, b) => a.avg - b.avg || b.e.mixes - a.e.mixes || a.playerId.localeCompare(b.playerId))[0];
+  if (baiter)
+    out.push({
+      key: "baiter",
+      holder: {
+        playerId: baiter.playerId,
+        value: baiter.avg,
+        mixId: null,
+        mapId: null,
+        date: baiter.e.last.scheduledAt,
+        count: baiter.e.mixes,
+      },
+      previous: null,
+    });
   return out;
 }
 
@@ -287,4 +322,4 @@ export function latestBroken(records: LeagueRecord[], now: Date, days = 7) {
   return recent.sort((a, b) => b.holder.date!.localeCompare(a.holder.date!))[0] ?? null;
 }
 
-export const SHAME_KEYS: ReadonlySet<RecordKey> = new Set(["worstKd", "lossStreak", "lanterns"]);
+export const SHAME_KEYS: ReadonlySet<RecordKey> = new Set(["worstKd", "lossStreak", "lanterns", "baiter"]);

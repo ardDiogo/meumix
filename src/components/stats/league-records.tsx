@@ -4,6 +4,7 @@ import {
   ChartColumn,
   Crosshair,
   Flame,
+  Footprints,
   ShieldCheck,
   Skull,
   Star,
@@ -27,7 +28,7 @@ type Meta = {
   icon: LucideIcon | "lantern";
   format: (n: number) => string;
   /** Período em vez de um mix (sequências e totais). */
-  span?: "streak" | "total";
+  span?: "streak" | "total" | "average";
   hint?: string;
 };
 
@@ -54,6 +55,13 @@ const META: Record<RecordKey, Meta> = {
     format: formatInt,
     span: "streak",
   },
+  baiter: {
+    title: "Baiter · menos first kills por mix",
+    unit: "FK/mix",
+    icon: Footprints,
+    format: (n) => formatDecimal(n, 2),
+    span: "average",
+  },
   lanterns: { title: "Mais vezes lanterna", unit: "vezes", icon: "lantern", format: formatInt, span: "total" },
 };
 
@@ -69,6 +77,7 @@ const ORDER: RecordKey[] = [
   "worstKd",
   "lossStreak",
   "lanterns",
+  "baiter",
 ];
 
 /** Onde e quando: "Mirage · 29 dez", "de 03 nov a 01 dez" ou "até 29 dez". */
@@ -76,6 +85,7 @@ function context(meta: Meta, h: RecordHolder) {
   if (!h.date) return null;
   if (meta.span === "streak") return h.fromDate ? `de ${formatDate(h.fromDate)} a ${formatDate(h.date)}` : null;
   if (meta.span === "total") return `até ${formatDate(h.date)}`;
+  if (meta.span === "average") return h.count ? `em ${formatInt(h.count)} mixes` : null;
   return [h.mapId ? mapName(h.mapId) : null, formatDate(h.date)].filter(Boolean).join(" · ");
 }
 
@@ -232,7 +242,7 @@ export function LeagueRecords({
             <h2 className="font-display text-sm font-semibold tracking-wide text-loss uppercase">Hall da vergonha</h2>
             <span className="text-xs text-subtle">Para a resenha</span>
           </div>
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             {shame.map((r) => {
               const meta = META[r.key];
               const player = byId.get(r.holder.playerId)!;
