@@ -8,10 +8,12 @@ import { Logo } from "@/components/brand/logo";
  */
 export const metadata: Metadata = {
   title: "Copa Lanterna: como funciona",
-  description: "6 times, todo mundo joga toda semana. Fase de pontos, mata-mata e troféus, tudo em MD3 na GC.",
+  description:
+    "6 times, todo mundo joga toda semana, sem inscrição: vale a honra, a glória e a zoeira. Tudo em MD3 na GC.",
   openGraph: {
     title: "Copa Lanterna: como funciona",
-    description: "6 times, todo mundo joga toda semana. Fase de pontos, mata-mata e troféus, tudo em MD3 na GC.",
+    description:
+      "6 times, todo mundo joga toda semana, sem inscrição: vale a honra, a glória e a zoeira. Tudo em MD3 na GC.",
   },
 };
 
@@ -139,6 +141,7 @@ const RULES: [string, string][] = [
     "Os critérios da tabela que já existe no MeuMix: pontos, confronto direto, saldo de rounds e rounds vencidos.",
   ],
   ["Quem chega depois", "O 31º jogador em diante entra como substituto e ajuda a cobrir faltas."],
+  ["Inscrição", "Gratuita. Não tem taxa nem prêmio em dinheiro: vale a honra, a glória e a zoeira."],
 ];
 
 export default function CopaLanternaPage() {
@@ -175,6 +178,19 @@ export default function CopaLanternaPage() {
             </div>
           </div>
         </header>
+
+        <section className="flex flex-col gap-1.5 rounded-2xl border border-brand/55 bg-brand/10 px-5 py-4 sm:flex-row sm:items-center sm:gap-4">
+          <Trophy className="size-8 shrink-0 text-brand" aria-hidden />
+          <div>
+            <div className="font-display text-lg font-bold sm:text-xl">
+              Sem inscrição, sem dinheiro: vale a honra, a glória e a zoeira
+            </div>
+            <p className="text-sm leading-relaxed text-muted">
+              Ninguém paga nada para jogar. O prêmio é o troféu no perfil, o direito de tirar onda o ano inteiro e a
+              resenha no grupo.
+            </p>
+          </div>
+        </section>
 
         <section className="grid gap-4 md:grid-cols-2">
           <div className={`${card} flex flex-col gap-3.5 p-5`}>
@@ -278,10 +294,10 @@ export default function CopaLanternaPage() {
 
         <section className="grid gap-4 lg:grid-cols-2">
           <div className={`${card} flex flex-col gap-3.5 p-5`}>
-            <h2 className="font-display text-xl font-bold">Pódio</h2>
+            <h2 className="font-display text-xl font-bold">Pódio: só honra, nada de dinheiro</h2>
             {[
-              ["#f5c84c", "1º lugar", "Troféu de campeão da Copa Lanterna"],
-              ["#c9ced6", "2º lugar", "Troféu de vice"],
+              ["#f5c84c", "1º lugar", "Troféu de campeão da Copa Lanterna e a glória eterna"],
+              ["#c9ced6", "2º lugar", "Troféu de vice (e a zoeira de quem bateu na trave)"],
               ["#cd8b5a", "3º lugar", "Troféu de bronze"],
             ].map(([c, pos, txt]) => (
               <div
