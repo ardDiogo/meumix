@@ -162,14 +162,15 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
         return keep(t);
       })
       .catch(() => null);
-  const art = models.medalImage;
-  const medalArt = art
-    ? await Promise.all([
-        tex(art, true),
-        tex(art.replace(/\.(\w+)$/, "-normal.$1"), false),
-        tex(art.replace(/\.\w+$/, "-orm.png"), false),
-      ]).then(([face, normal, orm]) => (face ? { face, normal, orm } : null))
-    : null;
+  const loadArt = (art?: string) =>
+    art
+      ? Promise.all([
+          tex(art, true),
+          tex(art.replace(/\.(\w+)$/, "-normal.$1"), false),
+          tex(art.replace(/\.\w+$/, "-orm.png"), false),
+        ]).then(([face, normal, orm]) => (face ? { face, normal, orm } : null))
+      : Promise.resolve(null);
+  const [medalArt, goldArt] = await Promise.all([loadArt(models.medalImage), loadArt(models.goldImage)]);
 
   const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
     const c = document.createElement("canvas");
@@ -525,12 +526,23 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
    * Medalha feita da arte: a mesma face em relevo dos dois lados (o verso desespelhado, para o
    * texto ler certo) e uma borda com espessura.
    */
-  const buildArtMedal = (spin: T.Group, a: NonNullable<typeof medalArt>) => {
+  type Art = NonNullable<typeof medalArt>;
+  /** Brilho da arte: a medalha fica bem fosca; o troféu, um pouco mais metálico. */
+  const SHINE = {
+    medal: { metalness: 0.7, rough: 2.1, env: 0.32 },
+    trophy: { metalness: 0.8, rough: 1.8, env: 0.42 },
+  };
+  const buildArt = (
+    spin: T.Group,
+    a: Art,
+    h: number,
+    bottom: number,
+    depth: number,
+    shine: (typeof SHINE)["medal"],
+  ) => {
     const img = a.face.image as { width: number; height: number };
-    const h = 3.2;
     const w = (h * img.width) / img.height;
-    const depth = 0.14;
-    const cy = 0.1 + h / 2;
+    const cy = bottom + h / 2;
     const plane = keep(new THREE.PlaneGeometry(w, h));
     const faceMat = (flip: boolean) => {
       const t = <X extends T.Texture | null>(x: X) => {
@@ -549,12 +561,12 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
           normalScale: new THREE.Vector2(flip ? -1.2 : 1.2, 1.2),
           roughnessMap: t(a.orm),
           metalnessMap: t(a.orm),
-          metalness: a.orm ? 0.9 : 0.8,
-          // Multiplica a rugosidade da arte (0,2–0,32 → 0,3–0,48): reflexo mais suave.
-          roughness: a.orm ? 1.5 : 0.42,
+          metalness: shine.metalness,
+          // Multiplica a rugosidade da arte (0,2–0,32): reflexo mais suave.
+          roughness: a.orm ? shine.rough : 0.3 * shine.rough,
           alphaTest: 0.5,
           envMap,
-          envMapIntensity: 0.6,
+          envMapIntensity: shine.env,
         }),
       );
     };
@@ -577,7 +589,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
         envMapIntensity: 0.6,
       }),
     );
-    const LAYERS = 12;
+    const LAYERS = Math.round(depth * 90);
     for (let i = 1; i < LAYERS; i++) {
       const m = new THREE.Mesh(plane, edge);
       m.position.set(0, cy, -depth / 2 + (depth * i) / LAYERS);
@@ -603,18 +615,27 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     root.add(spin);
     const glb = medal ? medalGlb : trophyGlb;
     if (glb) spin.add(medal ? fromGlb(glb, o, 3.2, 0.1) : fromGlb(glb, o, 3.1, -0.44));
-    else if (medal && medalArt) buildArtMedal(spin, medalArt);
+    else if (medal && medalArt) buildArt(spin, medalArt, 3.2, 0.1, 0.14, SHINE.medal);
+    else if (kind === 1 && goldArt) buildArt(spin, goldArt, 3.1, -0.44, 0.22, SHINE.trophy);
     else if (medal) buildMedal(spin, o);
     else buildTrophy(spin, o);
     const center = medal ? 1.6 : 1.35;
 
-    // Glow radial discreto, sempre atrás de tudo.
+    // Glow radial discreto, sempre atrás da peça: a cada quadro ele vai para trás do centro,
+    // na direção oposta à câmera (com teste de profundidade, a peça fica na frente).
     const glow = new THREE.Sprite(
-      keep(new THREE.SpriteMaterial({ map: glowOf(o.glow), depthTest: false, depthWrite: false, transparent: true })),
+      keep(new THREE.SpriteMaterial({ map: glowOf(o.glow), depthWrite: false, transparent: true })),
     );
-    glow.scale.set(7, 7, 1);
-    glow.position.y = center;
-    glow.renderOrder = -1;
+    glow.scale.set(8.5, 8.5, 1);
+    const mid = new THREE.Vector3();
+    const eye = new THREE.Vector3();
+    glow.onBeforeRender = (_r, _s, cam) => {
+      root.localToWorld(mid.set(0, center, 0));
+      cam.getWorldPosition(eye);
+      mid.add(mid.clone().sub(eye).normalize().multiplyScalar(3));
+      glow.position.copy(root.worldToLocal(mid));
+      glow.updateMatrixWorld();
+    };
     root.add(glow);
 
     // Anéis de energia: metal com brilho próprio e uma "cabeça" luminosa correndo em cada um.
@@ -690,7 +711,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
       }
       pgeo.attributes.position!.needsUpdate = true;
     };
-    return { root, spin, flat: medal && !glb && !!medalArt, update };
+    return { root, spin, flat: !glb && !!(medal ? medalArt : kind === 1 && goldArt), update };
   };
 
   /**
