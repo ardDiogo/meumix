@@ -1,59 +1,70 @@
 /**
- * Troféu 3D (Three.js): taça girada no torno, alças, estrela, pedestal sextavado
- * com placa e os efeitos (brilho, anéis com cometa de luz, partículas e, no ouro,
- * raios). Só no navegador; o módulo three entra por import dinâmico.
+ * Troféu e medalha de MVP em 3D (Three.js), no visual de campeonato de esports.
+ *
+ * - Modelo: os arquivos .glb de public/trofeus (GLTFLoader), quando existem; as partes de
+ *   metal recebem o material PBR de cada lugar (ouro, prata, bronze, MVP). Sem arquivo,
+ *   usa o modelo angular gerado aqui (taça facetada, base de fibra de carbono).
+ * - Luz: reflexos de um RoomEnvironment (PMREM) e três luzes que acompanham a câmera
+ *   (principal quente, contraluz fria nas bordas, preenchimento suave).
+ * - Efeitos: glow radial discreto atrás, dois anéis de energia em eixos inclinados,
+ *   partículas na cor do metal e levitação sutil. O bloom fica em bloomComposer.
+ *
+ * Só no navegador; three e os addons entram por import dinâmico.
  */
 import type * as T from "three";
-import type { AwardKind } from "@/lib/trophies";
+import type { AwardKind, TrophyModels } from "@/lib/trophies";
 
 type Three = typeof T;
 
 export interface MetalLook {
   color: number;
-  emblem: number;
+  /** Cor dos detalhes polidos/escuros. */
+  accent: number;
+  /** Rugosidade do metal (0,15–0,28). */
   rough: number;
-  spark: number;
-  glow: string;
   plaque: string;
-  rays: boolean;
+  /** Partículas e cabeça dos anéis. */
+  spark: number;
+  ring: number;
+  glow: string;
 }
 
 export const LOOKS: Record<AwardKind, MetalLook> = {
   1: {
-    color: 0xffc24a,
-    emblem: 0xd99a1e,
-    rough: 0.2,
-    spark: 0xffd770,
-    glow: "rgba(255,190,60,.45)",
-    plaque: "1º · OURO",
-    rays: true,
+    color: 0xf5c451,
+    accent: 0xa8781a,
+    rough: 0.18,
+    plaque: "1º LUGAR",
+    spark: 0xffd27a,
+    ring: 0xffd780,
+    glow: "rgba(255,190,80,.30)",
   },
   2: {
-    color: 0xdfe5ee,
-    emblem: 0xb8c2d0,
-    rough: 0.16,
-    spark: 0xbfd8ff,
-    glow: "rgba(150,190,255,.35)",
-    plaque: "2º · PRATA",
-    rays: false,
+    color: 0xdfe4ec,
+    accent: 0x7f8999,
+    rough: 0.15,
+    plaque: "2º LUGAR",
+    spark: 0xd6e4ff,
+    ring: 0xcfe0ff,
+    glow: "rgba(160,195,255,.24)",
   },
   3: {
-    color: 0xd0804a,
-    emblem: 0xa45a2a,
+    color: 0xcd8452,
+    accent: 0x7a4220,
     rough: 0.26,
-    spark: 0xffa86b,
-    glow: "rgba(255,130,60,.35)",
-    plaque: "3º · BRONZE",
-    rays: false,
+    plaque: "3º LUGAR",
+    spark: 0xffa766,
+    ring: 0xffb07a,
+    glow: "rgba(255,140,70,.26)",
   },
   mvp: {
-    color: 0xffc85a,
-    emblem: 0xff7a1a,
-    rough: 0.18,
-    spark: 0xffa24a,
-    glow: "rgba(255,122,26,.42)",
+    color: 0xf5c451,
+    accent: 0xff7a1a,
+    rough: 0.2,
     plaque: "MVP",
-    rays: true,
+    spark: 0xffa24a,
+    ring: 0xff9a3c,
+    glow: "rgba(255,122,26,.30)",
   },
 };
 
@@ -64,365 +75,556 @@ export interface TrophyModel {
 }
 
 export function newRenderer(THREE: Three, canvas: HTMLCanvasElement) {
-  const r = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
+  const r = new THREE.WebGLRenderer({ canvas, antialias: true });
   r.setPixelRatio(Math.min(2, window.devicePixelRatio || 1));
   r.outputColorSpace = THREE.SRGBColorSpace;
   r.toneMapping = THREE.ACESFilmicToneMapping;
-  r.toneMappingExposure = 1.15;
+  r.toneMappingExposure = 1;
   return r;
 }
 
-/** Peças compartilhadas por todos os troféus de um renderizador (ambiente, texturas, geometrias). */
-export function trophyKit(THREE: Three, renderer: T.WebGLRenderer) {
+/**
+ * Bloom sutil: limiar alto, então só os reflexos especulares e a energia dos anéis
+ * brilham, sem estourar o branco. Sem os addons, devolve null e quem chama usa render().
+ */
+export async function bloomComposer(
+  THREE: Three,
+  renderer: T.WebGLRenderer,
+  scene: T.Scene,
+  cam: T.Camera,
+  strength = 0.26,
+) {
+  try {
+    const [{ EffectComposer }, { RenderPass }, { UnrealBloomPass }, { OutputPass }] = await Promise.all([
+      import("three/addons/postprocessing/EffectComposer.js"),
+      import("three/addons/postprocessing/RenderPass.js"),
+      import("three/addons/postprocessing/UnrealBloomPass.js"),
+      import("three/addons/postprocessing/OutputPass.js"),
+    ]);
+    const size = renderer.getSize(new THREE.Vector2());
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, cam));
+    composer.addPass(new UnrealBloomPass(size, strength, 0.3, 0.95));
+    composer.addPass(new OutputPass());
+    return composer;
+  } catch {
+    return null;
+  }
+}
+
+/** Peças compartilhadas por todos os modelos de um renderizador (ambiente, texturas, geometrias, .glb). */
+export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models: TrophyModels = {}) {
   const disposables: { dispose(): void }[] = [];
   const keep = <D extends { dispose(): void }>(d: D) => (disposables.push(d), d);
 
-  // Estúdio com painéis de luz, só para os reflexos do metal.
-  const env = new THREE.Scene();
-  env.background = new THREE.Color(0x0b0c0f);
-  const panel = (w: number, h: number, x: number, y: number, z: number, c: number, i: number) => {
-    const m = new THREE.Mesh(
-      new THREE.PlaneGeometry(w, h),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(c).multiplyScalar(i), side: THREE.DoubleSide }),
-    );
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    env.add(m);
-  };
-  panel(8, 3, 0, 6, 4, 0xffffff, 4);
-  panel(3, 8, -7, 1, 2, 0xfff1dc, 2.5);
-  panel(3, 8, 7, 1, 2, 0xdce8ff, 2.2);
-  panel(10, 2, 0, -4, -6, 0xff8a3a, 1.2);
-  panel(4, 4, 0, 2, -8, 0xffffff, 1.5);
-  const pmrem = keep(new THREE.PMREMGenerator(renderer));
-  const envMap = keep(pmrem.fromScene(env, 0.03).texture);
-  env.traverse((o) => {
-    const m = o as T.Mesh;
-    if (m.isMesh) {
-      m.geometry.dispose();
-      (m.material as T.Material).dispose();
-    }
-  });
+  const [{ RoomEnvironment }, { GLTFLoader }] = await Promise.all([
+    import("three/addons/environments/RoomEnvironment.js"),
+    import("three/addons/loaders/GLTFLoader.js"),
+  ]);
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const envMap = keep(pmrem.fromScene(room, 0.07).texture);
+  room.dispose();
+  pmrem.dispose();
 
-  const tex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) => {
+  // Modelos .glb (opcionais). Falhou ou não existe: fica o modelo gerado.
+  const loader = new GLTFLoader();
+  const load = (url?: string) =>
+    url
+      ? loader
+          .loadAsync(url)
+          .then((g) => {
+            g.scene.traverse((n) => {
+              const m = n as T.Mesh;
+              if (!m.isMesh) return;
+              keep(m.geometry);
+              for (const mat of [m.material].flat()) {
+                keep(mat);
+                for (const v of Object.values(mat)) if ((v as T.Texture)?.isTexture) keep(v as T.Texture);
+              }
+            });
+            return g.scene;
+          })
+          .catch(() => null)
+      : Promise.resolve(null);
+  const [trophyGlb, medalGlb] = await Promise.all([load(models.trophy), load(models.medal)]);
+
+  const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
     const c = document.createElement("canvas");
     c.width = w;
     c.height = h;
     draw(c.getContext("2d")!);
     const t = keep(new THREE.CanvasTexture(c));
-    t.colorSpace = THREE.SRGBColorSpace;
+    if (color) t.colorSpace = THREE.SRGBColorSpace;
     return t;
   };
-  const radial = (stops: [number, string][]) =>
-    tex(256, 256, (g) => {
+  // Metal escovado: riscos horizontais finos (relevo e rugosidade).
+  const brushed = canvasTex(
+    512,
+    512,
+    (g) => {
+      g.fillStyle = "#808080";
+      g.fillRect(0, 0, 512, 512);
+      for (let i = 0; i < 2600; i++) {
+        const y = Math.random() * 512;
+        const v = 110 + Math.random() * 40;
+        g.strokeStyle = `rgba(${v},${v},${v},${0.25 + Math.random() * 0.35})`;
+        g.lineWidth = Math.random() < 0.9 ? 1 : 2;
+        g.beginPath();
+        const x = Math.random() * 512;
+        g.moveTo(x, y);
+        g.lineTo(x + 60 + Math.random() * 260, y);
+        g.stroke();
+      }
+    },
+    false,
+  );
+  brushed.wrapS = brushed.wrapT = THREE.RepeatWrapping;
+  brushed.repeat.set(3, 3);
+  // Fibra de carbono: trama em sarja.
+  const carbon = canvasTex(128, 128, (g) => {
+    g.fillStyle = "#0d0e10";
+    g.fillRect(0, 0, 128, 128);
+    const cell = 16;
+    for (let y = 0; y < 128; y += cell)
+      for (let x = 0; x < 128; x += cell) {
+        const horizontal = ((x + y) / cell) % 4 < 2;
+        const gr = horizontal ? g.createLinearGradient(x, y, x, y + cell) : g.createLinearGradient(x, y, x + cell, y);
+        gr.addColorStop(0, "#1b1d21");
+        gr.addColorStop(0.5, "#34373d");
+        gr.addColorStop(1, "#16181b");
+        g.fillStyle = gr;
+        g.fillRect(x + 1, y + 1, cell - 2, cell - 2);
+      }
+  });
+  carbon.wrapS = carbon.wrapT = THREE.RepeatWrapping;
+  carbon.repeat.set(6, 2);
+  const radial = (inner: string) =>
+    canvasTex(256, 256, (g) => {
       const r = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-      stops.forEach(([o, c]) => r.addColorStop(o, c));
+      r.addColorStop(0, inner);
+      r.addColorStop(1, "rgba(0,0,0,0)");
       g.fillStyle = r;
       g.fillRect(0, 0, 256, 256);
     });
-  const dot = radial([
-    [0, "rgba(255,255,255,1)"],
-    [0.25, "rgba(255,255,255,.8)"],
-    [1, "rgba(255,255,255,0)"],
-  ]);
-  const shadowTex = radial([
-    [0, "rgba(0,0,0,.75)"],
-    [1, "rgba(0,0,0,0)"],
-  ]);
-  const rays = tex(512, 512, (g) => {
-    g.translate(256, 256);
-    for (let i = 0; i < 18; i++) {
-      g.rotate((Math.PI * 2) / 18);
-      const gr = g.createLinearGradient(0, 0, 256, 0);
-      gr.addColorStop(0, "rgba(255,220,130,.55)");
-      gr.addColorStop(1, "rgba(255,220,130,0)");
-      g.fillStyle = gr;
-      g.beginPath();
-      g.moveTo(0, 0);
-      g.lineTo(256, -14);
-      g.lineTo(256, 14);
-      g.fill();
-    }
-  });
-  const comet = () => {
-    const t = tex(512, 8, (g) => {
-      const gr = g.createLinearGradient(0, 0, 512, 0);
-      gr.addColorStop(0, "rgba(255,255,255,0)");
-      gr.addColorStop(0.75, "rgba(255,255,255,.15)");
-      gr.addColorStop(0.97, "rgba(255,255,255,1)");
-      gr.addColorStop(1, "rgba(255,255,255,0)");
-      g.fillStyle = gr;
-      g.fillRect(0, 0, 512, 8);
-    });
-    t.wrapS = THREE.RepeatWrapping;
-    return t;
-  };
-  const plaqueTex = (text: string) =>
-    tex(512, 170, (g) => {
-      g.font = '700 64px "Chakra Petch", Inter, sans-serif';
+  const shadowTex = radial("rgba(0,0,0,.75)");
+  const dotTex = radial("rgba(255,255,255,1)");
+  const glowTex = new Map<string, T.Texture>();
+  const glowOf = (c: string) => glowTex.get(c) ?? glowTex.set(c, radial(c)).get(c)!;
+  const engraving = (text: string, ink: string) =>
+    canvasTex(512, 160, (g) => {
+      g.font = '700 74px "Chakra Petch", Inter, sans-serif';
       g.textAlign = "center";
       g.textBaseline = "middle";
-      g.fillStyle = "rgba(20,14,6,.92)";
-      g.fillText(text, 256, 88);
+      g.fillStyle = ink;
+      g.fillText(text, 256, 84);
     });
 
-  const profile = [
+  const carbonMat = keep(
+    new THREE.MeshPhysicalMaterial({
+      color: 0x8a8c90,
+      map: carbon,
+      metalness: 0,
+      roughness: 0.5,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.18,
+      envMap,
+      envMapIntensity: 0.25,
+    }),
+  );
+  const metalOf = (o: MetalLook) =>
+    keep(
+      new THREE.MeshPhysicalMaterial({
+        color: o.color,
+        metalness: 1,
+        roughness: o.rough,
+        bumpMap: brushed,
+        bumpScale: 0.05,
+        clearcoat: 0.25,
+        clearcoatRoughness: 0.2,
+        envMap,
+        envMapIntensity: 0.7,
+        flatShading: true,
+      }),
+    );
+  const polishedOf = (color: number) =>
+    keep(
+      new THREE.MeshPhysicalMaterial({
+        color,
+        metalness: 1,
+        roughness: 0.15,
+        envMap,
+        envMapIntensity: 1,
+        flatShading: true,
+      }),
+    );
+
+  /** Copia o .glb, troca o material das partes de metal pelo do lugar e ajusta tamanho e posição. */
+  const METAL_NAME = /metal|gold|ouro|silver|prata|bronze|troph|trofeu|cup|taca|medal/i;
+  const fromGlb = (src: T.Object3D, o: MetalLook, height: number, bottom: number) => {
+    const obj = src.clone(true);
+    obj.traverse((n) => {
+      const m = n as T.Mesh;
+      if (!m.isMesh) return;
+      const swap = (mat: T.Material) => {
+        const std = mat as T.MeshStandardMaterial;
+        if (!((std.metalness ?? 0) >= 0.5 || METAL_NAME.test(`${mat.name} ${m.name}`))) return mat;
+        return keep(
+          new THREE.MeshPhysicalMaterial({
+            color: o.color,
+            metalness: 0.97,
+            roughness: o.rough,
+            normalMap: std.normalMap ?? null,
+            normalScale: std.normalScale?.clone(),
+            aoMap: std.aoMap ?? null,
+            roughnessMap: std.roughnessMap ?? null,
+            clearcoat: 0.25,
+            clearcoatRoughness: 0.15,
+            envMap,
+            envMapIntensity: 0.7,
+          }),
+        );
+      };
+      m.material = Array.isArray(m.material) ? m.material.map(swap) : swap(m.material);
+    });
+    const box = new THREE.Box3().setFromObject(obj);
+    obj.scale.multiplyScalar(height / Math.max(1e-6, box.max.y - box.min.y));
+    box.setFromObject(obj);
+    const c = box.getCenter(new THREE.Vector3());
+    obj.position.x -= c.x;
+    obj.position.z -= c.z;
+    obj.position.y += bottom - box.min.y;
+    return obj;
+  };
+
+  const v2 = (pts: number[][]) => pts.map(([x, y]) => new THREE.Vector2(x, y));
+  // Taça octogonal facetada (o lado de frente é uma face, não uma aresta).
+  const cup = keep(
+    new THREE.LatheGeometry(
+      v2([
+        [0.12, 1.02],
+        [0.32, 1.14],
+        [0.62, 1.36],
+        [0.8, 1.76],
+        [0.88, 2.3],
+        [0.99, 2.62],
+        [0.93, 2.67],
+        [0.83, 2.52],
+        [0.76, 2.02],
+        [0, 1.5],
+      ]),
+      8,
+      Math.PI / 8,
+    ),
+  );
+  const stem = keep(
+    new THREE.LatheGeometry(
+      v2([
+        [0, 0.28],
+        [0.44, 0.28],
+        [0.44, 0.34],
+        [0.24, 0.42],
+        [0.13, 0.62],
+        [0.24, 0.72],
+        [0.24, 0.8],
+        [0.11, 0.88],
+        [0.1, 1.04],
+        [0, 1.04],
+      ]),
+      8,
+      Math.PI / 8,
+    ),
+  );
+  const groove = (r: number) => keep(new THREE.TorusGeometry(r, 0.018, 4, 8));
+  const grooveLow = groove(0.82);
+  const grooveHigh = groove(0.92);
+  // Alça angular (lâmina) extrudada.
+  const bladeShape = new THREE.Shape();
+  [
     [0, 0],
-    [0.62, 0],
-    [0.62, 0.1],
-    [0.5, 0.14],
-    [0.36, 0.2],
-    [0.22, 0.3],
-    [0.15, 0.46],
-    [0.24, 0.56],
-    [0.25, 0.62],
-    [0.14, 0.7],
-    [0.11, 0.92],
-    [0.18, 1.02],
-    [0.36, 1.12],
-    [0.6, 1.32],
-    [0.78, 1.66],
-    [0.87, 2.06],
-    [0.9, 2.46],
-    [0.97, 2.6],
-    [0.93, 2.64],
-    [0.84, 2.56],
-    [0.8, 2.2],
-    [0.66, 1.72],
-    [0.3, 1.44],
-    [0, 1.4],
-  ].map(([x, y]) => new THREE.Vector2(x, y));
-  const lathe = keep(new THREE.LatheGeometry(profile, 120));
-  const handle = keep(new THREE.TorusGeometry(0.5, 0.075, 20, 64, Math.PI));
+    [0.5, 0.28],
+    [0.62, 1.02],
+    [0.2, 1.12],
+    [0.12, 0.92],
+    [0.4, 0.86],
+    [0.34, 0.42],
+    [0, 0.26],
+  ].forEach(([x, y], i) => (i ? bladeShape.lineTo(x!, y!) : bladeShape.moveTo(x!, y!)));
+  const blade = keep(
+    new THREE.ExtrudeGeometry(bladeShape, {
+      depth: 0.12,
+      bevelEnabled: true,
+      bevelThickness: 0.02,
+      bevelSize: 0.02,
+      bevelSegments: 1,
+    }),
+  );
+  blade.translate(0, 0, -0.06);
   const starShape = new THREE.Shape();
   for (let i = 0; i < 10; i++) {
-    const r = i % 2 ? 0.11 : 0.26;
+    const r = i % 2 ? 0.1 : 0.24;
     const a = Math.PI / 2 + (i * Math.PI) / 5;
     if (i) starShape.lineTo(Math.cos(a) * r, Math.sin(a) * r);
     else starShape.moveTo(Math.cos(a) * r, Math.sin(a) * r);
   }
   const star = keep(
     new THREE.ExtrudeGeometry(starShape, {
-      depth: 0.05,
+      depth: 0.04,
       bevelEnabled: true,
-      bevelThickness: 0.02,
-      bevelSize: 0.015,
-      bevelSegments: 2,
+      bevelThickness: 0.03,
+      bevelSize: 0.02,
+      bevelSegments: 1,
     }),
   );
-  const pedestal = keep(new THREE.CylinderGeometry(0.86, 1.02, 0.55, 6));
-  const trimGeo = keep(new THREE.CylinderGeometry(0.87, 0.87, 0.04, 6));
-  const plate = keep(new THREE.PlaneGeometry(0.72, 0.24));
-  const ringGeo = keep(new THREE.TorusGeometry(1.3, 0.018, 8, 200));
-  const ring2Geo = keep(new THREE.TorusGeometry(1.42, 0.01, 8, 200));
-  const shadowGeo = keep(new THREE.PlaneGeometry(3, 3));
-  const darkMat = keep(
-    new THREE.MeshStandardMaterial({ color: 0x0d0e11, metalness: 0.2, roughness: 0.75, envMap, envMapIntensity: 0.35 }),
-  );
+  const badge = keep(new THREE.CylinderGeometry(0.36, 0.36, 0.05, 6));
+  const base = keep(new THREE.CylinderGeometry(0.98, 1.08, 0.44, 6));
+  const baseTop = keep(new THREE.CylinderGeometry(0.62, 0.8, 0.16, 6));
+  const trim = keep(new THREE.CylinderGeometry(0.99, 0.99, 0.03, 6));
+  const plate = keep(new THREE.PlaneGeometry(0.8, 0.22));
+  const shadowGeo = keep(new THREE.PlaneGeometry(3.2, 3.2));
+  // Medalha.
+  const medalOuter = keep(new THREE.CylinderGeometry(0.95, 0.95, 0.14, 8));
+  const medalBevel = keep(new THREE.CylinderGeometry(0.8, 0.8, 0.17, 8));
+  const medalFace = keep(new THREE.CylinderGeometry(0.66, 0.66, 0.19, 8));
+  const loop = keep(new THREE.TorusGeometry(0.15, 0.045, 4, 6));
+  const strap = keep(new THREE.BoxGeometry(0.3, 1.2, 0.03));
+  const word = keep(new THREE.PlaneGeometry(0.7, 0.22));
+  const ribbonTex = canvasTex(64, 256, (g) => {
+    g.fillStyle = "#ff7a1a";
+    g.fillRect(0, 0, 64, 256);
+    g.fillStyle = "#15161a";
+    g.fillRect(24, 0, 16, 256);
+  });
 
-  const make = (kind: AwardKind): TrophyModel => {
-    const o = LOOKS[kind];
-    const root = new THREE.Group();
-    const spin = new THREE.Group();
-    root.add(spin);
-    const metal = keep(
-      new THREE.MeshStandardMaterial({
-        color: o.color,
-        metalness: 1,
-        roughness: o.rough,
-        envMap,
-        envMapIntensity: 1.3,
-      }),
+  const buildTrophy = (spin: T.Group, o: MetalLook) => {
+    const metal = metalOf(o);
+    const polished = polishedOf(o.color);
+    const dark = polishedOf(o.accent);
+    spin.add(new THREE.Mesh(cup, metal), new THREE.Mesh(stem, metal));
+    for (const [g, y] of [
+      [grooveLow, 1.98],
+      [grooveHigh, 2.47],
+    ] as const) {
+      const ring = new THREE.Mesh(g, dark);
+      ring.rotation.set(Math.PI / 2, 0, Math.PI / 8);
+      ring.position.y = y;
+      spin.add(ring);
+    }
+    for (const side of [1, -1]) {
+      const b = new THREE.Mesh(blade, polished);
+      b.position.set(side * 0.66, 1.52, 0);
+      if (side < 0) b.rotation.y = Math.PI;
+      spin.add(b);
+    }
+    // Emblema: placa sextavada polida com estrela facetada, na frente e atrás.
+    for (const side of [1, -1]) {
+      const plateHex = new THREE.Mesh(badge, dark);
+      plateHex.rotation.set(Math.PI / 2 - 0.12 * side, 0, Math.PI / 6);
+      plateHex.position.set(0, 2.08, side * 0.8);
+      spin.add(plateHex);
+      const st = new THREE.Mesh(star, polished);
+      st.position.set(0, 2.08, side * 0.83);
+      st.rotation.set(-0.12 * side, side < 0 ? Math.PI : 0, 0);
+      spin.add(st);
+    }
+    // Base de fibra de carbono com friso de metal e placa gravada.
+    const b = new THREE.Mesh(base, carbonMat);
+    b.position.y = -0.22;
+    b.rotation.y = Math.PI / 6;
+    const t = new THREE.Mesh(baseTop, carbonMat);
+    t.position.y = 0.08;
+    t.rotation.y = Math.PI / 6;
+    const tr = new THREE.Mesh(trim, polished);
+    tr.position.y = 0.0;
+    tr.rotation.y = Math.PI / 6;
+    spin.add(b, t, tr);
+    const pl = new THREE.Mesh(plate, polished);
+    pl.position.set(0, -0.24, 0.91);
+    pl.rotation.x = 0.22;
+    const txt = new THREE.Mesh(
+      plate,
+      keep(
+        new THREE.MeshBasicMaterial({
+          map: engraving(o.plaque, "rgba(18,14,8,.9)"),
+          transparent: true,
+          depthWrite: false,
+        }),
+      ),
     );
-    if (kind === "mvp") buildMedal(spin, metal, o);
-    else buildTrophy(spin, metal, o);
-    return withEffects(root, spin, o);
+    txt.position.set(0, -0.24, 0.912);
+    txt.rotation.x = 0.22;
+    spin.add(pl, txt);
   };
 
-  // Medalha de MVP: disco com aro, estrela e "MVP" nas duas faces, argola e fita laranja.
-  const disc = keep(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 96));
-  const rim = keep(new THREE.TorusGeometry(0.92, 0.07, 16, 96));
-  const inner = keep(new THREE.TorusGeometry(0.66, 0.035, 12, 96));
-  const loop = keep(new THREE.TorusGeometry(0.16, 0.04, 12, 32));
-  const strap = keep(new THREE.BoxGeometry(0.3, 1.2, 0.03));
-  const word = keep(new THREE.PlaneGeometry(0.9, 0.3));
-  const buildMedal = (spin: T.Group, metal: T.MeshStandardMaterial, o: MetalLook) => {
+  const buildMedal = (spin: T.Group, o: MetalLook) => {
+    const metal = metalOf(o);
+    const polished = polishedOf(o.color);
     const y = 1.05;
-    const d = new THREE.Mesh(disc, metal);
-    d.rotation.x = Math.PI / 2;
-    d.position.y = y;
-    spin.add(d);
-    const r = new THREE.Mesh(rim, metal);
-    r.position.y = y;
-    spin.add(r);
-    const enamel = keep(
-      new THREE.MeshStandardMaterial({ color: o.emblem, metalness: 0.6, roughness: 0.3, envMap, envMapIntensity: 1 }),
+    const outer = new THREE.Mesh(medalOuter, metal);
+    outer.rotation.set(Math.PI / 2, Math.PI / 8, 0);
+    const bevel = new THREE.Mesh(medalBevel, polished);
+    bevel.rotation.set(Math.PI / 2, 0, 0);
+    const face = new THREE.Mesh(medalFace, carbonMat);
+    face.rotation.set(Math.PI / 2, Math.PI / 8, 0);
+    for (const m of [outer, bevel, face]) {
+      m.position.y = y;
+      spin.add(m);
+    }
+    const inkMat = keep(
+      new THREE.MeshBasicMaterial({ map: engraving("MVP", "#ffb05a"), transparent: true, depthWrite: false }),
     );
-    const wordTex = plaqueTex("MVP");
     for (const side of [1, -1]) {
-      const ring = new THREE.Mesh(inner, enamel);
-      ring.position.set(0, y, side * 0.075);
-      spin.add(ring);
-      const st = new THREE.Mesh(star, enamel);
-      st.scale.setScalar(1.25);
-      st.position.set(0, y + 0.14, side * 0.07);
+      const st = new THREE.Mesh(star, polished);
+      st.scale.setScalar(1.15);
+      st.position.set(0, y + 0.12, side * 0.1);
       if (side < 0) st.rotation.y = Math.PI;
       spin.add(st);
-      const w = new THREE.Mesh(
-        word,
-        keep(new THREE.MeshBasicMaterial({ map: wordTex, transparent: true, depthWrite: false })),
-      );
-      w.position.set(0, y - 0.36, side * 0.076);
+      const w = new THREE.Mesh(word, inkMat);
+      w.position.set(0, y - 0.34, side * 0.097);
       if (side < 0) w.rotation.y = Math.PI;
       spin.add(w);
     }
-    const lp = new THREE.Mesh(loop, metal);
-    lp.position.y = y + 1.02;
+    const lp = new THREE.Mesh(loop, polished);
+    lp.position.y = y + 1.08;
     spin.add(lp);
     const ribbon = keep(
-      new THREE.MeshStandardMaterial({ color: 0xff7a1a, metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide }),
+      new THREE.MeshStandardMaterial({ map: ribbonTex, metalness: 0.05, roughness: 0.6, side: THREE.DoubleSide }),
     );
     for (const side of [1, -1]) {
-      const sp = new THREE.Mesh(strap, ribbon);
       // Fita em V: as duas pontas se abrem para cima a partir da argola.
-      sp.position.set(side * 0.22, y + 1.6, -0.03);
+      const sp = new THREE.Mesh(strap, ribbon);
+      sp.position.set(side * 0.22, y + 1.66, -0.03);
       sp.rotation.z = -side * 0.36;
       spin.add(sp);
     }
   };
 
-  const buildTrophy = (spin: T.Group, metal: T.MeshStandardMaterial, o: MetalLook) => {
-    spin.add(new THREE.Mesh(lathe, metal));
-    for (const side of [1, -1]) {
-      const h = new THREE.Mesh(handle, metal);
-      h.position.set(side * 0.82, 2.0, 0);
-      h.rotation.z = (-side * Math.PI) / 2;
-      spin.add(h);
-    }
-    const emblemMat = keep(
-      new THREE.MeshStandardMaterial({ color: o.emblem, metalness: 1, roughness: 0.35, envMap, envMapIntensity: 1.1 }),
-    );
-    const front = new THREE.Mesh(star, emblemMat);
-    front.position.set(0, 2.08, 0.84);
-    front.rotation.x = -0.12;
-    spin.add(front);
-    const back = new THREE.Mesh(star, emblemMat);
-    back.position.set(0, 2.08, -0.84);
-    back.rotation.set(0.12, Math.PI, 0);
-    spin.add(back);
-    const ped = new THREE.Mesh(pedestal, darkMat);
-    ped.position.y = -0.275;
-    ped.rotation.y = Math.PI / 6;
-    spin.add(ped);
-    const trim = new THREE.Mesh(trimGeo, metal);
-    trim.position.y = 0.01;
-    trim.rotation.y = Math.PI / 6;
-    spin.add(trim);
-    const pl = new THREE.Mesh(
-      plate,
-      keep(new THREE.MeshStandardMaterial({ color: o.color, metalness: 1, roughness: 0.3, envMap })),
-    );
-    pl.position.set(0, -0.28, 0.82);
-    pl.rotation.x = 0.27;
-    spin.add(pl);
-    const plt = new THREE.Mesh(
-      plate,
-      keep(new THREE.MeshBasicMaterial({ map: plaqueTex(o.plaque), transparent: true, depthWrite: false })),
-    );
-    plt.position.set(0, -0.28, 0.825);
-    plt.rotation.x = 0.27;
-    spin.add(plt);
-  };
+  // Efeitos.
+  const ringA = keep(new THREE.TorusGeometry(1.75, 0.012, 6, 160));
+  const ringB = keep(new THREE.TorusGeometry(1.95, 0.01, 6, 160));
+  const RINGS = [
+    { geo: ringA, r: 1.75, tilt: [1.22, 0.1, 0.38] as const, speed: 0.55 },
+    { geo: ringB, r: 1.95, tilt: [1.9, -0.2, -0.52] as const, speed: -0.42 },
+  ];
+  const PARTICLES = 56;
+  const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
 
-  const withEffects = (root: T.Group, spin: T.Group, o: MetalLook): TrophyModel => {
-    const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
+  const make = (kind: AwardKind): TrophyModel => {
+    const o = LOOKS[kind];
+    const medal = kind === "mvp";
+    const root = new THREE.Group();
+    const spin = new THREE.Group();
+    root.add(spin);
+    const glb = medal ? medalGlb : trophyGlb;
+    if (glb) spin.add(medal ? fromGlb(glb, o, 3.2, 0.1) : fromGlb(glb, o, 3.1, -0.44));
+    else if (medal) buildMedal(spin, o);
+    else buildTrophy(spin, o);
+
+    // Glow radial discreto, sempre atrás de tudo.
     const glow = new THREE.Sprite(
-      keep(
-        new THREE.SpriteMaterial({
-          map: radial([
-            [0, o.glow],
-            [1, "rgba(0,0,0,0)"],
-          ]),
-          ...add,
-        }),
-      ),
+      keep(new THREE.SpriteMaterial({ map: glowOf(o.glow), depthTest: false, depthWrite: false, transparent: true })),
     );
-    glow.position.set(0, 1.6, -1);
-    glow.scale.set(5, 5, 1);
+    glow.scale.set(7, 7, 1);
+    glow.position.y = 1.35;
+    glow.renderOrder = -1;
     root.add(glow);
-    let ray: T.Sprite | null = null;
-    if (o.rays) {
-      ray = new THREE.Sprite(keep(new THREE.SpriteMaterial({ map: rays, ...add, opacity: 0.45 })));
-      ray.position.set(0, 1.7, -1.4);
-      ray.scale.set(8, 8, 1);
-      root.add(ray);
-    }
-    const ringMap = comet();
-    const ring = new THREE.Mesh(
-      ringGeo,
-      keep(new THREE.MeshBasicMaterial({ map: ringMap, color: o.spark, ...add, side: THREE.DoubleSide })),
-    );
-    ring.position.y = 1.7;
-    ring.rotation.set(Math.PI / 2 - 0.32, 0.18, 0);
-    spin.add(ring);
-    const ring2Map = comet();
-    const ring2 = new THREE.Mesh(
-      ring2Geo,
-      keep(
-        new THREE.MeshBasicMaterial({ map: ring2Map, color: o.spark, ...add, opacity: 0.6, side: THREE.DoubleSide }),
-      ),
-    );
-    ring2.position.y = 1.9;
-    ring2.rotation.set(Math.PI / 2 + 0.28, -0.2, 0);
-    spin.add(ring2);
 
-    const n = o.rays ? 90 : 55;
-    const pos = new Float32Array(n * 3);
-    const speed: number[] = [];
-    for (let i = 0; i < n; i++) {
+    // Anéis de energia: metal com brilho próprio e uma "cabeça" luminosa correndo em cada um.
+    const ringMat = keep(
+      new THREE.MeshStandardMaterial({
+        color: o.ring,
+        metalness: 1,
+        roughness: 0.2,
+        emissive: o.ring,
+        emissiveIntensity: 0.3,
+        envMap,
+        transparent: true,
+        opacity: 0.8,
+      }),
+    );
+    const headMat = keep(
+      new THREE.SpriteMaterial({ map: dotTex, color: new THREE.Color(o.spark).multiplyScalar(2), ...add }),
+    );
+    const rings = RINGS.map((cfg) => {
+      const axis = new THREE.Group();
+      axis.position.y = 1.35;
+      axis.rotation.set(cfg.tilt[0], cfg.tilt[1], cfg.tilt[2]);
+      const spinner = new THREE.Group();
+      spinner.add(new THREE.Mesh(cfg.geo, ringMat));
+      const head = new THREE.Sprite(headMat);
+      head.scale.setScalar(0.32);
+      head.position.x = cfg.r;
+      spinner.add(head);
+      axis.add(spinner);
+      root.add(axis);
+      return { spinner, speed: cfg.speed };
+    });
+
+    // Partículas: faíscas/poeira subindo devagar, na cor do metal.
+    const pos = new Float32Array(PARTICLES * 3);
+    const seed = new Float32Array(PARTICLES);
+    const reset = (i: number, y: number) => {
       const a = Math.random() * Math.PI * 2;
-      const r = 0.3 + Math.random() * 1.3;
-      pos.set([Math.cos(a) * r, Math.random() * 3.4, Math.sin(a) * r], i * 3);
-      speed.push(0.25 + Math.random() * 0.5);
-    }
-    const pg = keep(new THREE.BufferGeometry());
-    pg.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    root.add(
-      new THREE.Points(
-        pg,
-        keep(new THREE.PointsMaterial({ map: dot, color: o.spark, size: o.rays ? 0.09 : 0.07, ...add })),
-      ),
+      const r = 0.5 + Math.random() * 1.7;
+      pos[i * 3] = Math.cos(a) * r;
+      pos[i * 3 + 1] = y;
+      pos[i * 3 + 2] = Math.sin(a) * r;
+      seed[i] = Math.random();
+    };
+    for (let i = 0; i < PARTICLES; i++) reset(i, -0.3 + Math.random() * 3.9);
+    const pgeo = keep(new THREE.BufferGeometry());
+    pgeo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    const points = new THREE.Points(
+      pgeo,
+      keep(new THREE.PointsMaterial({ color: o.spark, map: dotTex, size: 0.07, opacity: 0.85, ...add })),
     );
-    const shadow = new THREE.Mesh(
-      shadowGeo,
-      keep(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })),
-    );
+    root.add(points);
+
+    const shadowMat = keep(new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false }));
+    const shadow = new THREE.Mesh(shadowGeo, shadowMat);
     shadow.rotation.x = -Math.PI / 2;
-    shadow.position.y = -0.549;
+    shadow.position.y = medal ? -0.2 : -0.46;
     root.add(shadow);
 
     const update = (dt: number, time: number, still: boolean, phase: number) => {
-      spin.position.y = still ? 0 : Math.sin(time * 1.3 + phase) * 0.05;
-      ringMap.offset.x = -time * 0.35;
-      ring2Map.offset.x = time * 0.25;
-      glow.material.opacity = 0.75 + Math.sin(time * 2 + phase) * 0.25;
-      if (ray) ray.material.rotation = time * 0.15;
-      if (!dt) return;
-      const p = pg.attributes.position as T.BufferAttribute;
-      for (let k = 0; k < p.count; k++) {
-        let y = p.getY(k) + speed[k]! * dt;
-        if (y > 3.6) y = 0;
-        p.setY(k, y);
+      const lift = still ? 0 : Math.sin(time * 1.15 + phase) * 0.07;
+      spin.position.y = lift + (still ? 0 : 0.05);
+      shadow.scale.setScalar(1 - lift * 0.8);
+      shadowMat.opacity = 0.85 - lift * 1.5;
+      if (still) return;
+      for (const r of rings) r.spinner.rotation.z += r.speed * dt;
+      for (let i = 0; i < PARTICLES; i++) {
+        const k = i * 3;
+        pos[k + 1]! += dt * (0.16 + seed[i]! * 0.26);
+        pos[k]! += Math.sin(time * 0.9 + seed[i]! * 12) * dt * 0.06;
+        if (pos[k + 1]! > 3.7) reset(i, -0.3);
       }
-      p.needsUpdate = true;
+      pgeo.attributes.position!.needsUpdate = true;
     };
     return { root, spin, update };
   };
 
-  const light = (scene: T.Scene) => {
-    const key = new THREE.DirectionalLight(0xffffff, 1.6);
-    key.position.set(3, 6, 6);
-    scene.add(key, new THREE.AmbientLight(0xffffff, 0.15));
+  /**
+   * Três luzes que acompanham a câmera (o estúdio fica sempre igual de onde se olha):
+   * principal quente, contraluz fria nas bordas e preenchimento suave. Chame follow() a
+   * cada quadro quando a câmera se mexe.
+   */
+  const light = (scene: T.Scene, cam: T.Camera) => {
+    scene.environment = envMap;
+    // Só para as peças do .glb que mantêm o material original (as de metal têm o próprio envMap).
+    scene.environmentIntensity = 0.4;
+    const rig = new THREE.Group();
+    const key = new THREE.DirectionalLight(0xffdcae, 2.1);
+    key.position.set(4, 6, 7);
+    const rim = new THREE.DirectionalLight(0x9cc2ff, 3.4);
+    rim.position.set(-6, 3.5, -6);
+    const fill = new THREE.DirectionalLight(0xffffff, 0.45);
+    fill.position.set(-5, 1, 5);
+    rig.add(key, rim, fill);
+    scene.add(rig);
+    const follow = () => rig.quaternion.copy(cam.quaternion);
+    follow();
+    return follow;
   };
 
   return { make, light, dispose: () => disposables.forEach((d) => d.dispose()) };

@@ -12,6 +12,7 @@ import { formatDateRange } from "@/components/championships/format";
 import { trophySeason } from "@/lib/trophies";
 import { getDataSource } from "@/services";
 import { getContestedChampionships, getTrophyRoom } from "@/services/trophies";
+import { trophyModels } from "@/services/trophy-models";
 
 export const metadata: Metadata = { title: "Sala de troféus" };
 
@@ -26,6 +27,7 @@ export default async function TrophyRoomPage() {
       .catch(() => []),
   ]);
   const nick = new Map(players.map((p) => [p.id, p.nickname]));
+  const models = trophyModels();
   const latest = rooms[0] ? trophySeason(rooms[0].trophies[0]!.date) : null;
   const year =
     latest?.year ?? Number(new Date().toLocaleDateString("en-CA", { timeZone: "America/Sao_Paulo" }).slice(0, 4));
@@ -103,7 +105,7 @@ export default async function TrophyRoomPage() {
                 description={`${formatDateRange(c.startsOn, c.endsOn)} · Os troféus vão para o pódio quando o campeonato terminar`}
               />
               <CardContent>
-                <TrophyCase items={contestedItems(c)} />
+                <TrophyCase models={models} items={contestedItems(c)} />
               </CardContent>
             </Card>
           ))}

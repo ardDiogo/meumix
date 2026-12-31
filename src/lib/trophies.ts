@@ -8,6 +8,11 @@
 export type TrophyPlace = 1 | 2 | 3;
 /** Troféus do pódio e a medalha de MVP. */
 export type AwardKind = TrophyPlace | "mvp";
+/** Endereços dos modelos 3D (.glb) do troféu e da medalha, quando existem em public/trofeus. */
+export interface TrophyModels {
+  trophy?: string;
+  medal?: string;
+}
 
 export interface Trophy {
   championshipId: string;

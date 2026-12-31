@@ -2,6 +2,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TROPHY_METAL, trophyCounts, trophySeason, type AwardKind } from "@/lib/trophies";
 import { getDataSource } from "@/services";
 import { getPlayerTrophies } from "@/services/trophies";
+import { trophyModels } from "@/services/trophy-models";
 import { TrophyCase } from "./trophy-case";
 import { medalItem, toCaseItem } from "./trophy-items";
 
@@ -16,6 +17,7 @@ export async function PlayerTrophies({ userId }: { userId: string }) {
     .listPlayers()
     .catch(() => []);
   const nick = new Map(players.map((p) => [p.id, p.nickname]));
+  const models = trophyModels();
   const counts: Record<AwardKind, number> = { ...trophyCounts(trophies), mvp: medals.length };
   const years = [
     ...new Set(trophies.map((t) => trophySeason(t.date)?.year).filter((y): y is number => y != null)),
@@ -51,14 +53,14 @@ export async function PlayerTrophies({ userId }: { userId: string }) {
           return (
             <div key={year} className="space-y-2">
               <div className="text-sm font-semibold text-muted">Temporada {year}</div>
-              <TrophyCase items={items.filter((i) => slots.includes(i.id))} season={{ slots }} />
+              <TrophyCase models={models} items={items.filter((i) => slots.includes(i.id))} season={{ slots }} />
             </div>
           );
         })}
         {medals.length > 0 && (
           <div className="space-y-2">
             <div className="text-sm font-semibold text-muted">Medalhas de MVP</div>
-            <TrophyCase items={medals.map((m) => medalItem(m, nick))} />
+            <TrophyCase models={models} items={medals.map((m) => medalItem(m, nick))} />
           </div>
         )}
       </CardContent>

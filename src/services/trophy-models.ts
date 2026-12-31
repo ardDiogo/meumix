@@ -1,0 +1,19 @@
+import "server-only";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import type { TrophyModels } from "@/lib/trophies";
+
+/**
+ * Modelos 3D do troféu e da medalha. Para usar um modelo próprio, coloque o arquivo .glb em
+ * public/trofeus/ com estes nomes: as partes de metal (metalness ≥ 0,5 ou nome com
+ * "metal", "gold", "cup", "medal"...) recebem ouro, prata, bronze ou o dourado do MVP, e o
+ * tamanho é ajustado sozinho. Sem o arquivo, o site usa o modelo gerado em trophy-scene.ts.
+ */
+const FILES = { trophy: "trofeus/trofeu.glb", medal: "trofeus/medalha.glb" } as const;
+
+export function trophyModels(): TrophyModels {
+  const out: TrophyModels = {};
+  for (const [k, f] of Object.entries(FILES) as [keyof TrophyModels, string][])
+    if (existsSync(path.join(process.cwd(), "public", f))) out[k] = `/${f}`;
+  return out;
+}

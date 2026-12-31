@@ -3,7 +3,7 @@
 import { ExternalLink, Maximize2, RotateCcw, Trophy as TrophyIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { PLACE_LABEL, TROPHY_METAL, type AwardKind } from "@/lib/trophies";
+import { PLACE_LABEL, TROPHY_METAL, type AwardKind, type TrophyModels } from "@/lib/trophies";
 import { cn } from "@/lib/utils";
 
 export interface CaseItem {
@@ -21,12 +21,9 @@ export interface CaseItem {
 }
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-const HAZE: Record<AwardKind, string> = {
-  1: "rgba(255,180,60,.16)",
-  2: "rgba(150,190,255,.12)",
-  3: "rgba(255,130,60,.12)",
-  mvp: "rgba(255,122,26,.16)",
-};
+/** Fundo liso e neutro (estúdio): o dos cards e o do Inspecionar. */
+const NEUTRAL = "#141518";
+const STAGE = 0x0b0c0e;
 
 /** "troféu de ouro", "medalha de MVP". */
 const awardName = (k: AwardKind) => (k === "mvp" ? "Medalha de MVP" : `Troféu de ${TROPHY_METAL[k].label}`);
@@ -39,7 +36,16 @@ const reducedMotion = () =>
  * (arrastar gira em qualquer direção, roda do mouse aproxima, duplo clique centraliza).
  * Com `season`, mostra os 12 meses do ano (vazio onde não há troféu).
  */
-export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { slots: (string | null)[] } }) {
+export function TrophyCase({
+  items,
+  season,
+  models = {},
+}: {
+  items: CaseItem[];
+  season?: { slots: (string | null)[] };
+  /** Modelos .glb (public/trofeus), quando existem. */
+  models?: TrophyModels;
+}) {
   const [inspect, setInspect] = useState<CaseItem | null>(null);
   const boxRef = useRef<HTMLDivElement>(null);
   const thumbs = useRef(new Map<string, HTMLCanvasElement>());
@@ -49,13 +55,13 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
     paused.current = inspect != null;
   }, [inspect]);
 
-  // Miniaturas: um renderizador fora da tela desenha cada troféu no seu card.
+  // Miniaturas: um renderizador fora da tela desenha cada troféu no seu card (com bloom).
   useEffect(() => {
     let stop = () => {};
     let cancelled = false;
     void import("three").then(async (THREE) => {
       if (cancelled) return;
-      const { newRenderer, trophyKit } = await import("./trophy-scene");
+      const { bloomComposer, newRenderer, trophyKit } = await import("./trophy-scene");
       const off = document.createElement("canvas");
       let renderer: import("three").WebGLRenderer;
       try {
@@ -65,13 +71,20 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
       }
       renderer.setPixelRatio(1);
       renderer.setSize(440, 440, false);
-      const kit = trophyKit(THREE, renderer);
+      const kit = await trophyKit(THREE, renderer, models);
+      if (cancelled) {
+        kit.dispose();
+        renderer.dispose();
+        return;
+      }
       const scene = new THREE.Scene();
-      kit.light(scene);
+      scene.background = new THREE.Color(NEUTRAL);
       const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
       cam.position.set(0, 1.9, 9);
-      cam.lookAt(0, 1.2, 0);
-      const models = new Map(
+      cam.lookAt(0, 1.25, 0);
+      kit.light(scene, cam);
+      const composer = await bloomComposer(THREE, renderer, scene, cam, 0.16);
+      const models3d = new Map(
         items.map((it, i) => {
           const m = kit.make(it.place);
           m.spin.rotation.y = 0.5 * i;
@@ -96,16 +109,16 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
         first = false;
         time += dt;
         let i = 0;
-        for (const [id, m] of models) {
+        for (const [id, m] of models3d) {
           const c = thumbs.current.get(id);
-          m.spin.rotation.y += dt * 0.5;
+          m.spin.rotation.y += dt * 0.45;
           m.update(dt, time, still, i++);
           if (!c) continue;
-          for (const other of models.values()) other.root.visible = other === m;
-          renderer.render(scene, cam);
+          for (const other of models3d.values()) other.root.visible = other === m;
+          if (composer) composer.render(dt);
+          else renderer.render(scene, cam);
           const g = c.getContext("2d");
           if (!g) continue;
-          g.clearRect(0, 0, c.width, c.height);
           g.drawImage(off, 0, 0, c.width, c.height);
         }
       };
@@ -113,6 +126,7 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
       stop = () => {
         cancelAnimationFrame(raf);
         io.disconnect();
+        composer?.dispose();
         kit.dispose();
         renderer.dispose();
       };
@@ -123,7 +137,7 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
     };
     // A lista vem do servidor; muda só quando a página recarrega.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [items.map((i) => `${i.id}:${i.place}`).join(",")]);
+  }, [items.map((i) => `${i.id}:${i.place}`).join(","), models.trophy, models.medal]);
 
   const byId = new Map(items.map((i) => [i.id, i]));
   const card = (it: CaseItem, compact: boolean, month?: string) => {
@@ -145,7 +159,7 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
           height={compact ? 260 : 440}
           aria-hidden
           className="block aspect-square w-full"
-          style={{ background: `radial-gradient(circle at 50% 45%, ${HAZE[it.place]}, transparent 65%)` }}
+          style={{ background: NEUTRAL }}
         />
         <span className="absolute top-2 right-2 rounded bg-brand px-2 py-0.5 text-[11px] font-bold text-black opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100">
           Inspecionar
@@ -189,12 +203,12 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
           ))}
         </ul>
       )}
-      {inspect && <Inspect item={inspect} onClose={() => setInspect(null)} />}
+      {inspect && <Inspect item={inspect} models={models} onClose={() => setInspect(null)} />}
     </div>
   );
 }
 
-function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
+function Inspect({ item, models, onClose }: { item: CaseItem; models: TrophyModels; onClose: () => void }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const closeRef = useRef<HTMLButtonElement>(null);
   const resetRef = useRef<() => void>(() => {});
@@ -219,7 +233,10 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
     void import("three").then(async (THREE) => {
       const canvas = canvasRef.current;
       if (cancelled || !canvas) return;
-      const { newRenderer, trophyKit } = await import("./trophy-scene");
+      const [{ bloomComposer, newRenderer, trophyKit }, { OrbitControls }] = await Promise.all([
+        import("./trophy-scene"),
+        import("three/addons/controls/OrbitControls.js"),
+      ]);
       let renderer: import("three").WebGLRenderer;
       try {
         renderer = newRenderer(THREE, canvas);
@@ -227,109 +244,72 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
         setFailed(true);
         return;
       }
-      const kit = trophyKit(THREE, renderer);
+      const kit = await trophyKit(THREE, renderer, models);
+      if (cancelled) {
+        kit.dispose();
+        renderer.dispose();
+        return;
+      }
       const scene = new THREE.Scene();
-      kit.light(scene);
+      scene.background = new THREE.Color(STAGE);
       const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
-      const pivot = new THREE.Group();
-      pivot.position.y = 1.15;
-      scene.add(pivot);
+      const follow = kit.light(scene, cam);
       const model = kit.make(item.place);
-      model.root.position.y = -1.15;
-      pivot.add(model.root);
-      const BASE = { dist: 10, yaw: -0.6, pitch: 0.05 };
-      let dist = BASE.dist;
-      let yaw = BASE.yaw;
-      let pitch = BASE.pitch;
-      let vy = 0;
-      let vp = 0;
-      let drag = false;
-      let lx = 0;
-      let ly = 0;
-      let lt = 0;
-      const clampPitch = (p: number) => Math.max(-1.1, Math.min(1.1, p));
+      scene.add(model.root);
+      const still = reducedMotion();
+      // Câmera orbitando o troféu: arrastar gira, roda aproxima, com amortecimento.
+      const controls = new OrbitControls(cam, canvas);
+      controls.target.set(0, 1.3, 0);
+      cam.position.set(Math.sin(-0.6) * 10, 1.75, Math.cos(-0.6) * 10);
+      controls.enableDamping = true;
+      controls.dampingFactor = 0.06;
+      controls.enablePan = false;
+      controls.rotateSpeed = 0.8;
+      controls.zoomSpeed = 0.7;
+      controls.minDistance = 5.5;
+      controls.maxDistance = 14;
+      controls.minPolarAngle = 0.45;
+      controls.maxPolarAngle = 1.85;
+      controls.autoRotate = !still;
+      controls.autoRotateSpeed = 1.1;
+      controls.update();
+      controls.saveState();
+      const composer = await bloomComposer(THREE, renderer, scene, cam);
       const fit = () => {
         const w = canvas.clientWidth || 800;
         const h = canvas.clientHeight || 600;
         renderer.setSize(w, h, false);
+        composer?.setSize(w, h);
         cam.aspect = w / h;
         cam.updateProjectionMatrix();
       };
       const ro = new ResizeObserver(fit);
       ro.observe(canvas);
       fit();
-      const down = (e: PointerEvent) => {
-        drag = true;
-        lx = e.clientX;
-        ly = e.clientY;
-        lt = performance.now();
-        vy = vp = 0;
-        canvas.setPointerCapture(e.pointerId);
-      };
-      const move = (e: PointerEvent) => {
-        if (!drag) return;
-        const now = performance.now();
-        const dt = Math.max(1, now - lt) / 1000;
-        const dx = (e.clientX - lx) * 0.01;
-        const dy = (e.clientY - ly) * 0.01;
-        yaw += dx;
-        pitch = clampPitch(pitch + dy);
-        vy = dx / dt;
-        vp = dy / dt;
-        lx = e.clientX;
-        ly = e.clientY;
-        lt = now;
-      };
-      const up = () => (drag = false);
-      const wheel = (e: WheelEvent) => {
-        e.preventDefault();
-        dist = Math.max(5.5, Math.min(14, dist * (1 + Math.sign(e.deltaY) * 0.08)));
-      };
-      const reset = () => {
-        ({ dist, yaw, pitch } = BASE);
-        vy = vp = 0;
-      };
+      const reset = () => controls.reset();
       resetRef.current = reset;
-      canvas.addEventListener("pointerdown", down);
-      canvas.addEventListener("pointermove", move);
-      canvas.addEventListener("pointerup", up);
-      canvas.addEventListener("pointercancel", up);
-      canvas.addEventListener("wheel", wheel, { passive: false });
       canvas.addEventListener("dblclick", reset);
       let raf = 0;
       let prev = performance.now();
       let time = 0;
-      let d = dist;
       const frame = (now: number) => {
         const dt = Math.min(0.05, (now - prev) / 1000);
         prev = now;
-        const still = reducedMotion();
         if (!still) time += dt;
-        if (!drag) {
-          vy += ((still ? 0 : 0.25) - vy) * Math.min(1, dt * 1.4);
-          yaw += vy * dt;
-          vp *= Math.pow(0.04, dt);
-          pitch = clampPitch(pitch + vp * dt);
-          pitch += (BASE.pitch - pitch) * Math.min(1, dt * 0.8);
-        }
-        pivot.rotation.set(pitch, yaw, 0, "YXZ");
-        d += (dist - d) * Math.min(1, dt * 8);
-        cam.position.set(0, 1.25, d);
-        cam.lookAt(0, 1.15, 0);
+        controls.update(dt);
+        follow();
         model.update(still ? 0 : dt, time, still, 0);
-        renderer.render(scene, cam);
+        if (composer) composer.render(dt);
+        else renderer.render(scene, cam);
         raf = requestAnimationFrame(frame);
       };
       raf = requestAnimationFrame(frame);
       stop = () => {
         cancelAnimationFrame(raf);
         ro.disconnect();
-        canvas.removeEventListener("pointerdown", down);
-        canvas.removeEventListener("pointermove", move);
-        canvas.removeEventListener("pointerup", up);
-        canvas.removeEventListener("pointercancel", up);
-        canvas.removeEventListener("wheel", wheel);
         canvas.removeEventListener("dblclick", reset);
+        controls.dispose();
+        composer?.dispose();
         kit.dispose();
         renderer.dispose();
       };
@@ -338,7 +318,7 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
       cancelled = true;
       stop();
     };
-  }, [item.place]);
+  }, [item.place, models]);
 
   return (
     <div
@@ -346,9 +326,7 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
       aria-modal="true"
       aria-label={`Inspecionar ${item.title}`}
       className="fixed inset-0 z-50"
-      style={{
-        background: `radial-gradient(ellipse 60% 60% at 50% 55%, ${HAZE[item.place]}, transparent 75%), #060709`,
-      }}
+      style={{ background: "#0b0c0e" }}
     >
       <canvas
         ref={canvasRef}
