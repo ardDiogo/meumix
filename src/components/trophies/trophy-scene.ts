@@ -549,13 +549,12 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
           normalScale: new THREE.Vector2(flip ? -1.2 : 1.2, 1.2),
           roughnessMap: t(a.orm),
           metalnessMap: t(a.orm),
-          metalness: a.orm ? 1 : 0.85,
-          roughness: a.orm ? 1 : 0.3,
+          metalness: a.orm ? 0.9 : 0.8,
+          // Multiplica a rugosidade da arte (0,2–0,32 → 0,3–0,48): reflexo mais suave.
+          roughness: a.orm ? 1.5 : 0.42,
           alphaTest: 0.5,
-          clearcoat: 0.2,
-          clearcoatRoughness: 0.25,
           envMap,
-          envMapIntensity: 1,
+          envMapIntensity: 0.6,
         }),
       );
     };
@@ -634,7 +633,8 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     const headMat = keep(
       new THREE.SpriteMaterial({ map: dotTex, color: new THREE.Color(o.spark).multiplyScalar(2), ...add }),
     );
-    const rings = RINGS.map((cfg) => {
+    // A medalha da arte fica sem anéis.
+    const rings = (medal && !glb && medalArt ? [] : RINGS).map((cfg) => {
       const axis = new THREE.Group();
       axis.position.y = center;
       axis.rotation.set(cfg.tilt[0], cfg.tilt[1], cfg.tilt[2]);
