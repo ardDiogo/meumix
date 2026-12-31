@@ -6,8 +6,8 @@
  *   usa o modelo angular gerado aqui (taça facetada, base de fibra de carbono).
  * - Luz: reflexos de um RoomEnvironment (PMREM) e três luzes que acompanham a câmera
  *   (principal quente, contraluz fria nas bordas, preenchimento suave).
- * - Efeitos: glow radial discreto atrás, dois anéis de energia em eixos inclinados,
- *   partículas na cor do metal e levitação sutil. O bloom fica em bloomComposer.
+ * - Efeitos: glow radial discreto atrás, partículas na cor do metal e levitação sutil.
+ *   O bloom fica em bloomComposer.
  *
  * Só no navegador; three e os addons entram por import dinâmico.
  */
@@ -23,9 +23,8 @@ export interface MetalLook {
   /** Rugosidade do metal (0,15–0,28). */
   rough: number;
   plaque: string;
-  /** Partículas e cabeça dos anéis. */
+  /** Cor das partículas. */
   spark: number;
-  ring: number;
   glow: string;
 }
 
@@ -36,7 +35,6 @@ export const LOOKS: Record<AwardKind, MetalLook> = {
     rough: 0.18,
     plaque: "1º LUGAR",
     spark: 0xffd27a,
-    ring: 0xffd780,
     glow: "rgba(255,190,80,.30)",
   },
   2: {
@@ -45,7 +43,6 @@ export const LOOKS: Record<AwardKind, MetalLook> = {
     rough: 0.15,
     plaque: "2º LUGAR",
     spark: 0xd6e4ff,
-    ring: 0xcfe0ff,
     glow: "rgba(160,195,255,.24)",
   },
   3: {
@@ -54,7 +51,6 @@ export const LOOKS: Record<AwardKind, MetalLook> = {
     rough: 0.26,
     plaque: "3º LUGAR",
     spark: 0xffa766,
-    ring: 0xffb07a,
     glow: "rgba(255,140,70,.26)",
   },
   mvp: {
@@ -63,7 +59,6 @@ export const LOOKS: Record<AwardKind, MetalLook> = {
     rough: 0.2,
     plaque: "MVP",
     spark: 0xffa24a,
-    ring: 0xff9a3c,
     glow: "rgba(255,122,26,.30)",
   },
 };
@@ -86,8 +81,7 @@ export function newRenderer(THREE: Three, canvas: HTMLCanvasElement) {
 }
 
 /**
- * Bloom sutil: limiar alto, então só os reflexos especulares e a energia dos anéis
- * brilham, sem estourar o branco. Sem os addons, devolve null e quem chama usa render().
+ * Bloom sutil: limiar alto, então só os reflexos especulares brilham, sem estourar o branco. Sem os addons, devolve null e quem chama usa render().
  */
 export async function bloomComposer(
   THREE: Three,
@@ -598,12 +592,6 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
   };
 
   // Efeitos.
-  const ringA = keep(new THREE.TorusGeometry(1.75, 0.012, 6, 160));
-  const ringB = keep(new THREE.TorusGeometry(1.95, 0.01, 6, 160));
-  const RINGS = [
-    { geo: ringA, r: 1.75, tilt: [1.22, 0.1, 0.38] as const, speed: 0.55 },
-    { geo: ringB, r: 1.95, tilt: [1.9, -0.2, -0.52] as const, speed: -0.42 },
-  ];
   const PARTICLES = 56;
   const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
 
@@ -638,38 +626,6 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     };
     root.add(glow);
 
-    // Anéis de energia: metal com brilho próprio e uma "cabeça" luminosa correndo em cada um.
-    const ringMat = keep(
-      new THREE.MeshStandardMaterial({
-        color: o.ring,
-        metalness: 1,
-        roughness: 0.2,
-        emissive: o.ring,
-        emissiveIntensity: 0.3,
-        envMap,
-        transparent: true,
-        opacity: 0.8,
-      }),
-    );
-    const headMat = keep(
-      new THREE.SpriteMaterial({ map: dotTex, color: new THREE.Color(o.spark).multiplyScalar(2), ...add }),
-    );
-    // A medalha da arte fica sem anéis.
-    const rings = (medal && !glb && medalArt ? [] : RINGS).map((cfg) => {
-      const axis = new THREE.Group();
-      axis.position.y = center;
-      axis.rotation.set(cfg.tilt[0], cfg.tilt[1], cfg.tilt[2]);
-      const spinner = new THREE.Group();
-      spinner.add(new THREE.Mesh(cfg.geo, ringMat));
-      const head = new THREE.Sprite(headMat);
-      head.scale.setScalar(0.32);
-      head.position.x = cfg.r;
-      spinner.add(head);
-      axis.add(spinner);
-      root.add(axis);
-      return { spinner, speed: cfg.speed };
-    });
-
     // Partículas: faíscas/poeira subindo devagar, na cor do metal.
     const pos = new Float32Array(PARTICLES * 3);
     const seed = new Float32Array(PARTICLES);
@@ -702,7 +658,6 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
       shadow.scale.setScalar(1 - lift * 0.8);
       shadowMat.opacity = 0.85 - lift * 1.5;
       if (still) return;
-      for (const r of rings) r.spinner.rotation.z += r.speed * dt;
       for (let i = 0; i < PARTICLES; i++) {
         const k = i * 3;
         pos[k + 1]! += dt * (0.16 + seed[i]! * 0.26);
