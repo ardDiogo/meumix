@@ -81,6 +81,26 @@ export function TrophyCase({
       }
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(NEUTRAL);
+      // Mesmo fundo do Inspecionar, recortado no quadrado do card.
+      const backdropTex = new THREE.CanvasTexture(document.createElement("canvas"));
+      backdropTex.colorSpace = THREE.SRGBColorSpace;
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled) return;
+        const c = backdropTex.image as HTMLCanvasElement;
+        c.width = c.height = 440;
+        const k = 440 / Math.min(img.width, img.height);
+        c.getContext("2d")!.drawImage(
+          img,
+          (440 - img.width * k) / 2,
+          (440 - img.height * k) / 2,
+          img.width * k,
+          img.height * k,
+        );
+        backdropTex.needsUpdate = true;
+        scene.background = backdropTex;
+        first = true;
+      };
       const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
       cam.position.set(0, 1.9, 9);
       cam.lookAt(0, 1.25, 0);
@@ -102,6 +122,7 @@ export function TrophyCase({
       let prev = performance.now();
       let time = 0;
       let first = true;
+      img.src = BACKDROP;
       const frame = (now: number) => {
         raf = requestAnimationFrame(frame);
         const dt = Math.min(0.05, (now - prev) / 1000);
@@ -129,6 +150,7 @@ export function TrophyCase({
       stop = () => {
         cancelAnimationFrame(raf);
         io.disconnect();
+        backdropTex.dispose();
         composer?.dispose();
         kit.dispose();
         renderer.dispose();
