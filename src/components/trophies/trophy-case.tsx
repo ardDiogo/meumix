@@ -24,6 +24,8 @@ const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "
 /** Fundo liso e neutro (estúdio): o dos cards e o do Inspecionar. */
 const NEUTRAL = "#141518";
 const STAGE = 0x0b0c0e;
+/** Fundo do Inspecionar: print de um mapa, escurecido e desfocado. */
+const BACKDROP = "/trofeus/fundo-inspecionar.webp";
 
 /** "troféu de ouro", "medalha de MVP". */
 const awardName = (k: AwardKind) => (k === "mvp" ? "Medalha de MVP" : `Troféu de ${TROPHY_METAL[k].label}`);
@@ -253,6 +255,33 @@ function Inspect({ item, models, onClose }: { item: CaseItem; models: TrophyMode
       }
       const scene = new THREE.Scene();
       scene.background = new THREE.Color(STAGE);
+      // Fundo do mapa (escurecido e desfocado), recortado para cobrir a tela a cada resize.
+      const backdrop = document.createElement("canvas");
+      const backdropTex = new THREE.CanvasTexture(backdrop);
+      backdropTex.colorSpace = THREE.SRGBColorSpace;
+      let backdropImg: HTMLImageElement | null = null;
+      const drawBackdrop = () => {
+        if (!backdropImg) return;
+        const w = canvas.clientWidth || 800;
+        const h = canvas.clientHeight || 600;
+        backdrop.width = Math.min(w, 2048);
+        backdrop.height = Math.round((backdrop.width * h) / w);
+        const g = backdrop.getContext("2d")!;
+        const k = Math.max(backdrop.width / backdropImg.width, backdrop.height / backdropImg.height);
+        const iw = backdropImg.width * k;
+        const ih = backdropImg.height * k;
+        g.drawImage(backdropImg, (backdrop.width - iw) / 2, (backdrop.height - ih) / 2, iw, ih);
+        backdropTex.dispose();
+        backdropTex.needsUpdate = true;
+        scene.background = backdropTex;
+      };
+      const img = new Image();
+      img.onload = () => {
+        if (cancelled) return;
+        backdropImg = img;
+        drawBackdrop();
+      };
+      img.src = BACKDROP;
       const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 100);
       const follow = kit.light(scene, cam);
       const model = kit.make(item.place);
@@ -283,6 +312,7 @@ function Inspect({ item, models, onClose }: { item: CaseItem; models: TrophyMode
         composer?.setSize(w, h);
         cam.aspect = w / h;
         cam.updateProjectionMatrix();
+        drawBackdrop();
       };
       const ro = new ResizeObserver(fit);
       ro.observe(canvas);
@@ -310,6 +340,7 @@ function Inspect({ item, models, onClose }: { item: CaseItem; models: TrophyMode
         ro.disconnect();
         canvas.removeEventListener("dblclick", reset);
         controls.dispose();
+        backdropTex.dispose();
         composer?.dispose();
         kit.dispose();
         renderer.dispose();
