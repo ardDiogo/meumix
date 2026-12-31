@@ -17,3 +17,16 @@ export function toCaseItem(t: Trophy, nick: Map<string, string>): CaseItem {
     href: `/campeonatos/${t.slug}`,
   };
 }
+
+/** Troféus ainda sem dono de um campeonato em andamento: os três lugares, "em disputa". */
+export function contestedItems(c: { id: string; slug: string; name: string }): CaseItem[] {
+  return ([1, 2, 3] as const).map((place) => ({
+    id: `${c.id}-${place}-disputa`,
+    place,
+    title: c.name,
+    subtitle: "Em disputa",
+    detail: "Sem dono ainda",
+    description: `Em disputa: vai para o ${ROLE[place].toLowerCase()} do campeonato ${c.name} quando ele terminar. Todo jogador do time recebe o troféu no perfil.`,
+    href: `/campeonatos/${c.slug}`,
+  }));
+}

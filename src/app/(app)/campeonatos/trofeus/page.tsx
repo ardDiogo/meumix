@@ -3,22 +3,24 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { TrophyCase } from "@/components/trophies/trophy-case";
-import { toCaseItem } from "@/components/trophies/trophy-items";
+import { contestedItems, toCaseItem } from "@/components/trophies/trophy-items";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { formatDateRange } from "@/components/championships/format";
 import { trophySeason } from "@/lib/trophies";
 import { getDataSource } from "@/services";
-import { getTrophyRoom } from "@/services/trophies";
+import { getContestedChampionships, getTrophyRoom } from "@/services/trophies";
 
 export const metadata: Metadata = { title: "Sala de troféus" };
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
 
 export default async function TrophyRoomPage() {
-  const [rooms, players] = await Promise.all([
+  const [rooms, contested, players] = await Promise.all([
     getTrophyRoom(),
+    getContestedChampionships(),
     getDataSource()
       .listPlayers()
       .catch(() => []),
@@ -85,7 +87,30 @@ export default async function TrophyRoomPage() {
         </CardContent>
       </Card>
 
-      {rooms.length === 0 ? (
+      {contested.length > 0 && (
+        <div className="mb-4 space-y-4">
+          {contested.map((c) => (
+            <Card key={c.id} className="border-brand/40">
+              <CardHeader
+                title={
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <Link href={`/campeonatos/${c.slug}`} className="hover:text-brand">
+                      {c.name}
+                    </Link>
+                    <Badge variant="brand">Em disputa</Badge>
+                  </span>
+                }
+                description={`${formatDateRange(c.startsOn, c.endsOn)} · Os troféus vão para o pódio quando o campeonato terminar`}
+              />
+              <CardContent>
+                <TrophyCase items={contestedItems(c)} />
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+      )}
+
+      {rooms.length === 0 && contested.length === 0 ? (
         <Card>
           <EmptyState
             icon={Trophy}

@@ -52,6 +52,14 @@ const trophiesOf = cache(async (c: Championship): Promise<Trophy[]> => {
 const byDateDesc = (a: { date: string | null }, b: { date: string | null }) =>
   (b.date ?? "").localeCompare(a.date ?? "");
 
+/** Campeonatos que ainda vão entregar troféus (nem finalizados nem cancelados), do que começa antes ao depois. */
+export async function getContestedChampionships() {
+  const { list } = await listChampionships();
+  return list
+    .filter((c) => c.status !== "finished" && c.status !== "cancelled")
+    .sort((a, b) => (a.startsOn ?? "9999").localeCompare(b.startsOn ?? "9999"));
+}
+
 /** Sala de troféus: campeonatos finalizados da liga escolhida no topo, do mais recente ao mais antigo. */
 export async function getTrophyRoom() {
   const { list } = await listChampionships();
