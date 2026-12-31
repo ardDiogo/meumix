@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { podiumTrophies, trophyCounts, trophySeason } from "./trophies";
+import { mvpMedal, podiumTrophies, trophyCounts, trophySeason } from "./trophies";
 
 const c = { id: "c1", slug: "copa", name: "Copa", status: "finished", startsOn: "2027-01-04", endsOn: "2027-02-08" };
 const teams = ["a", "b", "c", "d"].map((id) => ({ id, name: `Time ${id}`, color: "#fff", captainId: `cap-${id}` }));
@@ -38,4 +38,21 @@ describe("temporada e contagem", () => {
   it("sem data", () => assert.equal(trophySeason(null), null));
   it("contagem por metal", () =>
     assert.deepEqual(trophyCounts([{ place: 1 }, { place: 1 }, { place: 3 }]), { 1: 2, 2: 0, 3: 1 }));
+});
+
+describe("mvpMedal", () => {
+  it("MVP de campeonato finalizado ganha a medalha", () =>
+    assert.deepEqual(mvpMedal(c, { userId: "u1", rating: 1.3 }), {
+      championshipId: "c1",
+      slug: "copa",
+      championship: "Copa",
+      date: "2027-02-08",
+      userId: "u1",
+      rating: 1.3,
+    }));
+  it("sem MVP, convidado ou campeonato não finalizado: sem medalha", () => {
+    assert.equal(mvpMedal(c, null), null);
+    assert.equal(mvpMedal(c, { userId: null, rating: 1 }), null);
+    assert.equal(mvpMedal({ ...c, status: "running" }, { userId: "u1", rating: 1 }), null);
+  });
 });

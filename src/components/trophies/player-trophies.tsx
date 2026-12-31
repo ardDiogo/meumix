@@ -1,19 +1,22 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { TROPHY_METAL, trophyCounts, trophySeason } from "@/lib/trophies";
+import { TROPHY_METAL, trophyCounts, trophySeason, type AwardKind } from "@/lib/trophies";
 import { getDataSource } from "@/services";
 import { getPlayerTrophies } from "@/services/trophies";
 import { TrophyCase } from "./trophy-case";
-import { toCaseItem } from "./trophy-items";
+import { medalItem, toCaseItem } from "./trophy-items";
 
-/** Troféus do jogador no perfil: contadores e a estante de cada temporada (12 meses). Sem troféu, não aparece. */
+/**
+ * Troféus do jogador no perfil: contadores, a estante de cada temporada (12 meses) e as
+ * medalhas de MVP. Sem troféu nem medalha, não aparece.
+ */
 export async function PlayerTrophies({ userId }: { userId: string }) {
-  const trophies = await getPlayerTrophies(userId).catch(() => []);
-  if (!trophies.length) return null;
+  const { trophies, medals } = await getPlayerTrophies(userId).catch(() => ({ trophies: [], medals: [] }));
+  if (!trophies.length && !medals.length) return null;
   const players = await getDataSource()
     .listPlayers()
     .catch(() => []);
   const nick = new Map(players.map((p) => [p.id, p.nickname]));
-  const counts = trophyCounts(trophies);
+  const counts: Record<AwardKind, number> = { ...trophyCounts(trophies), mvp: medals.length };
   const years = [
     ...new Set(trophies.map((t) => trophySeason(t.date)?.year).filter((y): y is number => y != null)),
   ].sort((a, b) => b - a);
@@ -21,16 +24,16 @@ export async function PlayerTrophies({ userId }: { userId: string }) {
     <Card className="mt-4 scroll-mt-32" id="trofeus">
       <CardHeader
         title="Troféus"
-        description="Conquistados nos campeonatos. Clique em um troféu para inspecionar."
+        description="Conquistados nos campeonatos. Clique para inspecionar."
         action={
           <div className="flex flex-wrap gap-1.5">
-            {([1, 2, 3] as const).map((p) => (
+            {([1, 2, 3, "mvp"] as const).map((k) => (
               <span
-                key={p}
+                key={k}
                 className="rounded-full border border-border bg-surface-2 px-2.5 py-0.5 text-xs font-semibold tabular"
-                style={{ color: counts[p] ? TROPHY_METAL[p].color : undefined }}
+                style={{ color: counts[k] ? TROPHY_METAL[k].color : undefined }}
               >
-                {counts[p]}× {TROPHY_METAL[p].label}
+                {counts[k]}× {TROPHY_METAL[k].label}
               </span>
             ))}
           </div>
@@ -52,6 +55,12 @@ export async function PlayerTrophies({ userId }: { userId: string }) {
             </div>
           );
         })}
+        {medals.length > 0 && (
+          <div className="space-y-2">
+            <div className="text-sm font-semibold text-muted">Medalhas de MVP</div>
+            <TrophyCase items={medals.map((m) => medalItem(m, nick))} />
+          </div>
+        )}
       </CardContent>
     </Card>
   );

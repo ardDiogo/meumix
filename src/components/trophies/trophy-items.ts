@@ -1,4 +1,4 @@
-import type { Trophy } from "@/lib/trophies";
+import type { MvpMedal, Trophy } from "@/lib/trophies";
 
 const ROLE = { 1: "Campeão", 2: "Vice-campeão", 3: "Terceiro lugar" } as const;
 import type { CaseItem } from "./trophy-case";
@@ -20,7 +20,7 @@ export function toCaseItem(t: Trophy, nick: Map<string, string>): CaseItem {
 
 /** Troféus ainda sem dono de um campeonato em andamento: os três lugares, "em disputa". */
 export function contestedItems(c: { id: string; slug: string; name: string }): CaseItem[] {
-  return ([1, 2, 3] as const).map((place) => ({
+  const podium = ([1, 2, 3] as const).map((place) => ({
     id: `${c.id}-${place}-disputa`,
     place,
     title: c.name,
@@ -29,4 +29,35 @@ export function contestedItems(c: { id: string; slug: string; name: string }): C
     description: `Em disputa: vai para o ${ROLE[place].toLowerCase()} do campeonato ${c.name} quando ele terminar. Todo jogador do time recebe o troféu no perfil.`,
     href: `/campeonatos/${c.slug}`,
   }));
+  return [
+    ...podium,
+    {
+      id: `${c.id}-mvp-disputa`,
+      place: "mvp",
+      title: c.name,
+      subtitle: "Em disputa",
+      detail: "Sem dono ainda",
+      description: `Em disputa: vai para o MVP do campeonato ${c.name} (maior rating médio na GC, entre quem jogou o mínimo de mapas) quando ele terminar.`,
+      href: `/campeonatos/${c.slug}`,
+    },
+  ];
+}
+
+/** Medalha de MVP → card da estante. */
+export function medalItem(m: MvpMedal, nick: Map<string, string>): CaseItem {
+  const name = nick.get(m.userId) ?? "Jogador";
+  const rating =
+    m.rating == null
+      ? ""
+      : ` (rating ${m.rating.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})`;
+  const when = m.date ? ` Encerrado em ${m.date.slice(8, 10)}/${m.date.slice(5, 7)}/${m.date.slice(0, 4)}.` : "";
+  return {
+    id: `${m.championshipId}-mvp`,
+    place: "mvp",
+    title: m.championship,
+    subtitle: name,
+    detail: rating ? rating.trim().slice(1, -1) : "MVP do campeonato",
+    description: `MVP do campeonato ${m.championship}: ${name}${rating}, o maior rating médio na GC entre quem jogou o mínimo de mapas.${when}`,
+    href: `/campeonatos/${m.slug}/jogadores/${m.userId}`,
+  };
 }

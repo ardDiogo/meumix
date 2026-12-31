@@ -6,6 +6,8 @@
  */
 
 export type TrophyPlace = 1 | 2 | 3;
+/** Troféus do pódio e a medalha de MVP. */
+export type AwardKind = TrophyPlace | "mvp";
 
 export interface Trophy {
   championshipId: string;
@@ -21,13 +23,42 @@ export interface Trophy {
   playerIds: string[];
 }
 
-export const TROPHY_METAL: Record<TrophyPlace, { key: "ouro" | "prata" | "bronze"; label: string; color: string }> = {
+export const TROPHY_METAL: Record<
+  AwardKind,
+  { key: "ouro" | "prata" | "bronze" | "mvp"; label: string; color: string }
+> = {
   1: { key: "ouro", label: "Ouro", color: "#f0c24b" },
   2: { key: "prata", label: "Prata", color: "#cfd6e0" },
   3: { key: "bronze", label: "Bronze", color: "#d98a52" },
+  mvp: { key: "mvp", label: "MVP", color: "#ff9a3c" },
 };
 
-export const PLACE_LABEL: Record<TrophyPlace, string> = { 1: "1º lugar", 2: "2º lugar", 3: "3º lugar" };
+export const PLACE_LABEL: Record<AwardKind, string> = { 1: "1º lugar", 2: "2º lugar", 3: "3º lugar", mvp: "MVP" };
+
+/** Medalha de MVP: o MVP do campeonato (o mesmo da página do campeonato: maior rating da GC). */
+export interface MvpMedal {
+  championshipId: string;
+  slug: string;
+  championship: string;
+  date: string | null;
+  userId: string;
+  rating: number | null;
+}
+
+export function mvpMedal(
+  c: { id: string; slug: string; name: string; status: string; startsOn: string | null; endsOn: string | null },
+  mvp: { userId: string | null; rating: number | null } | null,
+): MvpMedal | null {
+  if (c.status !== "finished" || !mvp?.userId) return null;
+  return {
+    championshipId: c.id,
+    slug: c.slug,
+    championship: c.name,
+    date: c.endsOn ?? c.startsOn,
+    userId: mvp.userId,
+    rating: mvp.rating,
+  };
+}
 
 export function podiumTrophies(
   c: { id: string; slug: string; name: string; status: string; startsOn: string | null; endsOn: string | null },

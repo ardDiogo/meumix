@@ -3,11 +3,12 @@
 import { ExternalLink, Maximize2, RotateCcw, Trophy as TrophyIcon, X } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useId, useRef, useState } from "react";
-import { PLACE_LABEL, TROPHY_METAL, type TrophyPlace } from "@/lib/trophies";
+import { PLACE_LABEL, TROPHY_METAL, type AwardKind } from "@/lib/trophies";
+import { cn } from "@/lib/utils";
 
 export interface CaseItem {
   id: string;
-  place: TrophyPlace;
+  place: AwardKind;
   /** "Copa Lanterna 2027" */
   title: string;
   /** "Time beli" */
@@ -20,11 +21,15 @@ export interface CaseItem {
 }
 
 const MONTHS = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"];
-const HAZE: Record<TrophyPlace, string> = {
+const HAZE: Record<AwardKind, string> = {
   1: "rgba(255,180,60,.16)",
   2: "rgba(150,190,255,.12)",
   3: "rgba(255,130,60,.12)",
+  mvp: "rgba(255,122,26,.16)",
 };
+
+/** "troféu de ouro", "medalha de MVP". */
+const awardName = (k: AwardKind) => (k === "mvp" ? "Medalha de MVP" : `Troféu de ${TROPHY_METAL[k].label}`);
 
 const reducedMotion = () =>
   typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -128,7 +133,7 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
         key={it.id}
         type="button"
         onClick={() => setInspect(it)}
-        aria-label={`Inspecionar troféu de ${metal.label.toLowerCase()}: ${it.title}, ${it.subtitle}`}
+        aria-label={`Inspecionar ${awardName(it.place).toLowerCase()}: ${it.title}, ${it.subtitle}`}
         className="group relative flex flex-col overflow-hidden rounded-lg border border-border bg-gradient-to-b from-surface-2 to-surface text-left transition-[border-color,transform] hover:-translate-y-0.5 hover:border-brand/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand motion-reduce:transition-none motion-reduce:hover:translate-y-0"
       >
         <canvas
@@ -178,7 +183,7 @@ export function TrophyCase({ items, season }: { items: CaseItem[]; season?: { sl
           })}
         </ul>
       ) : (
-        <ul className="grid grid-cols-2 gap-3 md:grid-cols-3">
+        <ul className={cn("grid grid-cols-2 gap-3", items.length > 3 ? "md:grid-cols-4" : "md:grid-cols-3")}>
           {items.map((it) => (
             <li key={it.id}>{card(it, false)}</li>
           ))}
@@ -348,7 +353,7 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
       <canvas
         ref={canvasRef}
         role="img"
-        aria-label={`Troféu de ${metal.label.toLowerCase()} em 3D. Arraste para girar.`}
+        aria-label={`${awardName(item.place)} em 3D. Arraste para girar.`}
         className="absolute inset-0 block size-full cursor-grab touch-none active:cursor-grabbing"
       />
       {failed && (
@@ -359,7 +364,7 @@ function Inspect({ item, onClose }: { item: CaseItem; onClose: () => void }) {
       <div className="pointer-events-none absolute inset-x-4 top-4 flex flex-col gap-1.5 sm:inset-x-6 sm:top-6">
         <div className="text-xs font-semibold tracking-[0.16em] text-brand uppercase">Inspecionar</div>
         <h2 className="max-w-3xl border-b-2 border-brand pb-2 font-display text-2xl leading-tight font-bold sm:text-3xl">
-          Troféu de {metal.label} · {item.title}
+          {awardName(item.place)} · {item.title}
         </h2>
         <div className="text-sm font-semibold" style={{ color: metal.color }}>
           {PLACE_LABEL[item.place]} · {item.subtitle}

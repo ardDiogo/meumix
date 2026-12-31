@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHeader } from "@/components/page-header";
 import { TrophyCase } from "@/components/trophies/trophy-case";
-import { contestedItems, toCaseItem } from "@/components/trophies/trophy-items";
+import { contestedItems, medalItem, toCaseItem } from "@/components/trophies/trophy-items";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
@@ -40,7 +40,7 @@ export default async function TrophyRoomPage() {
       <PageHeader
         eyebrow="Campeonatos"
         title="Sala de troféus"
-        description="Ouro para o campeão, prata para o vice e bronze para o terceiro. Todo jogador do time recebe o troféu no perfil."
+        description="Ouro para o campeão, prata para o vice, bronze para o terceiro e a medalha de MVP para o melhor jogador. Tudo vai para o perfil de quem conquistou."
         actions={
           <Button variant="outline" asChild>
             <Link href="/campeonatos">
@@ -120,7 +120,7 @@ export default async function TrophyRoomPage() {
         </Card>
       ) : (
         <div className="space-y-4">
-          {rooms.map(({ championship: c, trophies }) => (
+          {rooms.map(({ championship: c, trophies, mvp }) => (
             <Card key={c.id}>
               <CardHeader
                 title={
@@ -131,7 +131,9 @@ export default async function TrophyRoomPage() {
                 description={`Finalizado · ${formatDateRange(c.startsOn, c.endsOn)} · Clique em um troféu para inspecionar`}
               />
               <CardContent>
-                <TrophyCase items={trophies.map((t) => toCaseItem(t, nick))} />
+                <TrophyCase
+                  items={[...trophies.map((t) => toCaseItem(t, nick)), ...(mvp ? [medalItem(mvp, nick)] : [])]}
+                />
               </CardContent>
             </Card>
           ))}

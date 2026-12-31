@@ -4,7 +4,7 @@
  * raios). Só no navegador; o módulo three entra por import dinâmico.
  */
 import type * as T from "three";
-import type { TrophyPlace } from "@/lib/trophies";
+import type { AwardKind } from "@/lib/trophies";
 
 type Three = typeof T;
 
@@ -18,7 +18,7 @@ export interface MetalLook {
   rays: boolean;
 }
 
-export const LOOKS: Record<TrophyPlace, MetalLook> = {
+export const LOOKS: Record<AwardKind, MetalLook> = {
   1: {
     color: 0xffc24a,
     emblem: 0xd99a1e,
@@ -45,6 +45,15 @@ export const LOOKS: Record<TrophyPlace, MetalLook> = {
     glow: "rgba(255,130,60,.35)",
     plaque: "3º · BRONZE",
     rays: false,
+  },
+  mvp: {
+    color: 0xffc85a,
+    emblem: 0xff7a1a,
+    rough: 0.18,
+    spark: 0xffa24a,
+    glow: "rgba(255,122,26,.42)",
+    plaque: "MVP",
+    rays: true,
   },
 };
 
@@ -211,8 +220,8 @@ export function trophyKit(THREE: Three, renderer: T.WebGLRenderer) {
     new THREE.MeshStandardMaterial({ color: 0x0d0e11, metalness: 0.2, roughness: 0.75, envMap, envMapIntensity: 0.35 }),
   );
 
-  const make = (place: TrophyPlace): TrophyModel => {
-    const o = LOOKS[place];
+  const make = (kind: AwardKind): TrophyModel => {
+    const o = LOOKS[kind];
     const root = new THREE.Group();
     const spin = new THREE.Group();
     root.add(spin);
@@ -225,6 +234,64 @@ export function trophyKit(THREE: Three, renderer: T.WebGLRenderer) {
         envMapIntensity: 1.3,
       }),
     );
+    if (kind === "mvp") buildMedal(spin, metal, o);
+    else buildTrophy(spin, metal, o);
+    return withEffects(root, spin, o);
+  };
+
+  // Medalha de MVP: disco com aro, estrela e "MVP" nas duas faces, argola e fita laranja.
+  const disc = keep(new THREE.CylinderGeometry(0.92, 0.92, 0.14, 96));
+  const rim = keep(new THREE.TorusGeometry(0.92, 0.07, 16, 96));
+  const inner = keep(new THREE.TorusGeometry(0.66, 0.035, 12, 96));
+  const loop = keep(new THREE.TorusGeometry(0.16, 0.04, 12, 32));
+  const strap = keep(new THREE.BoxGeometry(0.3, 1.2, 0.03));
+  const word = keep(new THREE.PlaneGeometry(0.9, 0.3));
+  const buildMedal = (spin: T.Group, metal: T.MeshStandardMaterial, o: MetalLook) => {
+    const y = 1.05;
+    const d = new THREE.Mesh(disc, metal);
+    d.rotation.x = Math.PI / 2;
+    d.position.y = y;
+    spin.add(d);
+    const r = new THREE.Mesh(rim, metal);
+    r.position.y = y;
+    spin.add(r);
+    const enamel = keep(
+      new THREE.MeshStandardMaterial({ color: o.emblem, metalness: 0.6, roughness: 0.3, envMap, envMapIntensity: 1 }),
+    );
+    const wordTex = plaqueTex("MVP");
+    for (const side of [1, -1]) {
+      const ring = new THREE.Mesh(inner, enamel);
+      ring.position.set(0, y, side * 0.075);
+      spin.add(ring);
+      const st = new THREE.Mesh(star, enamel);
+      st.scale.setScalar(1.25);
+      st.position.set(0, y + 0.14, side * 0.07);
+      if (side < 0) st.rotation.y = Math.PI;
+      spin.add(st);
+      const w = new THREE.Mesh(
+        word,
+        keep(new THREE.MeshBasicMaterial({ map: wordTex, transparent: true, depthWrite: false })),
+      );
+      w.position.set(0, y - 0.36, side * 0.076);
+      if (side < 0) w.rotation.y = Math.PI;
+      spin.add(w);
+    }
+    const lp = new THREE.Mesh(loop, metal);
+    lp.position.y = y + 1.02;
+    spin.add(lp);
+    const ribbon = keep(
+      new THREE.MeshStandardMaterial({ color: 0xff7a1a, metalness: 0.1, roughness: 0.55, side: THREE.DoubleSide }),
+    );
+    for (const side of [1, -1]) {
+      const sp = new THREE.Mesh(strap, ribbon);
+      // Fita em V: as duas pontas se abrem para cima a partir da argola.
+      sp.position.set(side * 0.22, y + 1.6, -0.03);
+      sp.rotation.z = -side * 0.36;
+      spin.add(sp);
+    }
+  };
+
+  const buildTrophy = (spin: T.Group, metal: T.MeshStandardMaterial, o: MetalLook) => {
     spin.add(new THREE.Mesh(lathe, metal));
     for (const side of [1, -1]) {
       const h = new THREE.Mesh(handle, metal);
@@ -265,7 +332,9 @@ export function trophyKit(THREE: Three, renderer: T.WebGLRenderer) {
     plt.position.set(0, -0.28, 0.825);
     plt.rotation.x = 0.27;
     spin.add(plt);
+  };
 
+  const withEffects = (root: T.Group, spin: T.Group, o: MetalLook): TrophyModel => {
     const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
     const glow = new THREE.Sprite(
       keep(
