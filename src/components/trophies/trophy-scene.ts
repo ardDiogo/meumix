@@ -165,6 +165,16 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
         ]).then(([face, normal, orm]) => (face ? { face, normal, orm } : null))
       : Promise.resolve(null);
   const [medalArt, goldArt] = await Promise.all([loadArt(models.medalImage), loadArt(models.goldImage)]);
+  // Volume do troféu de ouro: meia-largura do corpo por linha da arte e as alças separadas.
+  const gold = models.goldImage;
+  const [goldProfile, goldHandles] = gold
+    ? await Promise.all([
+        fetch(gold.replace(/\.\w+$/, "-perfil.json"))
+          .then((r) => (r.ok ? (r.json() as Promise<{ width: number; height: number; half: number[] }>) : null))
+          .catch(() => null),
+        tex(gold.replace(/\.(\w+)$/, "-alcas.$1"), true),
+      ])
+    : [null, null];
 
   const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
     const c = document.createElement("canvas");
@@ -591,6 +601,171 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     }
   };
 
+  /**
+   * Troféu com volume a partir da arte: o corpo (taça, haste, base) é um sólido de 8 faces
+   * cuja largura em cada altura vem da silhueta, com a arte projetada de frente (e espelhada
+   * atrás, para o verso ler certo). As alças continuam recortadas, com espessura.
+   */
+  const buildVolume = (
+    spin: T.Group,
+    a: Art,
+    prof: { width: number; height: number; half: number[] },
+    handles: T.Texture | null,
+    h: number,
+    bottom: number,
+    shine: (typeof SHINE)["trophy"],
+  ) => {
+    const { width: W, height: H } = prof;
+    // Perfil suavizado (a silhueta vem serrilhada pixel a pixel): a forma usa uma média curta;
+    // a inclinação das normais, uma mais longa.
+    const smooth = (v: number[], k: number) =>
+      v.map((x, i) => {
+        if (x <= 1) return x;
+        let sum = 0;
+        let n = 0;
+        for (let j = Math.max(0, i - k); j <= Math.min(v.length - 1, i + k); j++)
+          if ((v[j] ?? 0) > 1) {
+            sum += v[j]!;
+            n++;
+          }
+        return n ? sum / n : x;
+      });
+    const half = smooth(prof.half, 2);
+    const slopeHalf = smooth(prof.half, 6);
+    const px = h / H;
+    const cx = W / 2;
+    const SEG = 8;
+    const DEPTH = 0.92;
+    const ang = (k: number) => Math.PI / 8 + (k * Math.PI) / 4;
+    const rows: number[] = [];
+    for (let r = 0; r < H; r += 3) if ((half[r] ?? 0) > 1) rows.push(r);
+    const last = H - 1;
+    if ((half[last] ?? 0) > 1 && rows[rows.length - 1] !== last) rows.push(last);
+    const R = (r: number) => ((half[r] ?? 0) * px) / Math.sin((3 * Math.PI) / 8);
+    const Y = (r: number) => bottom + (H - r) * px;
+    // Grupo 0: frente, trás e diagonais. Grupo 1: as duas faces exatamente de lado, onde a
+    // projeção de frente vira uma coluna só de pixels (listras); ali vai a arte desfocada.
+    const pos: number[][] = [[], []];
+    const uv: number[][] = [[], []];
+    const nor: number[][] = [[], []];
+    type V = [number, number, number];
+    const tri = (p: V[], uvs: [number, number][], out: V, g = 0, ns: V[] = [out, out, out]) => {
+      const [a0, b0, c0] = p as [V, V, V];
+      const n = [
+        (b0[1] - a0[1]) * (c0[2] - a0[2]) - (b0[2] - a0[2]) * (c0[1] - a0[1]),
+        (b0[2] - a0[2]) * (c0[0] - a0[0]) - (b0[0] - a0[0]) * (c0[2] - a0[2]),
+        (b0[0] - a0[0]) * (c0[1] - a0[1]) - (b0[1] - a0[1]) * (c0[0] - a0[0]),
+      ];
+      const order = n[0]! * out[0] + n[1]! * out[1] + n[2]! * out[2] < 0 ? [0, 2, 1] : [0, 1, 2];
+      for (const i of order) {
+        pos[g]!.push(...p[i]!);
+        uv[g]!.push(...uvs[i]!);
+        nor[g]!.push(...ns[i]!);
+      }
+    };
+    const point = (r: number, k: number): V => {
+      const t = ang(k);
+      return [R(r) * Math.sin(t), Y(r), R(r) * Math.cos(t) * DEPTH];
+    };
+    for (let i = 0; i + 1 < rows.length; i++) {
+      const r0 = rows[i]!;
+      const r1 = rows[i + 1]!;
+      for (let k = 0; k < SEG; k++) {
+        const mid = (ang(k) + ang(k + 1)) / 2;
+        const out: V = [Math.sin(mid), 0, Math.cos(mid)];
+        // Face da frente (ou de lado) projeta direto; as de trás, espelhado.
+        const sign = Math.cos(mid) > -1e-6 ? 1 : -1;
+        const q = [point(r0, k), point(r0, k + 1), point(r1, k + 1), point(r1, k)];
+        // Projeção limitada ao miolo da arte (3 px da borda), sem pegar o contorno nas laterais.
+        const t = q.map((p, j) => {
+          const r = j < 2 ? r0 : r1;
+          const lim = Math.max(0, (half[r] ?? 0) - 3);
+          const x = Math.max(-lim, Math.min(lim, (sign * p[0]) / px));
+          return [(cx + x) / W, 1 - r / H] as [number, number];
+        });
+        const g = Math.abs(Math.cos(mid)) < 0.2 ? 1 : 0;
+        // Normal da face: plana na horizontal (quina nítida entre faces) e inclinada pela
+        // derivada do perfil suavizado na vertical (sem faixas).
+        const nAt = (r: number): V => {
+          const dy = Y(Math.max(0, r - 6)) - Y(Math.min(H - 1, r + 6));
+          const dr =
+            (((slopeHalf[Math.max(0, r - 6)] ?? 0) - (slopeHalf[Math.min(H - 1, r + 6)] ?? 0)) * px) /
+            Math.sin((3 * Math.PI) / 8);
+          const k2 = dy > 0 ? dr / dy : 0;
+          const n: V = [out[0], -k2, out[2] / DEPTH];
+          const l = Math.hypot(...n) || 1;
+          return [n[0] / l, n[1] / l, n[2] / l];
+        };
+        const n0 = nAt(r0);
+        const n1 = nAt(r1);
+        tri([q[0]!, q[1]!, q[2]!], [t[0]!, t[1]!, t[2]!], out, g, [n0, n0, n1]);
+        tri([q[0]!, q[2]!, q[3]!], [t[0]!, t[2]!, t[3]!], out, g, [n0, n1, n1]);
+      }
+    }
+    // Fundo: fecha a base.
+    const lastRow = rows[rows.length - 1]!;
+    const c0: V = [0, Y(lastRow), 0];
+    for (let k = 0; k < SEG; k++) {
+      const p1 = point(lastRow, k);
+      const p2 = point(lastRow, k + 1);
+      tri(
+        [c0, p1, p2],
+        [
+          [0.5, 0],
+          [0.5, 0],
+          [0.5, 0],
+        ],
+        [0, -1, 0],
+      );
+    }
+    // Arte desfocada só na vertical (reduz a altura e amplia de volta).
+    const img = a.face.image as CanvasImageSource & { width: number; height: number };
+    const small = document.createElement("canvas");
+    small.width = img.width;
+    small.height = Math.max(1, Math.round(img.height / 24));
+    small.getContext("2d")!.drawImage(img, 0, 0, small.width, small.height);
+    const blurred = canvasTex(img.width, img.height, (g) => {
+      g.imageSmoothingQuality = "high";
+      g.drawImage(small, 0, 0, img.width, img.height);
+    });
+    const bodyMat = (map: T.Texture, normal: T.Texture | null) =>
+      keep(
+        new THREE.MeshPhysicalMaterial({
+          map,
+          normalMap: normal,
+          normalScale: new THREE.Vector2(0.8, 0.8),
+          roughnessMap: a.orm,
+          metalnessMap: a.orm,
+          metalness: shine.metalness,
+          roughness: a.orm ? shine.rough : 0.3 * shine.rough,
+          envMap,
+          envMapIntensity: shine.env,
+        }),
+      );
+    for (const [g, mat] of [
+      [0, bodyMat(a.face, a.normal)],
+      [1, bodyMat(blurred, null)],
+    ] as const) {
+      if (!pos[g]!.length) continue;
+      const geo = keep(new THREE.BufferGeometry());
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos[g]!, 3));
+      geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv[g]!, 2));
+      geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor[g]!, 3));
+      spin.add(new THREE.Mesh(geo, mat));
+    }
+    // Boca da taça: interior escuro um pouco abaixo da borda.
+    const top = rows[0]!;
+    const lip = new THREE.Mesh(
+      keep(new THREE.CircleGeometry(R(top) * 0.9, SEG, Math.PI / 8)),
+      keep(new THREE.MeshStandardMaterial({ color: 0x2a1d08, metalness: 0.8, roughness: 0.45, envMap })),
+    );
+    lip.rotation.x = -Math.PI / 2;
+    lip.scale.set(1, DEPTH, 1);
+    lip.position.y = Y(top) - 0.04;
+    spin.add(lip);
+    if (handles) buildArt(spin, { ...a, face: handles as Art["face"] }, h, bottom, 0.16, shine);
+  };
+
   // Efeitos.
   const PARTICLES = 56;
   const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
@@ -604,6 +779,8 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     const glb = medal ? medalGlb : trophyGlb;
     if (glb) spin.add(medal ? fromGlb(glb, o, 3.2, 0.1) : fromGlb(glb, o, 3.1, -0.44));
     else if (medal && medalArt) buildArt(spin, medalArt, 3.2, 0.1, 0.14, SHINE.medal);
+    else if (kind === 1 && goldArt && goldProfile)
+      buildVolume(spin, goldArt, goldProfile, goldHandles, 3.1, -0.44, SHINE.trophy);
     else if (kind === 1 && goldArt) buildArt(spin, goldArt, 3.1, -0.44, 0.22, SHINE.trophy);
     else if (medal) buildMedal(spin, o);
     else buildTrophy(spin, o);
@@ -666,7 +843,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
       }
       pgeo.attributes.position!.needsUpdate = true;
     };
-    return { root, spin, flat: !glb && !!(medal ? medalArt : kind === 1 && goldArt), update };
+    return { root, spin, flat: !glb && !!(medal ? medalArt : kind === 1 && goldArt && !goldProfile), update };
   };
 
   /**
