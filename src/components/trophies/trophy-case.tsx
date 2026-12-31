@@ -111,7 +111,8 @@ export function TrophyCase({
         let i = 0;
         for (const [id, m] of models3d) {
           const c = thumbs.current.get(id);
-          m.spin.rotation.y += dt * 0.45;
+          if (m.flat) m.spin.rotation.y = Math.sin(time * 0.7 + i) * 0.55;
+          else m.spin.rotation.y += dt * 0.45;
           m.update(dt, time, still, i++);
           if (!c) continue;
           for (const other of models3d.values()) other.root.visible = other === m;

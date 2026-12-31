@@ -8,8 +8,15 @@ import type { TrophyModels } from "@/lib/trophies";
  * public/trofeus/ com estes nomes: as partes de metal (metalness ≥ 0,5 ou nome com
  * "metal", "gold", "cup", "medal"...) recebem ouro, prata, bronze ou o dourado do MVP, e o
  * tamanho é ajustado sozinho. Sem o arquivo, o site usa o modelo gerado em trophy-scene.ts.
+ *
+ * A medalha de MVP também pode vir de uma arte 2D (medalha-mvp.webp, com fundo transparente),
+ * acompanhada de -normal.webp (relevo) e -orm.png (rugosidade/metal).
  */
-const FILES = { trophy: "trofeus/trofeu.glb", medal: "trofeus/medalha.glb" } as const;
+const FILES = {
+  trophy: "trofeus/trofeu.glb",
+  medal: "trofeus/medalha.glb",
+  medalImage: "trofeus/medalha-mvp.webp",
+} as const;
 
 export function trophyModels(): TrophyModels {
   const out: TrophyModels = {};

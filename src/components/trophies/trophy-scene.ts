@@ -71,6 +71,8 @@ export const LOOKS: Record<AwardKind, MetalLook> = {
 export interface TrophyModel {
   root: T.Group;
   spin: T.Group;
+  /** Peça achatada (medalha da arte): nos cards balança em vez de girar inteira. */
+  flat: boolean;
   update: (dt: number, time: number, still: boolean, phase: number) => void;
 }
 
@@ -148,6 +150,26 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
           .catch(() => null)
       : Promise.resolve(null);
   const [trophyGlb, medalGlb] = await Promise.all([load(models.trophy), load(models.medal)]);
+
+  // Arte da medalha de MVP (face, relevo, metal/rugosidade e verso).
+  const texLoader = new THREE.TextureLoader();
+  const tex = (url: string, color: boolean) =>
+    texLoader
+      .loadAsync(url)
+      .then((t) => {
+        if (color) t.colorSpace = THREE.SRGBColorSpace;
+        t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+        return keep(t);
+      })
+      .catch(() => null);
+  const art = models.medalImage;
+  const medalArt = art
+    ? await Promise.all([
+        tex(art, true),
+        tex(art.replace(/\.(\w+)$/, "-normal.$1"), false),
+        tex(art.replace(/\.\w+$/, "-orm.png"), false),
+      ]).then(([face, normal, orm]) => (face ? { face, normal, orm } : null))
+    : null;
 
   const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
     const c = document.createElement("canvas");
@@ -499,6 +521,71 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     }
   };
 
+  /**
+   * Medalha feita da arte: a mesma face em relevo dos dois lados (o verso desespelhado, para o
+   * texto ler certo) e uma borda com espessura.
+   */
+  const buildArtMedal = (spin: T.Group, a: NonNullable<typeof medalArt>) => {
+    const img = a.face.image as { width: number; height: number };
+    const h = 3.2;
+    const w = (h * img.width) / img.height;
+    const depth = 0.14;
+    const cy = 0.1 + h / 2;
+    const plane = keep(new THREE.PlaneGeometry(w, h));
+    const faceMat = (flip: boolean) => {
+      const t = <X extends T.Texture | null>(x: X) => {
+        if (!x || !flip) return x;
+        const c = keep(x.clone());
+        c.wrapS = THREE.RepeatWrapping;
+        c.repeat.x = -1;
+        c.offset.x = 1;
+        c.needsUpdate = true;
+        return c as X;
+      };
+      return keep(
+        new THREE.MeshPhysicalMaterial({
+          map: t(a.face),
+          normalMap: t(a.normal),
+          normalScale: new THREE.Vector2(flip ? -1.2 : 1.2, 1.2),
+          roughnessMap: t(a.orm),
+          metalnessMap: t(a.orm),
+          metalness: a.orm ? 1 : 0.85,
+          roughness: a.orm ? 1 : 0.3,
+          alphaTest: 0.5,
+          clearcoat: 0.2,
+          clearcoatRoughness: 0.25,
+          envMap,
+          envMapIntensity: 1,
+        }),
+      );
+    };
+    const front = new THREE.Mesh(plane, faceMat(false));
+    front.position.set(0, cy, depth / 2);
+    const back = new THREE.Mesh(plane, faceMat(true));
+    back.position.set(0, cy, -depth / 2);
+    back.rotation.y = Math.PI;
+    spin.add(front, back);
+    // Borda: camadas recortadas pela mesma silhueta entre a frente e o verso.
+    const edge = keep(
+      new THREE.MeshStandardMaterial({
+        map: a.face,
+        color: 0x6e5c3e,
+        metalness: 1,
+        roughness: 0.35,
+        alphaTest: 0.5,
+        side: THREE.DoubleSide,
+        envMap,
+        envMapIntensity: 0.6,
+      }),
+    );
+    const LAYERS = 12;
+    for (let i = 1; i < LAYERS; i++) {
+      const m = new THREE.Mesh(plane, edge);
+      m.position.set(0, cy, -depth / 2 + (depth * i) / LAYERS);
+      spin.add(m);
+    }
+  };
+
   // Efeitos.
   const ringA = keep(new THREE.TorusGeometry(1.75, 0.012, 6, 160));
   const ringB = keep(new THREE.TorusGeometry(1.95, 0.01, 6, 160));
@@ -517,15 +604,17 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     root.add(spin);
     const glb = medal ? medalGlb : trophyGlb;
     if (glb) spin.add(medal ? fromGlb(glb, o, 3.2, 0.1) : fromGlb(glb, o, 3.1, -0.44));
+    else if (medal && medalArt) buildArtMedal(spin, medalArt);
     else if (medal) buildMedal(spin, o);
     else buildTrophy(spin, o);
+    const center = medal ? 1.6 : 1.35;
 
     // Glow radial discreto, sempre atrás de tudo.
     const glow = new THREE.Sprite(
       keep(new THREE.SpriteMaterial({ map: glowOf(o.glow), depthTest: false, depthWrite: false, transparent: true })),
     );
     glow.scale.set(7, 7, 1);
-    glow.position.y = 1.35;
+    glow.position.y = center;
     glow.renderOrder = -1;
     root.add(glow);
 
@@ -547,7 +636,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     );
     const rings = RINGS.map((cfg) => {
       const axis = new THREE.Group();
-      axis.position.y = 1.35;
+      axis.position.y = center;
       axis.rotation.set(cfg.tilt[0], cfg.tilt[1], cfg.tilt[2]);
       const spinner = new THREE.Group();
       spinner.add(new THREE.Mesh(cfg.geo, ringMat));
@@ -601,7 +690,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
       }
       pgeo.attributes.position!.needsUpdate = true;
     };
-    return { root, spin, update };
+    return { root, spin, flat: medal && !glb && !!medalArt, update };
   };
 
   /**

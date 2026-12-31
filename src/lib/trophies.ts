@@ -12,6 +12,8 @@ export type AwardKind = TrophyPlace | "mvp";
 export interface TrophyModels {
   trophy?: string;
   medal?: string;
+  /** Arte da medalha de MVP (PNG/WebP com fundo transparente), usada como face em relevo. */
+  medalImage?: string;
 }
 
 export interface Trophy {
