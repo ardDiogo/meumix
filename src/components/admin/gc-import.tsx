@@ -8,8 +8,9 @@ import { mapIdFromName, mergeMaps, type MergedResult, type OcrMap } from "@/lib/
 import { compressImage } from "@/lib/image-client";
 import { cn } from "@/lib/utils";
 import { Button } from "../ui/button";
+import { MAP_COUNT_MAX } from "@/lib/mix-rules";
 
-const MAX_FILES = 5;
+const MAX_FILES = MAP_COUNT_MAX;
 const ACCEPTED = ["image/png", "image/jpeg", "image/webp"];
 
 const baseName = (file: File) => file.name.replace(/\.[^.]+$/, "");

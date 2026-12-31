@@ -1,8 +1,22 @@
 /** Constantes das regras do mix (docs/regras-do-mix.md). */
-export const MAP_VOTES_PER_PLAYER = 4;
+/**
+ * Quantidade de mapas do mix: cada agenda escolhe de 2 a 10 (coluna map_count, migração 0076).
+ * Cada jogador vota em exatamente essa quantidade, e entram os mais votados até ela. Sem a
+ * coluna (migração ainda não rodada), vale 4, como sempre foi.
+ */
+export const DEFAULT_MAP_COUNT = 4;
+export const MAP_COUNT_MIN = 2;
+export const MAP_COUNT_MAX = 10;
+/** Quantidade de mapas da agenda (linha de mix_schedules), com o padrão de 4. */
+export function mapCountOf(row: { map_count?: number | null } | null | undefined) {
+  const n = Number(row?.map_count);
+  return Number.isInteger(n) && n >= MAP_COUNT_MIN && n <= MAP_COUNT_MAX ? n : DEFAULT_MAP_COUNT;
+}
+/** Padrões de quando a agenda não é conhecida (mesmo valor de antes). */
+export const MAP_VOTES_PER_PLAYER = DEFAULT_MAP_COUNT;
 export const CAPTAIN_VOTES_PER_PLAYER = 2;
-/** Quantidade de mapas que entram na rotação. */
-export const MAPS_IN_ROTATION = 4;
+/** Quantidade de mapas que entram na rotação, quando a agenda não é conhecida. */
+export const MAPS_IN_ROTATION = DEFAULT_MAP_COUNT;
 export const CAPTAINS = 2;
 
 /** Ranking de votos: [id, votos] do mais votado para o menos votado. */

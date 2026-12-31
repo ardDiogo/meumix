@@ -24,5 +24,5 @@ if(!w)alert('O navegador bloqueou a janela do MeuMix. Permita pop-ups para gamer
 export const GC_QUEUE_KEY = "meumix:gc-queue";
 /** Última página de finalização aberta (para o "voltar" da tela de recebimento). */
 export const GC_RETURN_KEY = "meumix:gc-return";
-/** Máximo de mapas na fila (uma série tem até 5). */
+/** Máximo de mapas na fila (um mix tem até 10). */
 export const GC_QUEUE_MAX = 20;

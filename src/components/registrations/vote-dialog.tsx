@@ -31,6 +31,7 @@ export function VoteDialog({
   mandatory,
   mapsClosed = false,
   leave = null,
+  mapVotes = MAP_VOTES_PER_PLAYER,
 }: {
   scheduleId: string;
   date: string;
@@ -45,10 +46,12 @@ export function VoteDialog({
   mapsClosed?: boolean;
   /** Regras da saída: com elas, quem não vai jogar acha o caminho para sair (depois de votar). */
   leave?: LeaveRules | null;
+  /** Quantos mapas cada jogador escolhe: a quantidade de mapas do mix. */
+  mapVotes?: number;
 }) {
   const captainsOff = captainsLocked;
   const pendingCaptains = !captainsOff && myCaptains.length === 0 && candidates.length > 0;
-  const pendingMaps = !mapsClosed && myMaps.length !== MAP_VOTES_PER_PLAYER;
+  const pendingMaps = !mapsClosed && myMaps.length !== mapVotes;
   const firstStep: Step = pendingCaptains ? "captains" : pendingMaps || captainsOff ? "maps" : "captains";
   const locked = mandatory && (pendingCaptains || pendingMaps);
   const steps: Step[] = [...(captainsOff ? [] : (["captains"] as const)), "maps", "done"];
@@ -177,8 +180,8 @@ export function VoteDialog({
             {step === "maps" && (
               <>
                 <p className="mb-3 flex items-center gap-2 text-sm text-muted">
-                  <MapIcon className="size-4 text-brand" /> Escolha exatamente {MAP_VOTES_PER_PLAYER} mapas (
-                  {chosenMaps.length}/{MAP_VOTES_PER_PLAYER})
+                  <MapIcon className="size-4 text-brand" /> Escolha exatamente {mapVotes} mapas ({chosenMaps.length}/
+                  {mapVotes})
                 </p>
                 <ul className="grid grid-cols-2 gap-1.5">
                   {maps.map((m) => {
@@ -188,7 +191,7 @@ export function VoteDialog({
                         <button
                           type="button"
                           aria-pressed={active}
-                          onClick={() => setChosenMaps((l) => toggle(l, m.id, MAP_VOTES_PER_PLAYER))}
+                          onClick={() => setChosenMaps((l) => toggle(l, m.id, mapVotes))}
                           className={cn(
                             "flex h-10 w-full items-center justify-between rounded-md border px-3 text-sm font-medium transition-colors",
                             active
@@ -266,9 +269,7 @@ export function VoteDialog({
                 <Button
                   variant="primary"
                   className="flex-1"
-                  disabled={
-                    saving || (step === "captains" ? captains.length === 0 : chosenMaps.length !== MAP_VOTES_PER_PLAYER)
-                  }
+                  disabled={saving || (step === "captains" ? captains.length === 0 : chosenMaps.length !== mapVotes)}
                   onClick={save}
                 >
                   {saving && <Loader2 className="animate-spin" />}

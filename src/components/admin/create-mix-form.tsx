@@ -10,6 +10,7 @@ import type { MixRecurrence } from "@/types/domain";
 import { Button } from "../ui/button";
 import { Card, CardContent, CardHeader } from "../ui/card";
 import { Input, Label, Select } from "../ui/input";
+import { DEFAULT_MAP_COUNT, MAP_COUNT_MAX, MAP_COUNT_MIN } from "@/lib/mix-rules";
 
 const todayISO = () => communityToday(new Date());
 
@@ -32,6 +33,9 @@ export function CreateMixForm({
   const [date, setDate] = useState("");
   const [eventTime, setEventTime] = useState("20:00");
   const [registrationOpensAt, setRegistrationOpensAt] = useState("12:00");
+  // Quantidade de mapas: padrão pelo dia da liga (terça: 3; os outros: 4), e o admin troca se quiser.
+  const defaultMaps = (id: string) => (leagues.find((l) => l.id === id)?.weekday === 2 ? 3 : DEFAULT_MAP_COUNT);
+  const [mapCount, setMapCount] = useState(() => defaultMaps(leagues.length === 1 ? leagues[0]!.id : ""));
 
   useEffect(() => {
     if (state.status === "saved") toast.success(state.message);
@@ -75,7 +79,15 @@ export function CreateMixForm({
           {leagues.length > 1 && (
             <div>
               <Label htmlFor="leagueId">Liga</Label>
-              <Select id="leagueId" name="leagueId" value={leagueId} onChange={(e) => setLeagueId(e.target.value)}>
+              <Select
+                id="leagueId"
+                name="leagueId"
+                value={leagueId}
+                onChange={(e) => {
+                  setLeagueId(e.target.value);
+                  setMapCount(defaultMaps(e.target.value));
+                }}
+              >
                 <option value="" disabled>
                   Escolha a liga…
                 </option>
@@ -146,6 +158,24 @@ export function CreateMixForm({
               />
               <FieldError message={errors.registrationOpensAt} />
             </div>
+            <div>
+              <Label htmlFor="mapCount">Quantidade de mapas</Label>
+              <Select
+                id="mapCount"
+                name="mapCount"
+                value={String(mapCount)}
+                onChange={(e) => setMapCount(Number(e.target.value))}
+              >
+                {Array.from({ length: MAP_COUNT_MAX - MAP_COUNT_MIN + 1 }, (_, i) => MAP_COUNT_MIN + i).map((n) => (
+                  <option key={n} value={n}>
+                    {n} mapas
+                  </option>
+                ))}
+              </Select>
+              <p className="mt-1 text-xs text-muted">
+                Cada jogador vota em {mapCount} mapas e entram os {mapCount} mais votados.
+              </p>
+            </div>
           </div>
 
           <div className="flex items-start gap-2 rounded-md border border-border bg-surface-2/60 px-3 py-2.5 text-sm text-muted">
@@ -153,7 +183,8 @@ export function CreateMixForm({
             {valid && next ? (
               <p>
                 <span className="text-fg">{describeRecurrence(parsed.recurrence)}</span> às{" "}
-                <span className="text-fg tabular">{eventTime}</span>. Próxima data:{" "}
+                <span className="text-fg tabular">{eventTime}</span>, com{" "}
+                <span className="text-fg tabular">{mapCount} mapas</span>. Próxima data:{" "}
                 <span className="text-fg tabular">{next.split("-").reverse().join("/")}</span>, com inscrições a partir
                 das <span className="text-fg tabular">{registrationOpensAt}</span>.
               </p>

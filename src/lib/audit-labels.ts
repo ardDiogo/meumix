@@ -75,6 +75,7 @@ export const AUDIT_LABELS: Record<string, string> = {
   "championship.team_leave": "Saiu do time do campeonato",
   "admin.schedule_create": "Criou mix",
   "admin.schedule_end": "Encerrou mix",
+  "admin.schedule_maps": "Mudou a quantidade de mapas do mix",
   "admin.set_role": "Alterou papel (admin)",
   "admin.user_edit": "Editou dados do jogador",
   "admin.elo_edit": "Editou ELO",

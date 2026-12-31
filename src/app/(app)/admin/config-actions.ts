@@ -4,7 +4,7 @@ import { revalidatePath } from "@/lib/shared-cache";
 import { canManageAdmins, isPlatformAdmin } from "@/lib/auth/permissions";
 import { validateLevels, type LevelDef } from "@/lib/levels";
 import { validateRankMins } from "@/lib/ranks";
-import { MAPS_IN_ROTATION } from "@/lib/mix-rules";
+import { mapCountOf, MAPS_IN_ROTATION } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
@@ -73,14 +73,24 @@ export async function addMap(name: string, shortName: string): Promise<ConfigRes
   return { ok: true, message: `${cleanName} adicionado.` };
 }
 
+/**
+ * Mínimo de mapas ativos: o maior número de mapas entre os mixes ativos (cada jogador vota
+ * nessa quantidade), com o padrão de 4. Lê todas as colunas: funciona antes da migração 0076.
+ */
+async function minActiveMaps(admin: NonNullable<ReturnType<typeof createSupabaseAdminClient>>) {
+  const { data } = await admin.from("mix_schedules").select("*").eq("active", true);
+  return Math.max(MAPS_IN_ROTATION, ...((data ?? []) as { map_count?: number | null }[]).map(mapCountOf));
+}
+
 export async function setMapActive(id: string, active: boolean): Promise<ConfigResult> {
   const auth = await requireAdmin();
   if ("error" in auth) return { ok: false, message: auth.error! };
   if (!active) {
     const { data } = await auth.admin.from("maps").select("id").eq("active", true);
     const remaining = (data ?? []).filter((m) => m.id !== id).length;
-    if (remaining < MAPS_IN_ROTATION) {
-      return { ok: false, message: `Mantenha pelo menos ${MAPS_IN_ROTATION} mapas ativos para a votação.` };
+    const min = await minActiveMaps(auth.admin);
+    if (remaining < min) {
+      return { ok: false, message: `Mantenha pelo menos ${min} mapas ativos para a votação.` };
     }
   }
   const { error } = await auth.admin.from("maps").update({ active }).eq("id", id);
@@ -96,8 +106,9 @@ export async function deleteMap(id: string): Promise<ConfigResult> {
   const { data } = await auth.admin.from("maps").select("id, active");
   const target = (data ?? []).find((m) => m.id === id);
   if (!target) return { ok: false, message: "Mapa não encontrado." };
-  if (target.active && (data ?? []).filter((m) => m.active).length - 1 < MAPS_IN_ROTATION) {
-    return { ok: false, message: `Mantenha pelo menos ${MAPS_IN_ROTATION} mapas ativos para a votação.` };
+  const min = target.active ? await minActiveMaps(auth.admin) : 0;
+  if (target.active && (data ?? []).filter((m) => m.active).length - 1 < min) {
+    return { ok: false, message: `Mantenha pelo menos ${min} mapas ativos para a votação.` };
   }
   const { error } = await auth.admin.from("maps").delete().eq("id", id);
   if (error) {

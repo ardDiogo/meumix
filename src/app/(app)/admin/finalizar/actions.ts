@@ -15,6 +15,7 @@ import { generateChronicle } from "@/services/chronicle";
 import { generateAnalysis } from "@/services/match-analysis";
 import type { GcMapStored } from "@/lib/gc-api";
 import { gcExtrasLookup } from "@/lib/gc-analysis";
+import { MAP_COUNT_MAX } from "@/lib/mix-rules";
 
 export interface FinalizeMap {
   mapId: string;
@@ -67,7 +68,8 @@ export async function finalizeMix(input: {
 
   const { maps, players } = input;
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { ok: false, message: "Data inválida." };
-  if (!maps.length || maps.length > 5) return { ok: false, message: "Informe de 1 a 5 mapas." };
+  if (!maps.length || maps.length > MAP_COUNT_MAX)
+    return { ok: false, message: `Informe de 1 a ${MAP_COUNT_MAX} mapas.` };
   for (const m of maps) {
     if (!m.mapId || !isInt(m.scoreA, 0, 60) || !isInt(m.scoreB, 0, 60)) {
       return { ok: false, message: "Confira os placares dos mapas (números inteiros de 0 a 60)." };
@@ -99,9 +101,10 @@ export async function finalizeMix(input: {
     }
   }
 
-  // Estatísticas da GC: um registro por mapa, no tamanho de uma série normal.
+  // Estatísticas da GC: um registro por mapa, no tamanho de uma série normal (80 KB por mapa,
+  // o mesmo teto de antes para 5 mapas).
   const gcMaps = input.gcMaps?.length === maps.length ? input.gcMaps : [];
-  if (gcMaps.length && JSON.stringify(gcMaps).length > 400_000)
+  if (gcMaps.length && JSON.stringify(gcMaps).length > 80_000 * Math.max(5, gcMaps.length))
     return { ok: false, message: "Dados da GC grandes demais. Importe de novo." };
 
   // Dados da GC que entram na PTS (que escolhe o MVP): mortes trocadas, Swing e clutches.
@@ -244,8 +247,13 @@ async function saveGcMaps(
     gc_match_id: /^\d{1,12}$/.test(m.gcMatchId) ? m.gcMatchId : null,
     data: { ...m, players: m.players.map((p) => ({ ...p, userId: owned(p.userId) })) },
   }));
-  const { error } = await admin.from("match_gc_maps").insert(rows);
-  if (error) console.error("[finalize] estatísticas da GC:", error.code, error.message);
+  // Do 6º mapa em diante, à parte: sem a migração 0076 o banco aceita só os mapas 1 a 5, e
+  // a recusa não pode levar junto as estatísticas dos 5 primeiros.
+  for (const batch of [rows.slice(0, 5), rows.slice(5)]) {
+    if (!batch.length) continue;
+    const { error } = await admin.from("match_gc_maps").insert(batch);
+    if (error) console.error("[finalize] estatísticas da GC:", error.code, error.message);
+  }
 
   const userOf = new Map(gcMaps.flatMap((m) => m.players.map((p) => [p.gcId, owned(p.userId)] as const)));
   const clips = gcMaps

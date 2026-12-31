@@ -225,7 +225,7 @@ export const cachedLeagueGcStats = sharedCache(
     if (since) ids = ids.gte("event_date", since);
     const { data: matches, error } = await ids;
     if (error) throw new Error(error.message);
-    // Até 5 mapas por mix: lotes de 50 mixes ficam abaixo do limite de 1000 linhas.
+    // Até 10 mapas por mix: lotes de 50 mixes ficam abaixo do limite de 1000 linhas.
     const rows = await inChunks<{ match_id: string; map_order: number; map_id: string; data: unknown }>(
       (matches ?? []).map((m) => m.id as string),
       MATCHES_PER_QUERY,
@@ -357,15 +357,15 @@ export interface CachedScheduleRow {
   active: boolean;
   created_by: string | null;
   created_at: string;
+  map_count?: number | null;
 }
 export const cachedScheduleRows = sharedCache(
   "config:agendas-completas",
   async () => {
     const { data, error } = await admin()
       .from("mix_schedules")
-      .select(
-        "id, community_id, recurrence_kind, weekday, event_date, event_time, registration_opens_at, max_players, active, created_by, created_at",
-      )
+      // Todas as colunas: inclui map_count quando a migração 0076 já rodou, sem falhar antes dela.
+      .select("*")
       .eq("active", true)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);

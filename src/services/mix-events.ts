@@ -7,7 +7,7 @@ import { currentOccurrence, describeRecurrence, type Occurrence } from "@/lib/mi
 import { isAuthConfigured } from "@/lib/supabase/config";
 import { readClient } from "./read-client";
 import { cachedSkips, cachedScheduleRows } from "./cached-reads";
-import { allClassifiedVoted, captainsDecided, tally } from "@/lib/mix-rules";
+import { allClassifiedVoted, captainsDecided, mapCountOf, MAPS_IN_ROTATION, tally } from "@/lib/mix-rules";
 import { loadReview, type DraftReviewView } from "./draft-review";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { after } from "next/server";
@@ -44,6 +44,8 @@ export interface ScheduleRow {
   created_at: string;
   /** Liga da agenda (quando a leitura trouxe a coluna). */
   community_id?: string;
+  /** Quantidade de mapas (migração 0076; sem ela, 4). */
+  map_count?: number | null;
 }
 
 export interface Schedule {
@@ -52,6 +54,8 @@ export interface Schedule {
   eventTime: string;
   registrationOpensAt: string;
   maxPlayers: number;
+  /** Mapas do mix: cada jogador vota nessa quantidade e entram os mais votados até ela. */
+  mapCount: number;
   active: boolean;
   createdBy: string | null;
   createdAt: string;
@@ -69,6 +73,7 @@ export function toSchedule(row: ScheduleRow): Schedule {
     eventTime: row.event_time.slice(0, 5),
     registrationOpensAt: row.registration_opens_at.slice(0, 5),
     maxPlayers: row.max_players,
+    mapCount: mapCountOf(row),
     active: row.active,
     createdBy: row.created_by,
     createdAt: row.created_at,
@@ -150,7 +155,7 @@ export interface TiebreakerView {
     voters: Voter[];
   }[];
   pending: boolean;
-  /** Votação de mapas ainda aberta e o top 4 em aberto: quantos classificados votaram. */
+  /** Votação de mapas ainda aberta e os mapas mais votados em aberto: quantos classificados votaram. */
   waiting: { voted: number; total: number } | null;
   /** Apuração ao vivo (com a votação aberta): votos e quem votou em cada mapa. */
   tally: { id: string; name: string; votes: number; voters: Voter[]; locked: boolean }[];
@@ -224,8 +229,8 @@ export interface NextMix {
 
 export type NextMixResult = { status: "not_configured" } | { status: "none" } | { status: "ok"; mix: NextMix };
 
-const SCHEDULE_COLUMNS =
-  "id, recurrence_kind, weekday, event_date, event_time, registration_opens_at, max_players, active, created_by, created_at";
+// Todas as colunas: inclui map_count quando a migração 0076 já rodou, sem falhar antes dela.
+const SCHEDULE_COLUMNS = "*";
 
 /**
  * Agendas ativas da liga do topo (sem ligas: todas). Com `leagueIds`, as dessas ligas
@@ -243,7 +248,7 @@ export async function listSchedules(leagueIds?: string[]): Promise<Schedule[] | 
   }
   let query = supabase
     .from("mix_schedules")
-    .select(`${SCHEDULE_COLUMNS}, community_id`)
+    .select(SCHEDULE_COLUMNS)
     .eq("active", true)
     .order("created_at", { ascending: false });
   if (league) query = query.eq("community_id", league.id);
@@ -502,6 +507,7 @@ export async function getNextMix(
           .filter((r) => r.status === "classified")
           .map((r) => [r.userId, { name: r.displayName, avatarUrl: r.avatarUrl }]),
       ),
+      next.schedule.mapCount,
     ),
     loadFinalizedMatch(next.schedule.id, next.occurrence.date),
     draft?.status === "completed" ? teamWinProbability(draft.teamA, draft.teamB, next.schedule.id) : null,
@@ -583,6 +589,8 @@ export async function loadTiebreaker(
   mapVoters?: { voted: number; total: number; max?: number },
   /** Classificados (nome e foto) para mostrar quem votou em cada mapa. */
   people?: Map<string, { name: string; avatarUrl: string | null }>,
+  /** Mapas do mix (agenda); sem ela, 4. */
+  mapCount: number = MAPS_IN_ROTATION,
 ): Promise<TiebreakerView> {
   const names = new Map(votes.maps.map((m) => [m.id, m.name]));
   const empty: TiebreakerView = { enabled, rounds: [], finalMaps: [], pending: false, waiting: null, tally: [] };
@@ -635,7 +643,7 @@ export async function loadTiebreaker(
   const counts = new Map(votes.mapTally.map((m) => [m.id, m.votes]));
   const main = votes.maps.map((m) => ({ id: m.id, votes: counts.get(m.id) ?? 0 }));
   const remaining = mapVoters && !locked ? Math.max(0, mapVoters.total - mapVoters.voted) : 0;
-  const result = finalMaps(main, rows, enabled, remaining);
+  const result = finalMaps(main, rows, enabled, remaining, mapCount);
 
   const view: TiebreakerView = {
     enabled,
@@ -771,7 +779,17 @@ export async function getOccurrenceForFinalization(scheduleId: string, date: str
     getFeatures(),
     loadFinalizedMatch(scheduleId, date),
   ]);
-  const tiebreaker = await loadTiebreaker(scheduleId, date, votes, draft, features.map_tiebreaker, null);
+  const tiebreaker = await loadTiebreaker(
+    scheduleId,
+    date,
+    votes,
+    draft,
+    features.map_tiebreaker,
+    null,
+    undefined,
+    undefined,
+    schedule.mapCount,
+  );
   return { schedule, registrations, votes, draft, tiebreaker, finalizedMatchId };
 }
 

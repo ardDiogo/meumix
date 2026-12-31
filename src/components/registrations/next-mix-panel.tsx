@@ -13,7 +13,7 @@ import {
 } from "lucide-react";
 import { headers } from "next/headers";
 import Link from "next/link";
-import { CAPTAINS, CAPTAIN_VOTES_PER_PLAYER, MAPS_IN_ROTATION } from "@/lib/mix-rules";
+import { CAPTAINS, CAPTAIN_VOTES_PER_PLAYER } from "@/lib/mix-rules";
 import { registrationWindow } from "@/lib/mix-schedule";
 import { cn } from "@/lib/utils";
 import { getPermissions } from "@/services/auth";
@@ -427,7 +427,7 @@ export async function NextMixPanel() {
           schedule.id,
         ).catch(() => null)
       : null;
-  const topMaps = votes.mapTally.slice(0, MAPS_IN_ROTATION);
+  const topMaps = votes.mapTally.slice(0, schedule.mapCount);
   const topCaptains = votes.captainTally.slice(0, CAPTAINS);
 
   // Proposta de times aberta e o capitão ainda não respondeu: ela vai para o topo da página
@@ -522,6 +522,7 @@ export async function NextMixPanel() {
                   captainsLocked={!!draft}
                   mandatory={full && !proposalFirst}
                   mapsClosed={result.mix.tiebreaker.rounds.length > 0}
+                  mapVotes={schedule.mapCount}
                   leave={
                     regWindow === "closed"
                       ? null

@@ -14,6 +14,7 @@ import {
   isPlatformAdmin,
 } from "@/lib/auth/permissions";
 import { communityToday, describeRecurrence, parseSchedule, type ScheduleErrors } from "@/lib/mix-schedule";
+import { DEFAULT_MAP_COUNT, MAP_COUNT_MAX, MAP_COUNT_MIN, mapCountOf } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { validatePassword } from "@/lib/auth/validation";
 import { parseBulkUsers } from "@/lib/bulk-users";
@@ -51,6 +52,9 @@ export async function createMixSchedule(_prev: CreateMixState, formData: FormDat
   };
   const { recurrence, errors } = parseSchedule(input, communityToday(new Date()));
   if (Object.keys(errors).length) return { status: "invalid", errors };
+  const mapCount = Number(formData.get("mapCount") ?? DEFAULT_MAP_COUNT);
+  if (!Number.isInteger(mapCount) || mapCount < MAP_COUNT_MIN || mapCount > MAP_COUNT_MAX)
+    return { status: "error", message: `Escolha de ${MAP_COUNT_MIN} a ${MAP_COUNT_MAX} mapas.` };
 
   const admin = createSupabaseAdminClient();
   if (!admin) return { status: "error", message: "O banco de dados não está configurado no servidor." };
@@ -67,7 +71,18 @@ export async function createMixSchedule(_prev: CreateMixState, formData: FormDat
     : await admin.from("communities").select("id").eq("slug", DEFAULT_COMMUNITY_SLUG).maybeSingle();
   if (!community) return { status: "error", message: "Comunidade padrão não encontrada. Rode a migração 0003." };
 
-  const { error } = await admin.from("mix_schedules").insert({
+  // Cada jogador vota nessa quantidade: precisa haver mapas ativos suficientes.
+  const { count: activeMaps } = await admin
+    .from("maps")
+    .select("id", { count: "exact", head: true })
+    .eq("active", true);
+  if (activeMaps != null && activeMaps < mapCount)
+    return {
+      status: "error",
+      message: `Há só ${activeMaps} mapas ativos. Ative mais mapas ou escolha até ${activeMaps}.`,
+    };
+
+  const row = {
     community_id: community.id,
     recurrence_kind: recurrence.kind,
     weekday: recurrence.kind === "weekly" ? recurrence.weekday : null,
@@ -75,20 +90,35 @@ export async function createMixSchedule(_prev: CreateMixState, formData: FormDat
     event_time: input.eventTime,
     registration_opens_at: input.registrationOpensAt,
     created_by: session!.id,
-  });
+  };
+  let { error } = await admin.from("mix_schedules").insert({ ...row, map_count: mapCount });
+  // Sem a migração 0076 (coluna map_count): com 4 mapas salva como antes; com outro número, avisa.
+  if (error && (error.code === "42703" || error.code === "PGRST204")) {
+    if (mapCount !== DEFAULT_MAP_COUNT)
+      return {
+        status: "error",
+        message: "Para escolher a quantidade de mapas, rode a migração 0076_mix_map_count.sql no Supabase.",
+      };
+    ({ error } = await admin.from("mix_schedules").insert(row));
+  }
   if (error) return { status: "error", message: "Não foi possível salvar o mix. Tente novamente." };
   await audit({
     action: "admin.schedule_create",
     outcome: "success",
     actorId: session!.id,
-    detail: { recorrencia: describeRecurrence(recurrence), horario: input.eventTime, liga: league?.slug ?? null },
+    detail: {
+      recorrencia: describeRecurrence(recurrence),
+      horario: input.eventTime,
+      mapas: mapCount,
+      liga: league?.slug ?? null,
+    },
   });
 
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   return {
     status: "saved",
-    message: `Mix criado${league ? ` no ${league.name}` : ""}: ${describeRecurrence(recurrence)} às ${input.eventTime}.`,
+    message: `Mix criado${league ? ` no ${league.name}` : ""}: ${describeRecurrence(recurrence)} às ${input.eventTime}, com ${mapCount} mapas.`,
   };
 }
 
@@ -155,6 +185,46 @@ export async function updateScheduleTimes(
   revalidatePath("/admin");
   revalidatePath("/dashboard");
   return { ok: true, message: `Horário ajustado: inscrições às ${registrationOpensAt}, mix às ${eventTime}.` };
+}
+
+/**
+ * Muda a quantidade de mapas de uma agenda (vale para esta e as próximas ocorrências).
+ * Admin da liga do mix ou super admin.
+ */
+export async function updateScheduleMapCount(scheduleId: string, mapCount: number): Promise<RoleChangeResult> {
+  const session = await getSession();
+  if (!canManageMixes(session) || !(await canManageLeagueOf({ scheduleId })))
+    return { ok: false, message: "Apenas administradores podem mudar a quantidade de mapas." };
+  if (!Number.isInteger(mapCount) || mapCount < MAP_COUNT_MIN || mapCount > MAP_COUNT_MAX)
+    return { ok: false, message: `Escolha de ${MAP_COUNT_MIN} a ${MAP_COUNT_MAX} mapas.` };
+  const admin = createSupabaseAdminClient();
+  if (!admin) return { ok: false, message: "O banco de dados não está configurado no servidor." };
+  const [{ data: before }, { count: activeMaps }] = await Promise.all([
+    admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle(),
+    admin.from("maps").select("id", { count: "exact", head: true }).eq("active", true),
+  ]);
+  if (!before) return { ok: false, message: "Mix não encontrado." };
+  if (activeMaps != null && activeMaps < mapCount)
+    return { ok: false, message: `Há só ${activeMaps} mapas ativos. Ative mais mapas ou escolha até ${activeMaps}.` };
+  const { error } = await admin.from("mix_schedules").update({ map_count: mapCount }).eq("id", scheduleId);
+  if (error)
+    return {
+      ok: false,
+      message:
+        error.code === "42703" || error.code === "PGRST204"
+          ? "Rode a migração 0076_mix_map_count.sql no Supabase."
+          : "Não foi possível salvar.",
+    };
+  await audit({
+    action: "admin.schedule_maps",
+    outcome: "success",
+    actorId: session!.id,
+    scheduleId,
+    detail: { antes: mapCountOf(before as { map_count?: number | null }), depois: mapCount },
+  });
+  revalidatePath("/admin");
+  revalidatePath("/dashboard");
+  return { ok: true, message: `Quantidade de mapas: ${mapCount}.` };
 }
 
 export type RoleChangeResult = { ok: true; message: string } | { ok: false; message: string };

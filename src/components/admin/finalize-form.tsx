@@ -23,6 +23,7 @@ import { clearGcQueue } from "@/lib/gc-queue";
 import { FaceitImport } from "./faceit-import";
 import { GcApiImport } from "./gc-api-import";
 import { GcImport } from "./gc-import";
+import { MAP_COUNT_MAX } from "@/lib/mix-rules";
 
 interface PlayerDraft extends Omit<
   FinalizePlayer,
@@ -522,7 +523,7 @@ export function FinalizeForm({
               )}
             </div>
           ))}
-          {mapRows.length < 5 && (
+          {mapRows.length < MAP_COUNT_MAX && (
             <Button
               variant="ghost"
               size="sm"

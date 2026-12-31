@@ -6,6 +6,7 @@ import { mergeMaps, type MergedResult, type OcrMap } from "@/lib/gc-ocr";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { getSession } from "@/services/auth";
+import { MAP_COUNT_MAX } from "@/lib/mix-rules";
 
 export type FaceitResult =
   { ok: true; result: MergedResult; links: Record<string, string> } | { ok: false; message: string };
@@ -45,7 +46,7 @@ export async function fetchFaceitMatches(input: string): Promise<FaceitResult> {
     ),
   ];
   if (!ids.length) return { ok: false, message: "Cole o link da sala da Faceit (…/room/1-xxxx…)." };
-  if (ids.length > 5) return { ok: false, message: "No máximo 5 partidas (um mapa cada)." };
+  if (ids.length > MAP_COUNT_MAX) return { ok: false, message: `No máximo ${MAP_COUNT_MAX} partidas (um mapa cada).` };
 
   const maps: OcrMap[] = [];
   const steamOf: Record<string, string> = {};

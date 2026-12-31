@@ -8,7 +8,7 @@ import {
   sortTally,
   type Tally,
 } from "@/lib/map-tiebreak";
-import { MAPS_IN_ROTATION } from "@/lib/mix-rules";
+import { mapCountOf, MAPS_IN_ROTATION } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 
 type Admin = NonNullable<ReturnType<typeof createSupabaseAdminClient>>;
@@ -34,6 +34,12 @@ async function openRound(admin: Admin, row: Record<string, unknown>) {
   if (error?.code === "42703" || error?.code === "PGRST204")
     return admin.from("map_tiebreaker_rounds").upsert(row, opts);
   return { error };
+}
+
+/** Mapas do mix da agenda (select "*": funciona antes e depois da migração 0076). */
+async function mapCountFor(admin: Admin, scheduleId: string) {
+  const { data } = await admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle();
+  return mapCountOf(data as { map_count?: number | null } | null);
 }
 
 async function classifiedOf(admin: Admin, scheduleId: string, date: string) {
@@ -64,7 +70,7 @@ export async function mainMapVotes(admin: Admin, scheduleId: string, date: strin
 
 /**
  * 'detect' (idempotente): com a lista fechada e a chave ligada, abre o Round 1 se o
- * 4º lugar estiver empatado com todos os classificados votando (antes do PICK).
+ * último lugar dos mapas do mix estiver empatado com todos os classificados votando (antes do PICK).
  */
 export async function detectTiebreaker(scheduleId: string, date: string, force = false) {
   const admin = createSupabaseAdminClient();
@@ -72,7 +78,7 @@ export async function detectTiebreaker(scheduleId: string, date: string, force =
   const match = { schedule_id: scheduleId, event_date: date };
   const [{ data: feature }, { data: schedule }, { data: existing }] = await Promise.all([
     admin.from("feature_settings").select("enabled").eq("feature_key", "map_tiebreaker").maybeSingle(),
-    admin.from("mix_schedules").select("max_players").eq("id", scheduleId).maybeSingle(),
+    admin.from("mix_schedules").select("*").eq("id", scheduleId).maybeSingle(),
     admin.from("map_tiebreaker_rounds").select("id").match(match).limit(1),
   ]);
   if (feature && !feature.enabled) return;
@@ -83,9 +89,9 @@ export async function detectTiebreaker(scheduleId: string, date: string, force =
 
   const { tally, remaining } = await mainMapVotes(admin, scheduleId, date);
   // Como nos capitães: só decide quando os votos que faltam não mudam o resultado.
-  // Com votos faltando e o top 4 em aberto, espera (o admin pode forçar).
+  // Com votos faltando e os mapas do mix em aberto, espera (o admin pode forçar).
   if (!force && remaining > 0) return;
-  const tie = computeTie(tally, MAPS_IN_ROTATION);
+  const tie = computeTie(tally, mapCountOf(schedule as { map_count?: number | null } | null));
   if (!tie.tie) return;
   await openRound(admin, { ...match, round_number: 1, candidate_maps: tie.zone, slots: tie.slots });
 }
@@ -154,11 +160,18 @@ export async function closeRound(roundId: string, force = false): Promise<{ ok: 
 }
 
 /** Mapas finais: garantidos da votação principal + vencedores dos rounds. */
-export function finalMaps(main: Tally, rounds: RoundRow[], tiebreakerEnabled: boolean, remaining = 0) {
-  const tie = computeTie(main, MAPS_IN_ROTATION);
+export function finalMaps(
+  main: Tally,
+  rounds: RoundRow[],
+  tiebreakerEnabled: boolean,
+  remaining = 0,
+  /** Mapas do mix (agenda). */
+  n = MAPS_IN_ROTATION,
+) {
+  const tie = computeTie(main, n);
   if (!rounds.length && remaining > 0) {
-    // Votos faltando: só os mapas que eles já não conseguem tirar do top 4.
-    const lock = lockedMaps(main, MAPS_IN_ROTATION, remaining);
+    // Votos faltando: só os mapas que eles já não conseguem tirar dos mais votados.
+    const lock = lockedMaps(main, n, remaining);
     return { maps: lock.locked, random: [] as string[], pending: !lock.decided, waiting: !lock.decided };
   }
   if (!rounds.length) {
@@ -181,7 +194,7 @@ export function finalMaps(main: Tally, rounds: RoundRow[], tiebreakerEnabled: bo
   const guaranteed = r1
     ? sortTally(main)
         .filter((m) => !zone.has(m.id))
-        .slice(0, MAPS_IN_ROTATION - r1.slots)
+        .slice(0, n - r1.slots)
         .map((m) => m.id)
     : tie.guaranteed;
   const random = [...(r1?.random_maps ?? []), ...(r2?.random_maps ?? [])];
@@ -191,7 +204,7 @@ export function finalMaps(main: Tally, rounds: RoundRow[], tiebreakerEnabled: bo
 }
 
 /**
- * Admin encerra a votação de mapas com os votos atuais (alguém não votou e o top 4
+ * Admin encerra a votação de mapas com os votos atuais (alguém não votou e os mapas
  * segue em aberto). Empate na última vaga → abre o desempate; sem empate → grava um
  * round já concluído com os mapas da linha de corte. Depois disso, a votação de mapas
  * fica fechada (os votos não mudam mais o resultado).
@@ -202,7 +215,8 @@ export async function forceMapDecision(scheduleId: string, date: string) {
   const match = { schedule_id: scheduleId, event_date: date };
   const { data: existing } = await admin.from("map_tiebreaker_rounds").select("id").match(match).limit(1);
   if (existing?.length) return { ok: true, message: "A votação de mapas já está encerrada." };
-  const tie = computeTie(await mainMapTally(admin, scheduleId, date), MAPS_IN_ROTATION);
+  const [tally, n] = await Promise.all([mainMapTally(admin, scheduleId, date), mapCountFor(admin, scheduleId)]);
+  const tie = computeTie(tally, n);
   const row = tie.tie
     ? { ...match, round_number: 1, candidate_maps: tie.zone, slots: tie.slots }
     : {
@@ -230,7 +244,7 @@ export async function forceMapDecision(scheduleId: string, date: string) {
 }
 
 /**
- * Mapas definidos (o PICK pode começar): os votos que faltam já não mudam o top 4,
+ * Mapas definidos (o PICK pode começar): os votos que faltam já não mudam os mais votados,
  * ou todos votaram e não há empate, ou o desempate já terminou.
  */
 export async function mapsReady(scheduleId: string, date: string) {
@@ -244,10 +258,13 @@ export async function mapsReady(scheduleId: string, date: string) {
   // Desempate entre os capitães em aberto: o PPT pode começar (o perdedor fica com o
   // mapa da discordância); o PICK espera os mapas (pickPlayer).
   if (rounds?.length) return !rounds.some((r) => r.status === "voting" && r.mode !== "captains");
-  const { tally, remaining } = await mainMapVotes(admin, scheduleId, date);
+  const [{ tally, remaining }, n] = await Promise.all([
+    mainMapVotes(admin, scheduleId, date),
+    mapCountFor(admin, scheduleId),
+  ]);
   // Sem desempate ligado: com todos votando, vale a ordem da apuração.
   if (feature && !feature.enabled && remaining === 0) return true;
-  return lockedMaps(tally, MAPS_IN_ROTATION, remaining).decided;
+  return lockedMaps(tally, n, remaining).decided;
 }
 
 /** Algum desempate de mapas ainda em aberto (o PICK só começa com os mapas definidos). */

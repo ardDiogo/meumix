@@ -1,6 +1,6 @@
 import "server-only";
 import { currentOccurrence } from "@/lib/mix-schedule";
-import { hasValidCaptainVote, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
+import { hasValidCaptainVote } from "@/lib/mix-rules";
 import { queueOrder } from "@/lib/strikes";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { cachedScheduleRows } from "./cached-reads";
@@ -100,7 +100,7 @@ export async function pendingVoteIn(
       (captainVotes ?? []).map((v) => v.candidate_id as string),
       classified,
     );
-  const maps = !rounds?.length && (mapVotes ?? 0) !== MAP_VOTES_PER_PLAYER;
+  const maps = !rounds?.length && (mapVotes ?? 0) !== schedule.mapCount;
   if (!captains && !maps) return null;
   const at = occurrence.eventAt;
   const weekday = at.toLocaleDateString("pt-BR", { weekday: "long", timeZone: TZ });

@@ -4,12 +4,12 @@ Substitui os prints do placar: as estatísticas de cada mapa vêm direto da pág
 
 ## Como usar (admin)
 
-1. **Uma vez só:** em *Finalizar mix → Plataforma: GC (importar da partida)*, arraste o botão **Enviar ao MeuMix** para a barra de favoritos do navegador (Ctrl+Shift+B mostra a barra). Sem arrastar: **Copiar código**, criar um favorito e colar o código no endereço (URL).
-2. **Em cada mapa do mix:** abra a partida na GC (`gamersclub.com.br/lobby/match/<número>`), logado, e clique no favorito. Abre a aba *Importar da GC* do MeuMix com o mapa recebido.
+1. **Uma vez só:** em _Finalizar mix → Plataforma: GC (importar da partida)_, arraste o botão **Enviar ao MeuMix** para a barra de favoritos do navegador (Ctrl+Shift+B mostra a barra). Sem arrastar: **Copiar código**, criar um favorito e colar o código no endereço (URL).
+2. **Em cada mapa do mix:** abra a partida na GC (`gamersclub.com.br/lobby/match/<número>`), logado, e clique no favorito. Abre a aba _Importar da GC_ do MeuMix com o mapa recebido.
 3. **Na finalização:** os mapas recebidos aparecem na lista (na ordem em que foram enviados), já com o mapa certo. Clique em **Usar os mapas recebidos**: estatísticas, placar e RP vêm preenchidos.
 4. Na primeira vez, quem não tiver a Steam vinculada no MeuMix pode vir como convidado: ligue ao jogador uma vez; o ID da GC fica salvo e as próximas importações já vêm certas.
 
-Sem o favorito (ex.: no celular): F12 → Network → Fetch/XHR → F5 → linha `stats` → Response → copiar e colar em *Sem o botão? Colar o JSON da partida*. Assim o RP não vem: preencha à mão (a finalização não deixa seguir com o RP zerado, porque é ele que muda o ELO).
+Sem o favorito (ex.: no celular): F12 → Network → Fetch/XHR → F5 → linha `stats` → Response → copiar e colar em _Sem o botão? Colar o JSON da partida_. Assim o RP não vem: preencha à mão (a finalização não deixa seguir com o RP zerado, porque é ele que muda o ELO).
 
 ## O que vem
 

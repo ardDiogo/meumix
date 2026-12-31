@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { lockedMaps } from "./map-tiebreak";
+import { computeTie, lockedMaps } from "./map-tiebreak";
 
 const t = (...v: number[]) => v.map((votes, i) => ({ id: `m${i}`, votes }));
 
@@ -50,5 +50,30 @@ describe("desempate entre os capitães", () => {
   });
   it("sem o voto dos dois, espera", () => {
     assert.deepEqual(captainMaps(c, 2, ["ancient", "nuke"], null, "a"), { waiting: "votes" });
+  });
+});
+
+describe("mix de 3 mapas", () => {
+  it("top 3 definido: sem empate na 3ª vaga", () => {
+    const tie = computeTie(t(6, 5, 4, 3, 2, 0, 0), 3);
+    assert.equal(tie.tie, false);
+    assert.deepEqual([...tie.guaranteed, ...tie.zone], ["m0", "m1", "m2"]);
+  });
+  it("empate na 3ª vaga: 2 garantidos e 1 vaga entre os empatados", () => {
+    const tie = computeTie(t(7, 6, 4, 4, 2, 0, 0), 3);
+    assert.equal(tie.tie, true);
+    assert.deepEqual(tie.guaranteed, ["m0", "m1"]);
+    assert.deepEqual(tie.zone, ["m2", "m3"]);
+    assert.equal(tie.slots, 1);
+  });
+  it("o mesmo placar que empata o 4º lugar não empata o 3º", () => {
+    // Num mix de 4 mapas, o 4º lugar empata (3 × 3); no de 3, o 3º lugar (5) já está definido.
+    const tally = t(8, 6, 5, 3, 3, 0, 0);
+    assert.equal(computeTie(tally, 4).tie, true);
+    assert.equal(computeTie(tally, 3).tie, false);
+  });
+  it("votos faltando: decide quando já não alcançam o 3º", () => {
+    assert.equal(lockedMaps(t(9, 8, 7, 1, 0, 0, 0), 3, 2).decided, true);
+    assert.equal(lockedMaps(t(9, 8, 7, 6, 0, 0, 0), 3, 2).decided, false);
   });
 });

@@ -3,7 +3,8 @@
 import { CalendarClock, Loader2, Star, X } from "lucide-react";
 import { useTransition } from "react";
 import { toast } from "sonner";
-import { deactivateSchedule } from "@/app/(app)/admin/actions";
+import { deactivateSchedule, updateScheduleMapCount } from "@/app/(app)/admin/actions";
+import { MAP_COUNT_MAX, MAP_COUNT_MIN } from "@/lib/mix-rules";
 import { describeRecurrence } from "@/lib/mix-schedule";
 import type { Schedule } from "@/services/mix-events";
 import { Button } from "../ui/button";
@@ -46,7 +47,8 @@ export function ScheduleList({
               </div>
               <div className="text-xs text-muted">
                 Mix às <span className="text-fg tabular">{s.eventTime}</span> · inscrições às{" "}
-                <span className="text-fg tabular">{s.registrationOpensAt}</span> · {s.maxPlayers} vagas
+                <span className="text-fg tabular">{s.registrationOpensAt}</span> · {s.maxPlayers} vagas ·{" "}
+                <MapCountSelect id={s.id} value={s.mapCount} />
               </div>
               {nextDates[s.id] && (
                 <div className="mt-0.5 text-xs text-brand">
@@ -59,6 +61,44 @@ export function ScheduleList({
         );
       })}
     </ul>
+  );
+}
+
+/** Quantidade de mapas da agenda, trocável na própria lista. */
+function MapCountSelect({ id, value }: { id: string; value: number }) {
+  const [pending, start] = useTransition();
+  return (
+    <label className="inline-flex items-center gap-1">
+      <span className="sr-only">Quantidade de mapas</span>
+      <select
+        value={value}
+        disabled={pending}
+        onChange={(e) => {
+          const n = Number(e.target.value);
+          if (
+            !confirm(
+              `Mudar para ${n} mapas? Vale para este mix e os próximos. Se a votação de hoje já começou, quem votou precisa votar de novo em ${n} mapas.`,
+            )
+          ) {
+            e.target.value = String(value);
+            return;
+          }
+          start(async () => {
+            const r = await updateScheduleMapCount(id, n);
+            if (r.ok) toast.success(r.message);
+            else toast.error(r.message);
+          });
+        }}
+        className="rounded border border-border bg-surface-2 px-1 py-0.5 text-xs text-fg tabular disabled:opacity-60"
+      >
+        {Array.from({ length: MAP_COUNT_MAX - MAP_COUNT_MIN + 1 }, (_, i) => MAP_COUNT_MIN + i).map((n) => (
+          <option key={n} value={n}>
+            {n} mapas
+          </option>
+        ))}
+      </select>
+      {pending && <Loader2 className="size-3 animate-spin" aria-hidden />}
+    </label>
   );
 }
 

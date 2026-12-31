@@ -10,7 +10,7 @@ import { ARRIVAL_HEADER, arrivalTime } from "@/lib/arrival";
 import { after } from "next/server";
 import { canManageMixes } from "@/lib/auth/permissions";
 import { currentOccurrence, registrationWindow } from "@/lib/mix-schedule";
-import { CAPTAIN_VOTES_PER_PLAYER, hasValidCaptainVote, MAP_VOTES_PER_PLAYER } from "@/lib/mix-rules";
+import { CAPTAIN_VOTES_PER_PLAYER, hasValidCaptainVote } from "@/lib/mix-rules";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { audit } from "@/services/audit";
 import { confirmLinkUser } from "@/services/confirm-links";
@@ -487,7 +487,7 @@ async function requireClassifiedVoter(scheduleId: string, date: string) {
   return { session, ctx, classified } as const;
 }
 
-/** Vota em exatamente 4 mapas ativos; substitui o voto anterior (seção 3). */
+/** Vota em exatamente a quantidade de mapas do mix (2 a 10; padrão 4); substitui o voto anterior (seção 3). */
 export async function submitMapVotes(scheduleId: string, date: string, mapIds: string[]): Promise<ActionResult> {
   const v = await requireClassifiedVoter(scheduleId, date);
   if ("error" in v) return v.error!;
@@ -515,8 +515,9 @@ export async function submitMapVotes(scheduleId: string, date: string, mapIds: s
     .limit(1);
   if (rounds?.length) return fail("A votação de mapas já foi encerrada.", "closed");
   const unique = [...new Set(mapIds)];
-  if (unique.length !== MAP_VOTES_PER_PLAYER) {
-    return fail(`Escolha exatamente ${MAP_VOTES_PER_PLAYER} mapas.`, "invalid");
+  const need = v.ctx.schedule.mapCount;
+  if (unique.length !== need) {
+    return fail(`Escolha exatamente ${need} mapas.`, "invalid");
   }
   const { data: active } = await v.ctx.admin.from("maps").select("id").eq("active", true).in("id", unique);
   if ((active ?? []).length !== unique.length) return fail("Algum mapa escolhido não está disponível.", "invalid");
@@ -536,7 +537,7 @@ export async function submitMapVotes(scheduleId: string, date: string, mapIds: s
     eventDate: date,
     detail: { maps: unique },
   });
-  // Times já definidos: com este voto, o top 4 pode ter ficado decidido (ou empatado com todos votando).
+  // Times já definidos: com este voto, os mapas mais votados podem ter ficado decididos (ou empatados com todos votando).
   const { data: draft } = await v.ctx.admin
     .from("mix_draft_state")
     .select("status")

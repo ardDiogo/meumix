@@ -75,16 +75,17 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 
 ## 3) Votação de mapas
 
-- Cada jogador escolhe **exatamente 4 mapas** dentre os mapas ativos configurados pelo admin. Pode trocar o voto (substitui o anterior).
+- **Quantidade de mapas por mix:** o admin escolhe de 2 a 10 ao criar o mix (e pode trocar na lista "Mixes ativos"); padrão 4. Mixes fixos que já existiam: terça com 3, os outros com 4 (migração 0076).
+- Cada jogador escolhe **exatamente a quantidade de mapas do mix** (ex.: 4 na segunda, 3 na terça) dentre os mapas ativos configurados pelo admin. Pode trocar o voto (substitui o anterior). Entram os mais votados até essa quantidade.
 - Só contam votos dos **classificados**.
 - Entram na rotação os **4 mais votados**.
-- **Ordem da série (Mapa 1, 2, 3, 4):** do mais votado para o menos votado; empate em votos, vem antes o mapa que chegou primeiro àquele número de votos (o horário do último voto que recebeu). A finalização já vem nessa ordem.
-- **Os mapas se definem antes do PICK**: com a lista fechada, ficam definidos quando todos os classificados votaram, ou antes, quando os votos que faltam já não mudam o top 4 (mesmo indo todos para os rivais). Enquanto isso o quadro "Mapas do mix" mostra "Aguardando votos (x/10)".
+- **Ordem da série (Mapa 1, 2, 3…):** do mais votado para o menos votado; empate em votos, vem antes o mapa que chegou primeiro àquele número de votos (o horário do último voto que recebeu). A finalização já vem nessa ordem.
+- **Os mapas se definem antes do PICK**: com a lista fechada, ficam definidos quando todos os classificados votaram, ou antes, quando os votos que faltam já não mudam os mais votados (mesmo indo todos para os rivais). Enquanto isso o quadro "Mapas do mix" mostra "Aguardando votos (x/10)".
 - O admin pode **encerrar a votação de mapas** com os votos atuais (alguém não votou). Encerrada (ou com desempate aberto), a votação de mapas não aceita mais votos.
 
 **Desempate de mapas** (pode ser desligado no admin) — entre os capitães (migração 0059)
 
-- Roda antes do PICK, com a lista fechada e todos votando (ou com a votação encerrada pelo admin), quando a última vaga dos 4 mapas está empatada.
+- Roda antes do PICK, com a lista fechada e todos votando (ou com a votação encerrada pelo admin), quando a última vaga dos mapas do mix está empatada.
 - **Só os 2 capitães escolhem**: cada um marca quantos mapas faltam (1, 2…) entre os empatados. A escolha de um só aparece depois que os dois escolheram. Os capitães recebem aviso no celular.
 - **Mapa escolhido pelos dois entra.** Nas vagas que sobram (discordância), entra a escolha de **quem perder o pedra-papel-tesoura**; quem ganha o PPT escolhe primeiro no PICK. Sem limite de tempo.
 - O PPT pode acontecer enquanto os capitães escolhem; o **PICK só começa com os mapas definidos**.
@@ -96,7 +97,7 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 
 - Cada classificado vota em **até 2 jogadores**; não pode votar em si mesmo; só pode votar em classificados. Cada par voto/votado é único.
 - Os **2 mais votados** viram capitães.
-- **Quando começa a escolha dos times (PPT e PICK):** com a lista fechada (10 classificados), quando os **capitães e os mapas estão decididos**: todos os classificados votaram, ou os votos que faltam já não mudam os 2 capitães nem os 4 mapas. Empate nos mapas com todos votando: o desempate acontece antes. Reservas não votam e não contam. A checagem roda a cada voto (capitães, mapas, desempate) e também ao abrir o mix. O admin ainda pode iniciar a seleção à mão.
+- **Quando começa a escolha dos times (PPT e PICK):** com a lista fechada (10 classificados), quando os **capitães e os mapas estão decididos**: todos os classificados votaram, ou os votos que faltam já não mudam os 2 capitães nem os mapas do mix. Empate nos mapas com todos votando: o desempate acontece antes. Reservas não votam e não contam. A checagem roda a cada voto (capitães, mapas, desempate) e também ao abrir o mix. O admin ainda pode iniciar a seleção à mão.
 - **Bloqueio de voto tardio:** assim que a disputa de capitães (pedra-papel-tesoura) começa, o banco recusa novos votos. A tela também verifica antes de enviar e pula direto para a votação de mapas.
 - Se o resultado já está matematicamente garantido, a etapa pode avançar antes.
 
@@ -240,7 +241,7 @@ A antiga sugestão de times votada pelos 10 (aceita com 80%) foi removida: a dec
 | Mixes                                | data, horário de liberação, status                                                                                                                      |
 | Inscrições                           | jogador, ordem, classificado/reserva, dispositivo                                                                                                       |
 | Cancelamentos                        | quem saiu: por conta própria ou removido por admin, com horário de inscrição e de saída (aparece no fim da lista de inscritos; zera ao reiniciar o mix) |
-| Votos de mapas / mapas disponíveis   | 4 mapas por jogador; lista configurável                                                                                                                 |
+| Votos de mapas / mapas disponíveis   | a quantidade de mapas do mix por jogador (2 a 10; padrão 4); lista configurável                                                                         |
 | Desempate de mapas                   | rounds e votos                                                                                                                                          |
 | Votos de capitão                     | até 2 por jogador                                                                                                                                       |
 | Estado da escolha                    | PPT, vencedor, vez, times                                                                                                                               |
