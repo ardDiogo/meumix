@@ -555,23 +555,16 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     const w = (h * img.width) / img.height;
     const cy = bottom + h / 2;
     const plane = keep(new THREE.PlaneGeometry(w, h));
-    const faceMat = (flip: boolean) => {
-      const t = <X extends T.Texture | null>(x: X) => {
-        if (!x || !flip) return x;
-        const c = keep(x.clone());
-        c.wrapS = THREE.RepeatWrapping;
-        c.repeat.x = -1;
-        c.offset.x = 1;
-        c.needsUpdate = true;
-        return c as X;
-      };
-      return keep(
+    // O verso é o mesmo plano girado meia volta: com a textura normal, a arte já lê certo de
+    // trás (texto sem espelhar). A arte é simétrica, então a silhueta segue batendo com a borda.
+    const faceMat = () =>
+      keep(
         new THREE.MeshPhysicalMaterial({
-          map: t(a.face),
-          normalMap: t(a.normal),
-          normalScale: new THREE.Vector2(flip ? -1.2 : 1.2, 1.2),
-          roughnessMap: t(a.orm),
-          metalnessMap: t(a.orm),
+          map: a.face,
+          normalMap: a.normal,
+          normalScale: new THREE.Vector2(1.2, 1.2),
+          roughnessMap: a.orm,
+          metalnessMap: a.orm,
           metalness: shine.metalness,
           // Multiplica a rugosidade da arte (0,2–0,32): reflexo mais suave.
           roughness: a.orm ? shine.rough : 0.3 * shine.rough,
@@ -580,10 +573,9 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
           envMapIntensity: shine.env,
         }),
       );
-    };
-    const front = new THREE.Mesh(plane, faceMat(false));
+    const front = new THREE.Mesh(plane, faceMat());
     front.position.set(0, cy, depth / 2);
-    const back = new THREE.Mesh(plane, faceMat(true));
+    const back = new THREE.Mesh(plane, faceMat());
     back.position.set(0, cy, -depth / 2);
     back.rotation.y = Math.PI;
     spin.add(front, back);
