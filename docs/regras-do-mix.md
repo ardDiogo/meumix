@@ -78,7 +78,7 @@ Mix agendado → Abertura (horário do servidor) → Inscrições (10 classifica
 - **Quantidade de mapas por mix:** o admin escolhe de 2 a 10 ao criar o mix (e pode trocar na lista "Mixes ativos"); padrão 4. Mixes fixos que já existiam: terça com 3, os outros com 4 (migração 0076).
 - Cada jogador escolhe **exatamente a quantidade de mapas do mix** (ex.: 4 na segunda, 3 na terça) dentre os mapas ativos configurados pelo admin. Pode trocar o voto (substitui o anterior). Entram os mais votados até essa quantidade.
 - Só contam votos dos **classificados**.
-- Entram na rotação os **4 mais votados**.
+- Entram na rotação os **mais votados até a quantidade do mix** (ex.: os 3 mais votados na terça).
 - **Ordem da série (Mapa 1, 2, 3…):** do mais votado para o menos votado; empate em votos, vem antes o mapa que chegou primeiro àquele número de votos (o horário do último voto que recebeu). A finalização já vem nessa ordem.
 - **Os mapas se definem antes do PICK**: com a lista fechada, ficam definidos quando todos os classificados votaram, ou antes, quando os votos que faltam já não mudam os mais votados (mesmo indo todos para os rivais). Enquanto isso o quadro "Mapas do mix" mostra "Aguardando votos (x/10)".
 - O admin pode **encerrar a votação de mapas** com os votos atuais (alguém não votou). Encerrada (ou com desempate aberto), a votação de mapas não aceita mais votos.
