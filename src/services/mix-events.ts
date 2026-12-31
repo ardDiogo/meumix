@@ -588,7 +588,11 @@ export async function loadTiebreaker(
   const empty: TiebreakerView = { enabled, rounds: [], finalMaps: [], pending: false, waiting: null, tally: [] };
   const supabase = await readClient();
   // Mapas se definem antes do PICK: o quadro aparece com a lista fechada (ou com os times prontos).
-  const full = mapVoters ? mapVoters.total >= (mapVoters.max ?? mapVoters.total) : draft?.status === "completed";
+  // Com o PICK começado (ou os times prontos), os mapas já estão fechados: uma saída depois
+  // disso (lista com 9/10) não pode esconder o quadro nem reabrir a espera por votos.
+  const locked = draft?.status === "draft" || draft?.status === "completed";
+  const full =
+    locked || (mapVoters ? mapVoters.total >= (mapVoters.max ?? mapVoters.total) : draft?.status === "completed");
   if (!supabase || !full) return empty;
 
   const { data: rounds } = await supabase
@@ -630,7 +634,7 @@ export async function loadTiebreaker(
     });
   const counts = new Map(votes.mapTally.map((m) => [m.id, m.votes]));
   const main = votes.maps.map((m) => ({ id: m.id, votes: counts.get(m.id) ?? 0 }));
-  const remaining = mapVoters ? Math.max(0, mapVoters.total - mapVoters.voted) : 0;
+  const remaining = mapVoters && !locked ? Math.max(0, mapVoters.total - mapVoters.voted) : 0;
   const result = finalMaps(main, rows, enabled, remaining);
 
   const view: TiebreakerView = {
