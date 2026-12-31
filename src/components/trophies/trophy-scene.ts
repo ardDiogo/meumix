@@ -164,17 +164,24 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
           tex(art.replace(/\.\w+$/, "-orm.png"), false),
         ]).then(([face, normal, orm]) => (face ? { face, normal, orm } : null))
       : Promise.resolve(null);
-  const [medalArt, goldArt] = await Promise.all([loadArt(models.medalImage), loadArt(models.goldImage)]);
-  // Volume do troféu de ouro: meia-largura do corpo por linha da arte e as alças separadas.
-  const gold = models.goldImage;
-  const [goldProfile, goldHandles] = gold
-    ? await Promise.all([
-        fetch(gold.replace(/\.\w+$/, "-perfil.json"))
-          .then((r) => (r.ok ? (r.json() as Promise<{ width: number; height: number; half: number[] }>) : null))
-          .catch(() => null),
-        tex(gold.replace(/\.(\w+)$/, "-alcas.$1"), true),
-      ])
-    : [null, null];
+  // Troféus feitos da arte: face, perfil do corpo (meia-largura por linha) e alças separadas.
+  const placeArt = async (url?: string) => {
+    if (!url) return null;
+    const [art, profile, handles] = await Promise.all([
+      loadArt(url),
+      fetch(url.replace(/\.\w+$/, "-perfil.json"))
+        .then((r) => (r.ok ? (r.json() as Promise<{ width: number; height: number; half: number[] }>) : null))
+        .catch(() => null),
+      tex(url.replace(/\.(\w+)$/, "-alcas.$1"), true),
+    ]);
+    return art ? { art, profile, handles } : null;
+  };
+  const [medalArt, ...placeArts] = await Promise.all([
+    loadArt(models.medalImage),
+    placeArt(models.goldImage),
+    placeArt(models.silverImage),
+    placeArt(models.bronzeImage),
+  ]);
 
   const canvasTex = (w: number, h: number, draw: (g: CanvasRenderingContext2D) => void, color = true) => {
     const c = document.createElement("canvas");
@@ -614,6 +621,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     h: number,
     bottom: number,
     shine: (typeof SHINE)["trophy"],
+    inside: number,
   ) => {
     const { width: W, height: H } = prof;
     // Perfil suavizado (a silhueta vem serrilhada pixel a pixel): a forma usa uma média curta;
@@ -757,7 +765,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     const top = rows[0]!;
     const lip = new THREE.Mesh(
       keep(new THREE.CircleGeometry(R(top) * 0.9, SEG, Math.PI / 8)),
-      keep(new THREE.MeshStandardMaterial({ color: 0x2a1d08, metalness: 0.8, roughness: 0.45, envMap })),
+      keep(new THREE.MeshStandardMaterial({ color: inside, metalness: 0.8, roughness: 0.45, envMap })),
     );
     lip.rotation.x = -Math.PI / 2;
     lip.scale.set(1, DEPTH, 1);
@@ -770,6 +778,8 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
   const PARTICLES = 56;
   const add = { blending: THREE.AdditiveBlending, depthWrite: false, transparent: true } as const;
 
+  // Fundo escuro da boca da taça, no tom de cada metal.
+  const INSIDE = { 1: 0x2a1d08, 2: 0x1c1e22, 3: 0x2a1508 } as const;
   const make = (kind: AwardKind): TrophyModel => {
     const o = LOOKS[kind];
     const medal = kind === "mvp";
@@ -777,11 +787,12 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
     const spin = new THREE.Group();
     root.add(spin);
     const glb = medal ? medalGlb : trophyGlb;
+    const place = medal ? null : placeArts[kind - 1];
     if (glb) spin.add(medal ? fromGlb(glb, o, 3.2, 0.1) : fromGlb(glb, o, 3.1, -0.44));
     else if (medal && medalArt) buildArt(spin, medalArt, 3.2, 0.1, 0.14, SHINE.medal);
-    else if (kind === 1 && goldArt && goldProfile)
-      buildVolume(spin, goldArt, goldProfile, goldHandles, 3.1, -0.44, SHINE.trophy);
-    else if (kind === 1 && goldArt) buildArt(spin, goldArt, 3.1, -0.44, 0.22, SHINE.trophy);
+    else if (place?.profile)
+      buildVolume(spin, place.art, place.profile, place.handles, 3.1, -0.44, SHINE.trophy, INSIDE[kind as 1 | 2 | 3]);
+    else if (place) buildArt(spin, place.art, 3.1, -0.44, 0.22, SHINE.trophy);
     else if (medal) buildMedal(spin, o);
     else buildTrophy(spin, o);
     const center = medal ? 1.6 : 1.35;
@@ -843,7 +854,7 @@ export async function trophyKit(THREE: Three, renderer: T.WebGLRenderer, models:
       }
       pgeo.attributes.position!.needsUpdate = true;
     };
-    return { root, spin, flat: !glb && !!(medal ? medalArt : kind === 1 && goldArt && !goldProfile), update };
+    return { root, spin, flat: !glb && !!(medal ? medalArt : place && !place.profile), update };
   };
 
   /**

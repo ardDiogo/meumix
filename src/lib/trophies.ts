@@ -14,8 +14,10 @@ export interface TrophyModels {
   medal?: string;
   /** Arte da medalha de MVP (PNG/WebP com fundo transparente), usada como face em relevo. */
   medalImage?: string;
-  /** Arte do troféu de ouro (1º lugar), do mesmo jeito. */
+  /** Artes dos troféus de 1º, 2º e 3º lugar, do mesmo jeito. */
   goldImage?: string;
+  silverImage?: string;
+  bronzeImage?: string;
 }
 
 export interface Trophy {
